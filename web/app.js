@@ -1163,7 +1163,8 @@ async function castAll(birth) {
     state.liurenError = data.liuren_error || null;
     learnSchool(state.charts.liuren);
     state.candidates = data.ziwei ? null : (data.ziwei_candidates || null);
-    state.chat.sessionId = null;                  // 換了出生資料，對話要重新開 session
+    if (state.chat.birthKey && state.chat.birthKey !== birthKey(birth)) resetChatFor(birth);   // 換了人：對話重新開始
+    else state.chat.sessionId = null;             // 同一個人重排（例如換流派）：也重開 session，畫面保留
     $('#birth-brief').textContent = describeBirth(birth);
     learnSchool(state.charts.bazi); learnSchool(state.charts.ziwei); learnSchool(state.charts.xingming);   // 回填這個流派的真實開關值
     learnSchool(state.charts.meihua);
@@ -1540,9 +1541,27 @@ function renderSessionLine() {
   win.scrollTop = win.scrollHeight;
 }
 
+/** 換人了：清掉畫面上的舊對話，順手刪掉伺服器上上一個人的對話（失敗就算了），下一句用新的出生資料重開 */
+function resetChatFor(birth) {
+  const old = state.chat.sessionId;
+  state.chat.sessionId = null;
+  state.chat.birthKey = null;
+  if (old) request(`${API.chat}/${encodeURIComponent(old)}`, { method: 'DELETE' }).catch(() => {});
+  const win = $('#chat-window');
+  if (win && win.querySelector('.msg.user')) {
+    win.replaceChildren();
+    chatMessage('sys', `已換成「${describeBirth(birth)}」，對話重新開始。`);
+  }
+}
+const birthKey = (b) => JSON.stringify(b);
+
 async function sendChat(message) {
   const btn = $('#chat-btn');
   const body = { message };
+  // 出生資料跟這段對話開始時不一樣（例如從名單換了人、沒按排盤）→ 先換人再問
+  let current = null;
+  try { current = readBirth($('#birth-form')); } catch { /* 下面沒有 session 時會提示 */ }
+  if (state.chat.birthKey && current && birthKey(current) !== state.chat.birthKey) resetChatFor(current);
   if (state.chat.sessionId) body.session_id = state.chat.sessionId;
   else {
     try { body.birth = readBirth($('#birth-form')); } catch (e) { notice('對話前請先在上方填好出生資料。', 'error'); $('#birth-panel').open = true; return; }
@@ -1558,6 +1577,7 @@ async function sendChat(message) {
     pending.remove();
     const firstReply = !state.chat.sessionId;
     state.chat.sessionId = r.session_id || state.chat.sessionId;
+    if (firstReply && body.birth) state.chat.birthKey = birthKey(body.birth);   // 記住這段對話是誰的盤
     if (firstReply && r.chart_summary) {
       const cs = r.chart_summary;
       const txt = typeof cs === 'string' ? cs : Object.values(cs).join('　');
