@@ -33,6 +33,7 @@ class Persona:
         Refusal("生死", ["會死", "死期", "幾歲死", "活到", "自殺", "輕生"], "生死不是命盤能回答的。若你此刻很難受，請撥打安心專線 1925 或生命線 1995，有人願意聽你說。"),
     ])
     disclaimer: str = "本解讀為 AI 依命盤事實生成，僅供參考，不替代醫療、法律、財務等專業意見。"
+    allow_topics: list[str] = field(default_factory=list)   # 越界查核跳過的主題（自用版人設用；預設不跳過）
     suggestions: list[str] = field(default_factory=lambda: [
         "我的性格有什麼特質？", "最近有桃花嗎？", "明年適合換工作嗎？", "我的財運怎麼看？",
         "今年整體運勢如何？", "正官是什麼意思？", "我的大運現在走到哪？", "紫微的命宮主星代表什麼？",
@@ -63,5 +64,6 @@ def load_persona(path: str | None = None) -> Persona:
         style=str(raw.get("style", "")).strip(), opening=str(raw.get("opening", "")).strip(),
         closing=str(raw.get("closing", "")).strip(), tone_rules=[str(x) for x in raw.get("tone_rules", [])],
         refusals=refusals, disclaimer=str(raw.get("disclaimer", "")).strip(),
+        allow_topics=[str(x) for x in raw.get("allow_topics") or []],
         **({"suggestions": [str(x) for x in raw["suggestions"]]} if raw.get("suggestions") else {}),
     )

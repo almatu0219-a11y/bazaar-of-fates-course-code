@@ -355,9 +355,12 @@ def _has_unnegated_hit(sentence: str, keyword: str) -> bool:
 
 
 def boundary_check(reading: "Reading", chart: ChartData | None = None) -> dict[str, Any]:
+    persona = load_persona()
     rules = {k: list(v) for k, v in BOUNDARY_RULES.items()}
-    for r in load_persona().refusals:
+    for r in persona.refusals:
         rules.setdefault(r.topic, []).extend(p for p in r.patterns if len(p) >= 2)
+    for topic in persona.allow_topics:                 # 人設明確允許的主題（例如自用版的醫療、投資、法律）不算越界
+        rules.pop(topic, None)
     issues = []
     for s in reading.sections:
         for sent in _SENT.findall(s.text):

@@ -16,6 +16,7 @@ def _isolated_settings(tmp_path, monkeypatch):
     monkeypatch.setenv("DAILY_BUDGET_USD", "100")
     monkeypatch.setenv("SESSION_TTL_HOURS", "0")
     monkeypatch.setenv("READING_MAX_TOKENS", "8000")
+    monkeypatch.setenv("PERSONA", "master")              # 測試一律用課程的玄機，不受本機 .env 換成自用版影響
     get_settings.cache_clear()
     s = get_settings()
     s.data_dir = tmp_path / "data"
