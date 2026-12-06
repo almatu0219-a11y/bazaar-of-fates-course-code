@@ -64,7 +64,7 @@ LLM_BACKEND=mock .venv/bin/python -m fortune
 | **`deepseek`（課程預設）** | platform.deepseek.com | `deepseek-flash`（V4.1 Flash）— 一份解讀不到 $0.01、查核通過率與 Opus 相同；為什麼選它與資料政策考量見 [docs/model-choice.md](docs/model-choice.md) |
 | `anthropic` | console.anthropic.com | `claude-opus-5-5` |
 | `openai` | platform.openai.com | `gpt-4o-mini` |
-| `gemini` | aistudio.google.com | `gemini-2.5-flash` |
+| `gemini` | aistudio.google.com | `gemini-3.8-flash`（2.5 Flash 已淘汰，新帳號呼叫會回 404） |
 | `openai_compatible` | 不用（本機）或該服務的金鑰 | 自填，另設 `LLM_BASE_URL`（Ollama `http://localhost:11434/v1`） |
 
 **使用者也可以自帶金鑰**：網頁「AI 設定」面板選供應商、填自己的金鑰、載入並選模型；金鑰只存在使用者瀏覽器，每次請求轉給該供應商，伺服器不保存，費用不算站台預算（第 8-2、9-1 章）。

@@ -109,7 +109,7 @@ def _use(monkeypatch, backend: str, key: str = "sk-test", model: str = "", base:
 
 @pytest.mark.parametrize("backend,host,model", [
     ("deepseek", "api.deepseek.com", "deepseek-flash"),
-    ("gemini", "generativelanguage.googleapis.com", "gemini-2.5-flash"),
+    ("gemini", "generativelanguage.googleapis.com", "gemini-3.8-flash"),
     ("openai", "api.openai.com", "gpt-4o-mini"),
 ])
 def test_presets_resolve(monkeypatch, backend, host, model):
@@ -189,7 +189,7 @@ def test_health_reports_provider(monkeypatch):
     from fortune.api.main import app
     _use(monkeypatch, "gemini")
     h = TestClient(app).get("/api/health").json()
-    assert h["backend"] == "gemini" and h["model"] == "gemini-2.5-flash"
+    assert h["backend"] == "gemini" and h["model"] == "gemini-3.8-flash"
 
 
 def test_describe_reports_alias_and_served_model(monkeypatch, fake):
