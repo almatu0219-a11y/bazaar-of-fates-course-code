@@ -23,6 +23,7 @@ from fortune.meihua.engine import NeedsBirthHour
 from fortune.reading.checks import run_checks
 from fortune.reading.consistency import consistency_report
 from fortune.reading.persona import load_persona
+from fortune.reading.llm import AIFailed
 from fortune.reading.report import Reading, make_reading, stream_reading
 from fortune.liuren.engine import NeedsHour as LiurenNeedsHour
 from fortune.xingming.engine import NameInputError
@@ -94,6 +95,12 @@ async def maintenance_gate(request: Request, call_next):
 
 def _ip(request: Request) -> str:
     return request.headers.get("x-forwarded-for", request.client.host if request.client else "?").split(",")[0].strip()
+
+
+def _ai_failed(request: Request, e: Exception) -> JSONResponse:
+    """自帶金鑰的 AI 呼叫失敗：還回這次扣的次數，回 502 與白話原因（金鑰已遮掉）。"""
+    limits.refund(_ip(request))
+    return _err(502, "ai_failed", f"AI 這次沒有回應成功（原因：{e}）。請再按一次；如果一直失敗，請到「AI 設定」按「驗證」。")
 
 
 def _count(request: Request, weight: int = 1) -> JSONResponse | None:
@@ -305,6 +312,8 @@ def api_reading(req: ReadingRequest, request: Request):
     try:
         with _LLMCtx(req.llm):
             reading, _chart = make_reading(req.system, req.birth, focus=req.focus, school=_school(req))
+    except AIFailed as e:
+        return _ai_failed(request, e)
     except NeedsBirthTime as e:
         return _err(422, "needs_birth_time", "紫微斗數需要出生時辰", candidates=e.candidates)
     _charge(reading, "reading")
@@ -342,6 +351,9 @@ def api_reading_stream(req: ReadingRequest, request: Request):
                     yield _sse("done", reading.model_dump(mode="json"))
                 else:
                     yield _sse("delta", {"text": item})
+        except AIFailed as e:
+            limits.refund(_ip(request))
+            yield _sse("error", {"error": "ai_failed", "message": f"AI 這次沒有回應成功（原因：{e}）。請再按一次；如果一直失敗，請到「AI 設定」按「驗證」。"})
         except NeedsBirthTime as e:
             yield _sse("error", {"error": "needs_birth_time", "message": "紫微斗數需要出生時辰", "candidates": e.candidates})
         except Exception as e:  # noqa: BLE001
@@ -354,8 +366,11 @@ def api_reading_stream(req: ReadingRequest, request: Request):
 def api_synastry(req: SynastryRequest, request: Request):
     if (r := _count(request)):
         return r
-    with _LLMCtx(req.llm):
-        return do_synastry(req.a, req.b, school=_school(req))
+    try:
+        with _LLMCtx(req.llm):
+            return do_synastry(req.a, req.b, school=_school(req))
+    except AIFailed as e:
+        return _ai_failed(request, e)
 
 
 @app.post("/api/chat")
@@ -365,6 +380,8 @@ def api_chat(req: ChatRequest, request: Request):
     try:
         with _LLMCtx(req.llm):
             out = do_chat(req.session_id, req.message, req.birth, school=_school(req) if (req.school or req.overrides) else None)
+    except AIFailed as e:
+        return _ai_failed(request, e)
     except KeyError as e:
         return _err(404, "session_not_found", str(e))
     if out.get("action") == "refuse":

@@ -70,6 +70,15 @@ def check_and_count(ip: str, *, weight: int = 1) -> None:
         _save()
 
 
+def refund(ip: str, *, weight: int = 1) -> None:
+    """這次沒有成功（例如自帶金鑰的 AI 呼叫失敗）：把 check_and_count 扣掉的次數還回去。"""
+    with _lock:
+        _roll()
+        _state["per_ip"][ip] = max(0, _state["per_ip"].get(ip, 0) - weight)
+        _state["total"] = max(0, _state["total"] - weight)
+        _save()
+
+
 def add_cost(usd: float, *, kind: str = "", backend: str = "", model: str = "",
              input_tokens: int = 0, output_tokens: int = 0, cache_read_tokens: int = 0, byok: bool = False) -> None:
     """累加今日花費，並把每一筆寫進 data/cost_log.csv（第 9 章成本試算表的原始資料）。

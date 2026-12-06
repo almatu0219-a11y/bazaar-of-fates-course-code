@@ -386,6 +386,11 @@ def chat(session_id: str | None, message: str, birth: BirthInput | None = None, 
         try:
             out = _llm_reply(sess, message)
         except Exception as e:  # noqa: BLE001
+            from fortune.reading import llm, providers
+            p = providers.resolve()
+            if p.byok:                                    # 自帶金鑰：不默默換成離線版，把原因告訴使用者
+                print(f"[chat] 自帶金鑰呼叫失敗：{llm.explain_failure(e, p)}")
+                raise llm.AIFailed(llm.explain_failure(e, p)) from e
             print(f"[chat] 退回離線模式：{e}")
             out = _mock_reply(sess, message)
     else:

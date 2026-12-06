@@ -4,7 +4,7 @@
 - mock：不需金鑰，回傳由程式組出的確定性解讀（離線模式，整條流程照樣能跑、能查核）
 - anthropic：官方 SDK（有 prompt cache）
 - openai / deepseek / gemini / openai_compatible：OpenAI 相容的 /chat/completions
-任何失敗都退回 mock，不讓整個服務掛掉。
+站台自己的 AI 失敗時退回 mock，不讓整個服務掛掉；使用者自帶金鑰時改丟 AIFailed，讓畫面說出失敗原因（不默默換成離線版）。
 """
 
 from __future__ import annotations
@@ -37,6 +37,43 @@ class LLMResult:
                      + self.output_tokens * pout / 1e6, 5)
 
 
+class AIFailed(RuntimeError):
+    """自帶金鑰呼叫 AI 失敗：不退回離線版，把原因（白話＋原始訊息，金鑰已遮掉）交給畫面。"""
+    code = "ai_failed"
+
+
+def explain_failure(e: Exception, p=None) -> str:
+    """把供應商的錯誤翻成白話；原始訊息附在括號裡（遮掉金鑰、截斷過長的內容）。"""
+    raw = str(e) or e.__class__.__name__
+    key = getattr(p, "api_key", "") or ""
+    if key:
+        raw = raw.replace(key, "***")
+    low = raw.lower()
+    if "429" in raw or "quota" in low or "rate" in low or "resource_exhausted" in low:
+        why = "額度或每分鐘次數到上限（等一下再試，或到供應商後台看額度）"
+    elif "timeout" in low or "timed out" in low:
+        why = "等太久沒有回應（模型思考太久或網路慢）"
+    elif "503" in raw or "overloaded" in low or "unavailable" in low or "500" in raw:
+        why = "模型那邊暫時太忙或故障"
+    elif "401" in raw or "403" in raw or "api key" in low or "permission" in low:
+        why = "金鑰無效或沒有權限"
+    elif "404" in raw or "not found" in low:
+        why = "模型名稱不存在或已停用"
+    elif "沒有回傳文字" in raw or "拒絕" in raw:
+        why = "模型沒有回傳內容"
+    else:
+        why = "呼叫失敗"
+    return f"{why}（{raw[:180]}）"
+
+
+def _fail(p, e: Exception, fallback: Callable[[], str]) -> LLMResult:
+    """失敗時：自帶金鑰 → 丟 AIFailed；站台的 AI → 照舊退回離線版。"""
+    print(f"[llm:{p.backend}] 呼叫失敗{'（自帶金鑰，回報給使用者）' if p.byok else '，退回離線模式'}：{explain_failure(e, p)}")
+    if p.byok:
+        raise AIFailed(explain_failure(e, p)) from e
+    return LLMResult(text=fallback(), backend="mock")
+
+
 def _anthropic_client(p=None):
     import anthropic
     return anthropic.Anthropic(api_key=(p or providers.resolve()).api_key)
@@ -66,7 +103,7 @@ def complete(system: str, user: str, *, fallback: Callable[[], str], max_tokens:
                 msg = st.get_final_message()
             providers.note_served(getattr(msg, "model", None), backend=p.backend)
             if msg.stop_reason == "refusal":
-                return LLMResult(text=fallback(), backend="mock")
+                return _fail(p, RuntimeError("模型拒絕回答"), fallback)
             if msg.stop_reason == "max_tokens" and not _retry:
                 print(f"[llm:{p.backend}] 輸出被截斷（max_tokens={max_tokens}），加倍重試")
                 res = complete(system, user, fallback=fallback, max_tokens=max_tokens * 2, _retry=True, provider=p)
@@ -87,9 +124,10 @@ def complete(system: str, user: str, *, fallback: Callable[[], str], max_tokens:
             raise RuntimeError("模型沒有回傳文字")
         return LLMResult(text=r.text, backend=p.backend, model=p.model, input_tokens=r.input_tokens,
                          output_tokens=r.output_tokens, cache_read_tokens=r.cache_read_tokens, truncated=r.finish_reason == "length", byok=p.byok)
-    except Exception as e:  # noqa: BLE001 — 任何失敗都退回離線模式
-        print(f"[llm:{p.backend}] 退回離線模式：{e}")
-        return LLMResult(text=fallback(), backend="mock")
+    except AIFailed:
+        raise
+    except Exception as e:  # noqa: BLE001 — 站台的 AI 失敗退回離線模式；自帶金鑰回報原因
+        return _fail(p, e, fallback)
 
 
 def stream(system: str, user: str, *, fallback: Callable[[], str], max_tokens: int | None = None, provider=None) -> Iterator[str | LLMResult]:
@@ -115,12 +153,13 @@ def stream(system: str, user: str, *, fallback: Callable[[], str], max_tokens: i
                     res.retried = True
                     yield res
                     return
-                if msg.stop_reason != "refusal":
-                    u = msg.usage
-                    yield LLMResult(text="".join(b.text for b in msg.content if b.type == "text").strip(), backend=p.backend, model=p.model,
-                                    input_tokens=u.input_tokens, output_tokens=u.output_tokens,
-                                    cache_read_tokens=getattr(u, "cache_read_input_tokens", 0) or 0, byok=p.byok)
-                    return
+                if msg.stop_reason == "refusal":
+                    raise RuntimeError("模型拒絕回答")
+                u = msg.usage
+                yield LLMResult(text="".join(b.text for b in msg.content if b.type == "text").strip(), backend=p.backend, model=p.model,
+                                input_tokens=u.input_tokens, output_tokens=u.output_tokens,
+                                cache_read_tokens=getattr(u, "cache_read_input_tokens", 0) or 0, byok=p.byok)
+                return
             else:
                 final = None
                 for item in providers.OpenAICompatible(p).stream(system, [{"role": "user", "content": user}], max_tokens=max_tokens):
@@ -139,8 +178,10 @@ def stream(system: str, user: str, *, fallback: Callable[[], str], max_tokens: i
                                     output_tokens=final.output_tokens, cache_read_tokens=final.cache_read_tokens, byok=p.byok)
                     return
                 raise RuntimeError("模型沒有回傳文字")
+        except AIFailed:
+            raise
         except Exception as e:  # noqa: BLE001
-            print(f"[llm:{p.backend}] 串流失敗，退回離線模式：{e}")
+            _fail(p, e, fallback)                  # 自帶金鑰：丟 AIFailed；站台的 AI：印紀錄後往下走離線版
     text = fallback()
     for i in range(0, len(text), 24):
         yield text[i:i + 24]

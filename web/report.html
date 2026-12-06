@@ -275,6 +275,7 @@
       function renderReadingSection(reading, charts, zh) {
         const list = [charts[reading.system], charts.bazi, charts.ziwei, charts.xingming];
         return [
+          reading.backend === 'mock' ? el('p', { class: 'notice error', text: '⚠ 這是離線示範內容，不是 AI 解讀（由程式依盤面組出，很淺）。要專業解讀，請在主頁「AI 設定」貼上金鑰並按「驗證」。' }) : null,
           renderChecks(reading.checks),
           (reading.sections || []).map((s) => el('div', { class: `card section dir-${s.direction || '平'}` },
             el('h3', {}, s.title || s.key, el('span', { class: `dir dir-tag-${s.direction || '平'}`, text: s.direction || '—' })),

@@ -1308,6 +1308,10 @@ function evidenceBar(evidence, cards) {
 
 // ------------------------------------------------------------------ 解讀
 
+/** 離線示範的醒目提示：讓人一眼知道這份不是 AI 寫的 */
+const OFFLINE_TEXT = '⚠ 這是離線示範內容，不是 AI 解讀（由程式依盤面組出，很淺）。要專業解讀，請在「AI 設定」貼上金鑰並按「驗證」。';
+const offlineBanner = (r) => (r && r.backend === 'mock') ? el('p', { class: 'notice error offline-banner', text: OFFLINE_TEXT }) : null;
+
 function renderReading(reading) {
   const charts = [state.charts[reading.system], state.charts.bazi, state.charts.ziwei, state.charts.xingming];
   const area = clear($('#reading-area'));
@@ -1319,6 +1323,7 @@ function renderReading(reading) {
       el('span', { text: `${reading.persona ? reading.persona + '・' : ''}${reading.subject || ''}` }),
       schoolTitle(school),
       cost && el('span', { class: 'cost', text: cost, title: reading.usage && reading.usage.cache_read_tokens ? `快取讀取 ${fmtTok(reading.usage.cache_read_tokens)} tok` : null })),
+    offlineBanner(reading),
     renderChecks(reading.checks),
     sectionCards(reading.sections, charts),
     reading.disclaimer && el('p', { class: 'disclaimer', text: reading.disclaimer }),
@@ -1559,6 +1564,7 @@ function chatMessage(role, text, extra = {}) {
       extra.byok === true && el('span', { class: 'cost byok', text: '🔑 自付', title: '這則回覆用你自己的金鑰，費用由你支付，不計入本站預算' }),
       Number(extra.cost_usd) > 0 && el('span', { class: 'cost', text: fmtUsd(extra.cost_usd), title: '這則回覆的模型費用' })),
     el('div', { class: 'msg-text', text }),
+    extra.offline && el('div', { class: 'hint offline-hint', text: '⚠ 離線示範回覆，不是 AI。要 AI 回答請在「AI 設定」貼上金鑰並驗證。' }),
     (extra.evidence || extra.cards) && evidenceBar(
       (extra.evidence || []).map((id) => ({ key: id, label: factLabel(id, [state.charts.bazi, state.charts.ziwei]), resolve: () => findFact(id, [state.charts.bazi, state.charts.ziwei]) })),
       extra.cards));
@@ -1628,7 +1634,7 @@ async function sendChat(message) {
       chatMessage('sys', `命盤：${txt}`);
       renderSessionLine();                         // 8-3：session 編號＋「刪除我的資料」
     }
-    chatMessage('bot', r.reply, { action: r.action, evidence: r.evidence, cards: r.cards, cost_usd: r.cost_usd, byok: r.byok });
+    chatMessage('bot', r.reply, { action: r.action, evidence: r.evidence, cards: r.cards, cost_usd: r.cost_usd, byok: r.byok, offline: r.action !== 'refuse' && !r.backend });
   } catch (e) {
     pending.remove();
     if (e instanceof ApiError && e.status === 400 && e.code === 'refused') chatMessage('bot', e.data.reply || e.message, { action: 'refuse' });
@@ -1699,6 +1705,7 @@ function askResultCard(system, chart, reading) {
   const cost = reading.cost_usd != null ? costLine(reading) : '';
   return el('div', { class: 'ask-result' },
     el('h2', { class: 'ask-method' }, ASK_METHODS[system], cost && el('span', { class: 'cost', text: cost })),
+    offlineBanner(reading),
     chart && el('details', { class: 'ask-chart' }, el('summary', { text: '看卦象（程式起卦的每一步）' }), ASK_RENDER[system](chart)),
     reading.checks && typeof reading.checks === 'object' ? renderChecks(reading.checks) : (reading.checks ? el('p', { class: 'hint', text: `查核：${reading.checks}` }) : null),
     sectionCards(reading.sections, charts),
