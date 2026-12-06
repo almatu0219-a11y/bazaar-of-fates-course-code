@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>隱私說明・我的命盤工作室</title>
+  <meta name="color-scheme" content="dark light">
+  <link rel="stylesheet" href="style.css">
+  <style>
+    /* 隱私說明頁（8-3）：沿用首頁樣式，只補本頁需要的排版 */
+    .privacy { line-height: 1.8; margin-top: 24px; }
+    .privacy h2 { color: var(--gold); font-size: 1.15rem; margin: 28px 0 8px; }
+    .privacy table { width: 100%; border-collapse: collapse; margin: 8px 0; }
+    .privacy th, .privacy td { border: 1px solid var(--line-soft); padding: 6px 10px; text-align: left; vertical-align: top; }
+    .privacy th { color: var(--gold); font-weight: 600; }
+    .privacy .updated { color: var(--ink-mute); font-size: 0.85rem; }
+    .privacy a { color: var(--gold); }
+  </style>
+</head>
+<body>
+  <div class="sky" aria-hidden="true"></div>
+
+  <header class="site-header">
+    <div class="wrap">
+      <h1 class="brand"><span class="brand-mark">☯</span> 我的命盤工作室 <small>隱私說明</small></h1>
+    </div>
+  </header>
+
+  <main class="wrap privacy">
+    <p class="updated">最後更新：2026-12-06</p>
+
+    <h2>我們收集什麼</h2>
+    <p>為了排盤與解讀，本服務會收到你主動輸入的下列資料：</p>
+    <table>
+      <tr><th>資料</th><th>用途</th><th>必填</th></tr>
+      <tr><td>出生日期</td><td>排八字、紫微等命盤</td><td>是</td></tr>
+      <tr><td>出生時刻</td><td>排時柱、紫微命宮</td><td>否（不填則以三柱或候選方式處理）</td></tr>
+      <tr><td>性別</td><td>判定大運、大限方向</td><td>否</td></tr>
+      <tr><td>出生地</td><td>換算真太陽時</td><td>否</td></tr>
+      <tr><td>稱呼、姓名</td><td>顯示在報告上；姓名學需要完整姓名</td><td>否</td></tr>
+      <tr><td>你在對話中輸入的文字</td><td>回答你的追問</td><td>—</td></tr>
+    </table>
+    <p>此外，伺服器會記錄你的連線 IP 位址，<strong>僅用於每日使用次數限制</strong>。</p>
+    <p>我們<strong>不會</strong>要求你提供電話、電子郵件、付款資料或任何身分證件。</p>
+
+    <h2>我們怎麼使用這些資料</h2>
+    <ol>
+      <li><strong>排盤</strong>：出生資料送入排盤程式產生命盤，在本站伺服器上完成，不經過第三方。</li>
+      <li><strong>解讀</strong>：本站目前使用<strong>離線模式</strong>，解讀由本站程式產生，<strong>你的資料不會送給任何 AI 服務供應商或其他第三方</strong>。日後若改用 AI 服務供應商產生解讀，本頁會先更新，寫明供應商名稱與送出的內容。</li>
+      <li><strong>用量統計</strong>：只記錄每日次數與費用，不含任何個人資料。</li>
+    </ol>
+
+    <h2>保存多久</h2>
+    <ul>
+      <li><strong>網頁版</strong>：命盤與對話只存在伺服器記憶體中，<strong>不寫入任何儲存裝置</strong>；服務重新啟動或休眠後即消失。</li>
+      <li><strong>Telegram 機器人</strong>：你設定的生辰與對話保存 <strong>24 小時</strong>，到期自動刪除。</li>
+      <li><strong>IP 使用次數紀錄</strong>：保存至當日結束，隔天自動清除。</li>
+      <li>我們不建立帳號，也不會把你這次的資料跟下次連結起來。</li>
+    </ul>
+
+    <h2>怎麼刪除</h2>
+    <ul>
+      <li><strong>網頁版</strong>：在「對話」分頁，第一則回覆下方有「刪除我的資料」按鈕，按下即從伺服器刪除。</li>
+      <li><strong>Telegram 機器人</strong>：傳送 <code>/forget</code>，即刪除你的資料。</li>
+      <li>超過保存期限的資料已自動刪除，無需申請。</li>
+    </ul>
+
+    <h2>我們不會做的事</h2>
+    <ul>
+      <li>不會把你的出生資料賣給或提供給任何第三方。</li>
+      <li>不會用你的資料做廣告投放或建立使用者輪廓。</li>
+      <li>不會把你的對話內容拿來訓練任何模型。</li>
+      <li>不會在未經你同意的情況下公開你的命盤或解讀內容。</li>
+    </ul>
+
+    <h2>瀏覽器本機儲存</h2>
+    <p>為了方便你下次使用，網頁會在<strong>你自己的瀏覽器</strong>中記住：上次填寫的出生資料、流派設定、四柱排列順序。這些資料只存在你的裝置上，不會上傳。清除瀏覽器的網站資料即可移除。本站不使用任何追蹤或分析 Cookie。</p>
+    <p>若你在「AI 設定」使用自己的 AI 金鑰：金鑰只保存在你的瀏覽器（可選擇不保存），每次解讀時隨請求送到本站伺服器、立即轉交你選的 AI 供應商，本站不保存、不記錄金鑰。此時你的命盤資料會送到你選的供應商，費用由你的金鑰支付。</p>
+
+    <h2>未成年者</h2>
+    <p>本服務不針對未滿 18 歲者設計。若你未成年，請在監護人同意下使用。</p>
+
+    <h2>本說明的變更</h2>
+    <p>本說明若有變更，會在本頁更新「最後更新」日期。</p>
+
+    <h2>聯絡方式</h2>
+    <p>本站目前不提供個別聯絡管道。你可以隨時用上方「怎麼刪除」的方式，自行刪除你的資料。</p>
+
+    <p><a href="/">← 回到首頁</a></p>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap">
+      <p>本服務的解讀由 AI 依命盤生成，僅供參考與自我反思，不替代醫療、法律、財務等專業意見，也不保證準確；所有決定請由你自己判斷。</p>
+    </div>
+  </footer>
+</body>
+</html>

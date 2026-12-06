@@ -55,7 +55,7 @@ def _parse_birth(text: str) -> BirthInput:
 def handle(uid: int, text: str) -> str:
     text = text.strip()
     if text.startswith("/start"):
-        return "你好，我是 AI 命理師。先用 /birth 1990-06-15 14:30 女 設定生辰，再用 /chart 看盤、/reading bazi 看解讀，或直接問我問題。\n本服務提供有依據、可查核的命理解讀，僅供參考。"
+        return "你好，我是 AI 命理師。先用 /birth 1990-06-15 14:30 女 設定生辰，再用 /chart 看盤、/reading bazi 看解讀，或直接問我問題。\nAI 生成，僅供參考，不保證準確，不替代專業意見。\n隱私說明：https://ai-fortune-teller-course-demo-krlr.onrender.com/privacy.html（/forget 可刪除你的資料）"
     if text.startswith("/forget"):
         u = _users.pop(uid, None)
         if u and u.get("session_id"):
