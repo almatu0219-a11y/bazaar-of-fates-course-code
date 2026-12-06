@@ -32,7 +32,7 @@ def client():
 
 def test_override_resolves_and_validates():
     p = providers.from_override({"backend": "gemini", "api_key": "k1", "model": "", "thinking": "off"})
-    assert p.kind == "openai" and p.byok and p.model == "gemini-3.8-flash" and p.ready and p.thinking == "off"
+    assert p.kind == "openai" and p.byok and p.model == "gemini-3.6-flash" and p.ready and p.thinking == "off"
     assert providers.from_override({"backend": "openai_compatible", "base_url": "http://localhost:11434/v1/"}).ready   # 本機不需金鑰
     assert not providers.from_override({"backend": "openai"}).ready
     with pytest.raises(ValueError):

@@ -26,8 +26,8 @@ PRESETS: dict[str, dict[str, Any]] = {
     "anthropic": {"base_url": None, "model": "claude-opus-5-5", "price": (4.0, 20.0), "label": "Claude（Anthropic）"},
     "openai": {"base_url": "https://api.openai.com/v1", "model": "gpt-4o-mini", "price": (0.15, 0.60), "label": "OpenAI"},
     "deepseek": {"base_url": "https://api.deepseek.com/v1", "model": "deepseek-flash", "price": (0.27, 1.10), "label": "DeepSeek"},   # deepseek-chat 仍可用（別名）
-    "gemini": {"base_url": "https://generativelanguage.googleapis.com/v1beta/openai", "model": "gemini-3.8-flash",
-               "price": (0.30, 2.50), "label": "Gemini（Google）"},   # 2.5 Flash 已淘汰、新帳號呼叫回 404；3.8 Flash 單價未實測，暫用 2.5 的估計值，正式數字看官方頁
+    "gemini": {"base_url": "https://generativelanguage.googleapis.com/v1beta/openai", "model": "gemini-3.6-flash",
+               "price": (0.30, 2.50), "label": "Gemini（Google）"},   # 2.5 Flash 已淘汰、新帳號呼叫回 404；3.8／3.7 Flash 實測常逾時或 503（需求過高），改用 3.6（官方列的替代品）；單價未實測，暫用 2.5 的估計值，正式數字看官方頁
     "openai_compatible": {"base_url": "http://localhost:11434/v1", "model": "qwen2.5:7b", "price": (0.0, 0.0),
                           "label": "OpenAI 相容端點（Ollama／LM Studio／Groq…）"},
 }
