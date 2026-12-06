@@ -38,6 +38,29 @@ def test_personal_persona_loads(monkeypatch):
     load_persona.cache_clear()
 
 
+def test_prompts_follow_allow_topics(mei, monkeypatch):
+    """解讀、對話、合盤的 AI 指示：課程的玄機照舊寫「不談醫療…」；自用版只剩生死。"""
+    from fortune.reading.prompt import system_prompt
+    from fortune.chat.session import _chat_system
+
+    _use(monkeypatch, "master")
+    master = load_persona()
+    sp = system_prompt(master)
+    assert "不談醫療診斷、投資標的或進出時機、法律結論、壽命生死；" in sp      # 跟原本一字不差
+    assert "不談醫療、投資標的、法律結論、生死；" in _chat_system({"charts": {}}, master)[0]
+    assert master.avoid({"醫療": "醫療", "投資": "投資", "法律": "法律", "生死": "生死"}) == "醫療、投資、法律、生死"
+
+    _use(monkeypatch, "personal")
+    personal = load_persona()
+    sp = system_prompt(personal)
+    assert "不談壽命生死；" in sp and "醫療診斷" not in sp and "進出時機" not in sp
+    assert "先講結論" in sp                                                 # 風格二：白話、先講結論
+    chat = _chat_system({"charts": {}}, personal)[0]
+    assert "不談生死；" in chat and "投資標的" not in chat
+    assert personal.avoid({"醫療": "醫療", "投資": "投資", "法律": "法律", "生死": "生死"}) == "生死"
+    load_persona.cache_clear()
+
+
 def test_boundary_check_respects_allow_topics(mei, monkeypatch):
     c = cast("bazi", mei, today=TODAY)
     health = _reading_with(c, "2027 年疾厄宮見煞，留意手術與開刀的風險，宜定期檢查。")

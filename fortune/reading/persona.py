@@ -45,6 +45,10 @@ class Persona:
                 return r
         return None
 
+    def avoid(self, wording: dict[str, str]) -> str:
+        """各處 prompt 的「不談」清單（主題 → 該處的寫法）：拿掉人設 allow_topics 允許的主題；生死永遠保留。"""
+        return "、".join(w for t, w in wording.items() if t == "生死" or t not in self.allow_topics)
+
     def public(self) -> dict:
         return {"name": self.name, "title": self.title, "opening": self.opening,
                 "closing": self.closing, "disclaimer": self.disclaimer,

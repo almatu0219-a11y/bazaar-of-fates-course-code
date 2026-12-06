@@ -172,7 +172,8 @@ def _reading(s: Synastry) -> str:
     from fortune.reading.persona import load_persona
     persona = load_persona()
     facts = "\n".join(f"- [{i.kind}] {i.title}：{i.text}" for i in s.items + s.ziwei_items)
-    sysmsg = f"你是命理師「{persona.name}」。{persona.style}\n只根據下面列出的合盤比對結果說話，不可自行推算；不談醫療、投資、法律、生死；不用「保證」「一定」。用繁體中文，300 字內，分「契合」「張力」「相處建議」三小段，段名後接全形冒號、各段換行；不要用 Markdown（不要 ** 或 #）。"
+    avoid = persona.avoid({"醫療": "醫療", "投資": "投資", "法律": "法律", "生死": "生死"})
+    sysmsg = f"你是命理師「{persona.name}」。{persona.style}\n只根據下面列出的合盤比對結果說話，不可自行推算；不談{avoid}；不用「保證」「一定」。用繁體中文，300 字內，分「契合」「張力」「相處建議」三小段，段名後接全形冒號、各段換行；不要用 Markdown（不要 ** 或 #）。"
     user = f"{s.summary}\n\n比對結果：\n{facts}"
     def fallback() -> str:
         allitems = s.items + s.ziwei_items
