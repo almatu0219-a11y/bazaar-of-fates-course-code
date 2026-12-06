@@ -1680,8 +1680,8 @@ async function askQuestion() {
   if (!f.elements.date.value || !f.elements.time.value) { notice('請填起卦的日期與時間（可按「用現在的時間」）。', 'error'); return; }
   if (!llmGuard()) return;
   const birth = { kind: 'question', birth_date: f.elements.date.value, birth_time: f.elements.time.value.slice(0, 5) };
-  const place = (f.elements.place.value || '').trim();
-  if (place) birth.place = place;
+  const place = (f.elements.place.value || '').trim() || '台北';   // 留空＝台北
+  birth.place = place;
   const btn = $('#ask-btn');
   const area = clear($('#ask-area'));
   area.append(el('p', { class: 'subject reading-head', text: `問：${question}　（${birth.birth_date} ${birth.birth_time}${place ? '・' + place : ''} 起卦）` }));
