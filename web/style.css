@@ -665,6 +665,11 @@ input:focus, select:focus { outline: none; border-color: var(--gold); box-shadow
 .geo-note.miss { color: var(--cinnabar); }
 /* 出生地正下方：日光節約時間的勾選框（查到日光節約年份才出現，預設勾；取消＝證件時間已是標準時） */
 .birth-form .place-field { display: flex; flex-direction: column; gap: 6px; }
+/* 命盤名單（只存在這個瀏覽器）：佔滿表單第一列，跟下方欄位用虛線隔開 */
+.birth-form .profile-bar { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 12px; padding-bottom: 12px; border-bottom: 1px dashed var(--line-soft); }
+.birth-form .profile-bar label { flex: 1 1 220px; }
+.profile-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.birth-form .profile-bar .hint { flex-basis: 100%; }
 .birth-form label.dst-check { flex-direction: row; align-items: flex-start; gap: 6px; cursor: pointer; color: var(--gold); font-size: 0.78rem; line-height: 1.4; }
 .birth-form label.dst-check[hidden] { display: none; }
 .birth-form label.dst-check input { width: auto; padding: 0; margin: 2px 0 0; flex: none; accent-color: var(--gold); }

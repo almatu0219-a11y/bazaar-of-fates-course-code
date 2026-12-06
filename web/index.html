@@ -26,6 +26,20 @@
     <details class="panel birth-panel" id="birth-panel" open>
       <summary><span>出生資料</span><span class="summary-brief" id="birth-brief"></span></summary>
       <form id="birth-form" class="birth-form" autocomplete="off">
+        <!-- 命盤名單：只存在這個瀏覽器（localStorage），不上傳 -->
+        <div class="profile-bar">
+          <label>已儲存的命盤
+            <select class="profile-select" aria-label="已儲存的命盤"></select>
+          </label>
+          <div class="profile-actions">
+            <button type="button" class="btn small" data-profile="save">儲存目前資料</button>
+            <button type="button" class="btn small" data-profile="delete">刪除</button>
+            <button type="button" class="btn small" data-profile="export">匯出備份</button>
+            <button type="button" class="btn small" data-profile="import">匯入備份</button>
+            <input type="file" class="profile-file" accept=".json,application/json" hidden>
+          </div>
+          <small class="hint">名單只存在這個瀏覽器，不會上傳；清除瀏覽器資料前請先「匯出備份」。用「稱呼」當名字。</small>
+        </div>
         <label>稱呼 <input name="name" placeholder="例：小美"></label>
         <label>姓名 <input name="full_name" maxlength="12" placeholder="例：陳美玲（姓名學用）"><small class="hint">可留空；複姓或冠夫姓加空白：歐陽 娜娜</small></label>
         <label>出生日期 <input name="birth_date" type="date" required min="1900-01-01" max="2100-12-31"></label>
@@ -180,6 +194,16 @@
       <details class="panel" open>
         <summary>第二個人的出生資料</summary>
         <form id="birth-form-b" class="birth-form" autocomplete="off">
+          <!-- 命盤名單：跟第一個人共用同一份名單 -->
+          <div class="profile-bar">
+            <label>已儲存的命盤
+              <select class="profile-select" aria-label="已儲存的命盤（第二個人）"></select>
+            </label>
+            <div class="profile-actions">
+              <button type="button" class="btn small" data-profile="save">儲存目前資料</button>
+              <button type="button" class="btn small" data-profile="delete">刪除</button>
+            </div>
+          </div>
           <label>稱呼 <input name="name" placeholder="例：小明"></label>
           <label>出生日期 <input name="birth_date" type="date" required min="1900-01-01" max="2100-12-31"></label>
           <label>出生時間 <input name="birth_time" type="time"><small class="hint">不知道可留空</small></label>

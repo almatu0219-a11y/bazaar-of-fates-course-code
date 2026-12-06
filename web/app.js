@@ -459,6 +459,150 @@ function restoreForm(form, key) {
   } catch { /* 忽略 */ }
 }
 
+// ------------------------------------------------------------------ 命盤名單（只存在這個瀏覽器，不上傳）
+// 兩個出生資料表單共用一份名單；用「稱呼」當名字，同名就覆蓋。匯出／匯入是 JSON 檔，給備份與換裝置用。
+const PROFILE_KEY = 'bof.profiles';
+const PROFILE_TEXT_FIELDS = ['name', 'full_name', 'birth_date', 'birth_time', 'gender', 'place', 'longitude', 'tz_offset_hours'];
+
+/** 只留認得的欄位；沒有稱呼或日期格式不對就不要（匯入的檔案也走這裡） */
+function cleanProfile(p) {
+  if (!p || typeof p !== 'object') return null;
+  const out = {};
+  for (const k of PROFILE_TEXT_FIELDS) if (typeof p[k] === 'string' && p[k].trim()) out[k] = p[k].trim().slice(0, 60);
+  if (!out.name || !/^\d{4}-\d{2}-\d{2}$/.test(out.birth_date || '')) return null;
+  if (typeof p.dst === 'boolean') out.dst = p.dst;
+  return out;
+}
+function loadProfiles() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(PROFILE_KEY) || '[]');
+    return Array.isArray(raw) ? raw.map(cleanProfile).filter(Boolean) : [];
+  } catch { return []; }
+}
+function saveProfiles(list) {
+  try {
+    list.sort((a, b) => a.name.localeCompare(b.name, 'zh-Hant'));
+    localStorage.setItem(PROFILE_KEY, JSON.stringify(list));
+    return true;
+  } catch {
+    notice('無法儲存命盤名單（瀏覽器可能關閉了網站資料儲存）。', 'error');
+    return false;
+  }
+}
+
+/** 表單 → 一筆命盤（日光節約勾選框有出現時才記它的勾選狀態） */
+function profileFromForm(form) {
+  const p = {};
+  for (const k of PROFILE_TEXT_FIELDS) { const f = form.elements[k]; if (f) p[k] = String(f.value || ''); }
+  const box = form.elements.dst;
+  if (box && !box.closest('.dst-check').hidden) p.dst = box.checked;
+  return cleanProfile(p);
+}
+
+/** 一筆命盤 → 表單：先填欄位；有出生地就照原本流程重查（經度、時區、日光節約），再套回存檔時的經度與勾選 */
+async function fillFormFromProfile(form, p) {
+  for (const k of PROFILE_TEXT_FIELDS) { const f = form.elements[k]; if (f) f.value = p[k] || (k === 'tz_offset_hours' ? '8' : ''); }
+  if (p.place) await geoLookup(form); else showDst(form, false);
+  if (p.longitude) form.elements.longitude.value = p.longitude;
+  const box = form.elements.dst;
+  const shown = box && !box.closest('.dst-check').hidden;
+  if (shown && typeof p.dst === 'boolean') {
+    box.checked = p.dst;
+    const base = Number(box.closest('.dst-check').dataset.base);
+    if (Number.isFinite(base)) form.elements.tz_offset_hours.value = p.dst ? base + 1 : base;
+  } else if (p.tz_offset_hours) {
+    form.elements.tz_offset_hours.value = p.tz_offset_hours;
+  }
+}
+
+/** 重畫所有名單選單；target 那個選單改選 name，其他保留原本選的 */
+function renderProfileSelects(target, name) {
+  const list = loadProfiles();
+  $$('.profile-select').forEach((sel) => {
+    const want = sel === target ? name : sel.value;
+    clear(sel).append(
+      el('option', { value: '', text: list.length ? `選擇…（共 ${list.length} 筆）` : '（尚無儲存的命盤）' }),
+      ...list.map((p) => el('option', { value: p.name, text: `${p.name}・${p.birth_date}${p.birth_time ? ' ' + p.birth_time : ''}` })),
+    );
+    sel.value = list.some((p) => p.name === want) ? want : '';
+  });
+}
+
+function saveProfileFromForm(form, sel) {
+  const name = (form.elements.name.value || '').trim();
+  if (!name) { notice('請先在「稱呼」填一個名字（例如：媽媽），才能存進名單。', 'error'); form.elements.name.focus(); return; }
+  if (!form.elements.birth_date.value) { notice('請先填出生日期，才能存進名單。', 'error'); form.elements.birth_date.focus(); return; }
+  const p = profileFromForm(form);
+  if (!p) { notice('出生資料格式不對，無法儲存。', 'error'); return; }
+  const list = loadProfiles();
+  const i = list.findIndex((x) => x.name === p.name);
+  if (i >= 0 && !confirm(`名單裡已經有「${p.name}」，要用目前的資料覆蓋嗎？`)) return;
+  if (i >= 0) list[i] = p; else list.push(p);
+  if (saveProfiles(list)) { renderProfileSelects(sel, p.name); notice(`已儲存「${p.name}」。`, 'ok'); }
+}
+
+function deleteProfile(sel) {
+  const name = sel.value;
+  if (!name) { notice('請先從「已儲存的命盤」選一個人，再按刪除。', 'error'); return; }
+  if (!confirm(`確定要從名單刪除「${name}」嗎？`)) return;
+  if (saveProfiles(loadProfiles().filter((x) => x.name !== name))) { renderProfileSelects(sel, ''); notice(`已從名單刪除「${name}」。`, 'ok'); }
+}
+
+function exportProfiles() {
+  const list = loadProfiles();
+  if (!list.length) { notice('名單是空的，沒有東西可以匯出。', 'error'); return; }
+  const data = { type: 'bof-profiles', version: 1, exported_at: new Date().toISOString(), profiles: list };
+  const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
+  const a = el('a', { href: url, download: `命盤名單-${new Date().toISOString().slice(0, 10)}.json` });
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  notice(`已匯出 ${list.length} 筆命盤。檔案裡有家人朋友的生辰，請妥善保管，不要傳給別人。`, 'ok');
+}
+
+function importProfiles(text) {
+  let raw;
+  try { raw = JSON.parse(text); } catch { notice('這個檔案不是命盤名單的備份檔。', 'error'); return; }
+  const incoming = (Array.isArray(raw) ? raw : (raw && Array.isArray(raw.profiles) ? raw.profiles : [])).map(cleanProfile).filter(Boolean);
+  if (!incoming.length) { notice('備份檔裡沒有可用的命盤。', 'error'); return; }
+  const list = loadProfiles();
+  const dup = incoming.filter((p) => list.some((x) => x.name === p.name)).length;
+  if (!confirm(`要匯入 ${incoming.length} 筆命盤嗎？${dup ? `其中 ${dup} 筆跟名單裡的同名，會用備份檔的資料覆蓋。` : ''}`)) return;
+  for (const p of incoming) { const i = list.findIndex((x) => x.name === p.name); if (i >= 0) list[i] = p; else list.push(p); }
+  if (saveProfiles(list)) { renderProfileSelects(); notice(`已匯入 ${incoming.length} 筆命盤。`, 'ok'); }
+}
+
+/** 接上一個表單的名單區塊（選單、儲存、刪除；第一個表單另有匯出／匯入） */
+function setupProfileBar(form) {
+  const bar = $('.profile-bar', form);
+  if (!bar) return;
+  const sel = $('.profile-select', bar);
+  sel.addEventListener('change', async () => {
+    const p = loadProfiles().find((x) => x.name === sel.value);
+    if (!p) return;
+    await fillFormFromProfile(form, p);
+    notice(`已填入「${p.name}」的資料，按「${form.id === 'birth-form' ? '排盤' : '合盤'}」即可。`, 'ok');
+  });
+  bar.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-profile]');
+    if (!btn) return;
+    const act = btn.dataset.profile;
+    if (act === 'save') saveProfileFromForm(form, sel);
+    else if (act === 'delete') deleteProfile(sel);
+    else if (act === 'export') exportProfiles();
+    else if (act === 'import') { const f = $('.profile-file', bar); if (f) f.click(); }
+  });
+  const file = $('.profile-file', bar);
+  if (file) {
+    file.addEventListener('change', async () => {
+      const f = file.files && file.files[0];
+      file.value = '';                                  // 同一個檔案可以再選一次
+      if (f) importProfiles(await f.text());
+    });
+  }
+}
+
 // ------------------------------------------------------------------ 流派面板（進階）
 /** schema（/api/schools）的兩組開關；沒載到就空物件，面板什麼都不畫 */
 const schoolSchema = () => (state.school.meta && state.school.meta.schema) || {};
@@ -1540,6 +1684,9 @@ function init() {
   loadCities();
   restoreForm(formA, 'bof.birth.a');
   restoreForm(formB, 'bof.birth.b');
+  setupProfileBar(formA);
+  setupProfileBar(formB);
+  renderProfileSelects();
   const reportBtn = $('#report-btn');
   if (reportBtn) reportBtn.addEventListener('click', () => openReport(formA));
   formA.addEventListener('submit', (e) => {
