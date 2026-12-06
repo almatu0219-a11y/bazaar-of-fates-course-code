@@ -335,6 +335,7 @@ def ziwei_chart(birth: BirthInput, *, today: date | None = None, years_ahead: in
                           how="流年命宮＝該年地支所在的本命宮；流年四化以該年天干起；流祿羊陀魁鉞昌依年干、流馬依年支三合。"))
 
     facts += _ziwei_overlay_facts(c, cur, lunar_this, school.ziwei.sihua_variant)
+    facts += _ziwei_liuyue_facts(c, cur, lunar_this, school.ziwei, today)
 
     enrich = L.iztro_enrich(birth.birth_date, Z.BRANCHES.index(c.hour_branch), bool(male), school.ziwei.late_zi == "next_day") if male is not None else None
     # 擴充包・知識卡（紫微格局）：x-iztro 判定的格局變成事實 ziwei.geju.<格局名>，才挑得到 zwgeju.* 卡、能被引用與查核。
@@ -601,7 +602,7 @@ def _attach_alternatives(chart: ChartData, birth: BirthInput, today: date, schoo
                 continue
             for f in alt.facts:
                 b = base.get(f.id)
-                if b and b.value != f.value and not f.id.startswith(("bazi.liunian.", "ziwei.liunian.", "bazi.dayun.", "bazi.liuyue.", "ziwei.overlay.")):
+                if b and b.value != f.value and not f.id.startswith(("bazi.liunian.", "ziwei.liunian.", "bazi.dayun.", "bazi.liuyue.", "ziwei.overlay.", "ziwei.liuyue.")):
                     b.alternatives.append({"switch": f"{sysname}.{key}", "option": option,
                                            "label": OPTION_LABELS[sysname][key][option], "value": f.value})
     chart.payload["school_dependent"] = [f.id for f in chart.facts if f.alternatives]
@@ -656,6 +657,89 @@ def _ziwei_overlay_facts(c, cur, year: int, variant: str) -> list[Fact]:
         fly.append(f"{s}{h}入{where(star_branch[s])}" if s in star_branch else f"{s}{h}（盤上找不到這顆星）")
     out.append(Fact(id=f"ziwei.overlay.{year}.sihua", group="疊宮", label=f"{year} 流年四化飛入（{ys}干）", value="；".join(fly),
                     note="每一化寫出落在流年、大限、本命各是哪一宮" + no_dx, how=_HOW_OVERLAY))
+    return out
+
+
+_HOW_ZW_LIUYUE = {
+    "doujun": ("流月（斗君法）：從流年命宮起正月，逆數到出生農曆月，再從那一宮起子時、順數到出生時辰，得到「斗君」＝流年正月的流月命宮；"
+               "之後每個月順行一宮。流月天干用五虎遁從流年天干起（月支從寅月起），流月四化依流月天干。農曆月的國曆日期由萬年曆換算。"),
+    "month_branch": ("流月（月建法）：流月命宮直接放在當月月支那一宮（正月寅、二月卯…臘月丑），每個人都一樣。"
+                     "流月天干用五虎遁從流年天干起，流月四化依流月天干。農曆月的國曆日期由萬年曆換算。"),
+}
+_LUNAR_MONTH = ["正月", "二月", "三月", "四月", "五月", "六月", "七月", "八月", "九月", "十月", "冬月", "臘月"]
+
+
+def _lunar_month_ranges(year: int, leap_rule: str) -> dict[int, list[tuple[date, date]]]:
+    """農曆 year 年的十二個月 → 國曆日期區間（含首日、含末日）。閏月依紫微的閏月設定：上半歸本月下半歸次月｜全算本月｜全算次月。"""
+    from datetime import timedelta
+    from lunardate import LunarDate
+    leap = LunarDate.leap_month_for_year(year)
+    seq = []                                              # (月, 是否閏月, 首日)
+    for m in range(1, 13):
+        seq.append((m, False, LunarDate(year, m, 1).to_solar_date()))
+        if m == leap:
+            seq.append((m, True, LunarDate(year, m, 1, True).to_solar_date()))
+    nxt = LunarDate(year + 1, 1, 1).to_solar_date()
+    out: dict[int, list[tuple[date, date]]] = {m: [] for m in range(1, 13)}
+    for i, (m, is_leap, start) in enumerate(seq):
+        end = (seq[i + 1][2] if i + 1 < len(seq) else nxt) - timedelta(days=1)
+        if not is_leap:
+            out[m].append((start, end))
+            continue
+        to = min(m + 1, 12)
+        if leap_rule == "same":
+            out[m].append((start, end))
+        elif leap_rule == "next":
+            out[to].insert(0, (start, end))
+        else:                                             # split：閏月初一到十五歸本月，十六以後歸次月
+            mid = start + timedelta(days=14)
+            out[m].append((start, mid))
+            out[to].insert(0, (mid + timedelta(days=1), end))
+    return out
+
+
+def _ziwei_liuyue_facts(c, cur, year: int, rules, today: date) -> list[Fact]:
+    """紫微流月（今年農曆十二個月）：流月命宮疊流年、大限、本命，流月四化飛入的三層宮位，國曆起訖日期。"""
+    from lunardate import LunarDate
+    from fortune.ziwei import engine as Z
+    ys, yb = (year - 4) % 10, (year - 4) % 12
+    name_at = lambda life, b: Z.PALACE_NAMES[(life - b) % 12]   # noqa: E731
+    dl = Z.BRANCHES.index(cur.branch) if cur else None
+    natal_at = {Z.BRANCHES.index(p.branch): p for p in c.palaces}
+    star_branch = {s: Z.BRANCHES.index(p.branch) for p in c.palaces for s in p.major + p.lucky + p.unlucky + p.other}
+
+    def where(b: int) -> str:
+        return f"流年{name_at(yb, b)}" + (f"＝大限{name_at(dl, b)}" if dl is not None else "") + f"＝本命{natal_at[b].name}"
+
+    if rules.liuyue_method == "doujun":
+        birth_month = int(c.lunar["month"])
+        doujun = (yb - (birth_month - 1) + Z.BRANCHES.index(c.hour_branch)) % 12
+        start_note = f"斗君在{Z.BRANCHES[doujun]}（{where(doujun)}）：流年命宮{Z.BRANCHES[yb]}起正月逆數到生月{birth_month}月，再起子時順數到{c.hour_branch}時"
+    else:
+        doujun = 2                                        # 月建法：正月在寅
+        start_note = "月建法：流月命宮在當月月支宮（正月寅宮起）"
+    yin_stem = (2 + 2 * (ys % 5)) % 10                     # 五虎遁：流年天干 → 正月（寅月）天干
+    ranges = _lunar_month_ranges(year, rules.leap_month)
+    leap = LunarDate.leap_month_for_year(year)
+    no_dx = "" if cur else "（大限資料不足，只疊流年、本命）"
+    out = [Fact(id=f"ziwei.liuyue.{year}.start", group="流月", label=f"{year} 流月起點",
+                value=f"{'斗君法' if rules.liuyue_method == 'doujun' else '月建法'}・正月流月命宮在{Z.BRANCHES[doujun]}",
+                note=start_note + (f"；今年有閏{_LUNAR_MONTH[leap - 1]}，依閏月設定分配日期" if leap else "") + no_dx,
+                how=_HOW_ZW_LIUYUE[rules.liuyue_method])]
+    for n in range(1, 13):
+        b = (doujun + n - 1) % 12
+        stem = Z.STEMS[(yin_stem + n - 1) % 10]
+        mb = Z.BRANCHES[(n + 1) % 12]
+        fly = "、".join(f"{s}{h}入{where(star_branch[s])}" if s in star_branch else f"{s}{h}（盤上找不到這顆星）"
+                       for s, h in zip(Z.sihua_for(stem, rules.sihua_variant), Z.HUA_NAMES))
+        rs = ranges[n]
+        dates = "、".join(f"{a:%Y/%m/%d}–{e:%m/%d}" for a, e in rs)
+        now = any(a <= today <= e for a, e in rs)
+        out.append(Fact(
+            id=f"ziwei.liuyue.{year}.{n:02d}", group="流月", label=f"{year} 流年・農曆{_LUNAR_MONTH[n - 1]}（{stem}{mb}）",
+            value=f"流月命宮在{Z.BRANCHES[b]}＝{where(b)}",
+            note=f"國曆 {dates}；宮內主星 {'、'.join(natal_at[b].major) or '空宮'}；流月四化（{stem}干）：{fly}" + ("・本月" if now else ""),
+            how=_HOW_ZW_LIUYUE[rules.liuyue_method]))
     return out
 
 

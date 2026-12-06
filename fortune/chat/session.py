@@ -25,7 +25,7 @@ from fortune.ziwei.engine import NeedsBirthTime
 _SESSIONS: dict[str, dict[str, Any]] = {}
 
 TOOLS = [
-    {"name": "recast_year", "description": "重算某一年的流年（八字流年干支與十神、那一年的十二個流月，紫微流年命宮、四化與流年十二宮疊大限、本命）。使用者問到特定年份、明年、後年時用。",
+    {"name": "recast_year", "description": "重算某一年的流年（八字流年干支與十神、那一年的十二個流月，紫微流年命宮、四化、流年十二宮疊大限與本命、那一年的十二個流月）。使用者問到特定年份、明年、後年時用。",
      "input_schema": {"type": "object", "properties": {"year": {"type": "integer", "description": "公曆年"}}, "required": ["year"], "additionalProperties": False},
      "strict": True},
     {"name": "lookup_card", "description": "查一張知識卡的完整內容（十神、宮位、主星、四化）。使用者問某個名詞是什麼意思時用。",

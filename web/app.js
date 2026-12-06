@@ -28,7 +28,7 @@ const API = {
 // 流派開關的中文名（選項文字來自 /api/schools 的 schema；這裡只翻開關本身的名字，沒對到就顯示 key）
 const SWITCH_LABELS = {
   bazi: { year_boundary: '年柱換年', month_stem_follows: '月干依據', late_zi: '晚子時', true_solar_time: '真太陽時', minggong_month: '命宮生月', yangren_yin_stems: '陰干羊刃', xusui_boundary: '虛歲', chenggu_year: '稱骨年', strength_method: '旺衰' },
-  ziwei: { leap_month: '閏月', sihua_variant: '四化', hour_source: '時支', late_zi: '晚子時', tianma_basis: '天馬' },
+  ziwei: { leap_month: '閏月', sihua_variant: '四化', hour_source: '時支', late_zi: '晚子時', tianma_basis: '天馬', liuyue_method: '流月起法' },
   xingming: { stroke_basis: '筆畫', numeral_strokes: '數字字', jiashu: '假數' },
   astrology: { house_system: '宮制' },
   liuren: { yuejiang: '月將換將', guiren: '貴人表' },

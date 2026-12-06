@@ -36,7 +36,7 @@ def test_company_has_liuyue_and_prompt_rule():
     assert len(_liuyue(cast("bazi", co, today=TODAY))) == 12
     p = load_persona()
     assert "流月" in system_prompt(p, "bazi") and "「流年」段可點出" in system_prompt(p, "bazi")
-    assert "「流年」段可點出" not in system_prompt(p, "ziwei")
+    assert "八字以節氣換月" in system_prompt(p, "bazi") and "八字以節氣換月" not in system_prompt(p, "ziwei")   # 紫微另有自己的流月規則
     r, _ = make_reading("bazi", co, today=TODAY)
     assert r.checks["passed"], r.checks
 
@@ -45,5 +45,6 @@ def test_chat_recast_year_includes_months(mei):
     from fortune.chat.session import start_session, tool_recast_year
     sess = start_session(mei, today=TODAY)
     text, ev = tool_recast_year(sess, 2028)
-    assert "bazi.liunian.2028" in ev and "bazi.liuyue.2028.01" in ev and len([e for e in ev if ".liuyue." in e]) == 12
+    assert "bazi.liunian.2028" in ev and "bazi.liuyue.2028.01" in ev and len([e for e in ev if e.startswith("bazi.liuyue.")]) == 12
+    assert len([e for e in ev if e.startswith("ziwei.liuyue.2028.")]) == 13                   # 紫微流月：起點＋十二個月
     assert "甲寅" in text                                                           # 戊申年：戊癸之年起甲寅
