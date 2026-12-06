@@ -105,6 +105,8 @@ def select_cards(chart: ChartData, limit: int = 30) -> list[Card]:
         text = " ".join(f.value + " " + f.note for f in chart.facts
                         if f.id in keys or f.group in ("四化", "自化") or f.id.startswith("ziwei.liunian."))
         text += " 命宮 夫妻宮 官祿宮 財帛宮 遷移宮 福德宮"
+        if any(f.group == "疊宮" for f in chart.facts):
+            text += " 疊宮"                      # 有疊宮事實就帶上「疊宮讀法」卡（gong.diegong）
         if any(f.id == "ziwei.laiyin_palace" for f in chart.facts):
             text += " 來因宮"                    # 來因宮落在哪一宮（例「在交友宮（庚辰）」）也一起挑進來
     hits: list[tuple[int, Card]] = []
@@ -119,8 +121,8 @@ def select_cards(chart: ChartData, limit: int = 30) -> list[Card]:
     for c in cards:
         if c.id.startswith(addon[0]) and all(c is not h for _, h in hits) and any(k and k in addon[1] for k in c.keywords):
             hits.append((1, c))
-    extra = lambda c: c.id.startswith(addon[0]) or c.kind == "company"   # noqa: E731 — 擴充包與公司卡：排最前、另加名額
-    hits = [(n + 1000 if extra(c) else n, c) for n, c in hits]
+    extra = lambda c: c.id.startswith(addon[0]) or c.kind == "company" or c.id == "gong.diegong"   # noqa: E731 — 擴充包、公司卡、疊宮卡：排最前、另加名額
+    hits = [(n + (500 if c.id == "gong.diegong" else 1000) if extra(c) else n, c) for n, c in hits]   # 疊宮卡排在擴充包之後
     limit += sum(1 for _, c in hits if extra(c))
     hits.sort(key=lambda x: -x[0])
     return [c for _, c in hits[:limit]]

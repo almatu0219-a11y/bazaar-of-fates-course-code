@@ -334,6 +334,8 @@ def ziwei_chart(birth: BirthInput, *, today: date | None = None, years_ahead: in
                           note=f"流年四化（{ys}干）：{hua}" + extra + ("・今年" if y == lunar_this else "") + ("（以農曆新年為界）" if lunar_this != today.year and y == lunar_this else ""),
                           how="流年命宮＝該年地支所在的本命宮；流年四化以該年天干起；流祿羊陀魁鉞昌依年干、流馬依年支三合。"))
 
+    facts += _ziwei_overlay_facts(c, cur, lunar_this, school.ziwei.sihua_variant)
+
     enrich = L.iztro_enrich(birth.birth_date, Z.BRANCHES.index(c.hour_branch), bool(male), school.ziwei.late_zi == "next_day") if male is not None else None
     # 擴充包・知識卡（紫微格局）：x-iztro 判定的格局變成事實 ziwei.geju.<格局名>，才挑得到 zwgeju.* 卡、能被引用與查核。
     # 可選：沒裝 x-iztro 就沒有這幾條；紫微的閏月、四化表、天馬開關跟 x-iztro 預設不同時也不列，免得格局和畫面星位對不上。
@@ -599,7 +601,7 @@ def _attach_alternatives(chart: ChartData, birth: BirthInput, today: date, schoo
                 continue
             for f in alt.facts:
                 b = base.get(f.id)
-                if b and b.value != f.value and not f.id.startswith(("bazi.liunian.", "ziwei.liunian.", "bazi.dayun.", "bazi.liuyue.")):
+                if b and b.value != f.value and not f.id.startswith(("bazi.liunian.", "ziwei.liunian.", "bazi.dayun.", "bazi.liuyue.", "ziwei.overlay.")):
                     b.alternatives.append({"switch": f"{sysname}.{key}", "option": option,
                                            "label": OPTION_LABELS[sysname][key][option], "value": f.value})
     chart.payload["school_dependent"] = [f.id for f in chart.facts if f.alternatives]
@@ -612,6 +614,49 @@ class CompanyBaziOnly(ValueError):
     def __init__(self, system: str = ""):
         super().__init__("公司命盤目前只支援八字；紫微、姓名學等系統是為個人設計的，請切回八字")
         self.system = system
+
+
+_HOW_OVERLAY = ("疊宮：每一層都從自己的命宮起、往回數排十二宮（命宮、兄弟、夫妻…父母）。流年命宮在該年地支那一宮，大限命宮在目前大限那一宮，"
+                "本命十二宮照原盤。同一個地支上，三層各是哪一宮，就是「流年某宮疊大限某宮、疊本命某宮」。四化：生年四化依生年干、"
+                "大限四化依大限命宮的宮干、流年四化依流年天干，化到哪顆星就落在那顆星所在的宮。")
+
+
+def _ziwei_overlay_facts(c, cur, year: int, variant: str) -> list[Fact]:
+    """紫微疊宮（流年 → 大限 → 本命）：今年流年十二宮各疊到大限與本命的哪一宮，宮內主星與三層四化，以及流年四化飛入的三層宮位。"""
+    from fortune.ziwei import engine as Z
+    ys, yb = Z.STEMS[(year - 4) % 10], (year - 4) % 12
+    star_branch = {s: Z.BRANCHES.index(p.branch) for p in c.palaces for s in p.major + p.lucky + p.unlucky + p.other}
+    name_at = lambda life, b: Z.PALACE_NAMES[(life - b) % 12]   # noqa: E731 — 命宮在 life 時，地支 b 是哪一宮
+    dl = Z.BRANCHES.index(cur.branch) if cur else None
+    natal_at = {Z.BRANCHES.index(p.branch): p for p in c.palaces}
+    hua_by_star: dict[str, list[str]] = {}
+    for p in c.palaces:
+        for s, h in p.hua.items():
+            hua_by_star.setdefault(s, []).append(f"生年{h}")
+    layers = [("流年", Z.sihua_for(ys, variant))] + ([("大限", Z.sihua_for(cur.stem, variant))] if cur else [])
+    for label, row in layers:
+        for s, h in zip(row, Z.HUA_NAMES):
+            hua_by_star.setdefault(s, []).append(f"{label}{h}")
+
+    def where(b: int) -> str:
+        return f"流年{name_at(yb, b)}" + (f"＝大限{name_at(dl, b)}" if dl is not None else "") + f"＝本命{natal_at[b].name}"
+
+    out = []
+    no_dx = "" if cur else "（大限資料不足：性別未填或尚未起大限，只疊本命）"
+    for k, pname in enumerate(Z.PALACE_NAMES):
+        b = (yb - k) % 12
+        p = natal_at[b]
+        stars = "、".join(f"{s}（{'、'.join(hua_by_star[s])}）" if s in hua_by_star else s for s in p.major + p.lucky + p.unlucky) or "空宮"
+        out.append(Fact(
+            id=f"ziwei.overlay.{year}.{pname}", group="疊宮", label=f"{year} 流年{pname}（{p.stem}{p.branch}）",
+            value=(f"疊大限{name_at(dl, b)}、本命{p.name}" if dl is not None else f"疊本命{p.name}"),
+            note=f"宮內：{stars}{no_dx}", how=_HOW_OVERLAY))
+    fly = []
+    for s, h in zip(Z.sihua_for(ys, variant), Z.HUA_NAMES):
+        fly.append(f"{s}{h}入{where(star_branch[s])}" if s in star_branch else f"{s}{h}（盤上找不到這顆星）")
+    out.append(Fact(id=f"ziwei.overlay.{year}.sihua", group="疊宮", label=f"{year} 流年四化飛入（{ys}干）", value="；".join(fly),
+                    note="每一化寫出落在流年、大限、本命各是哪一宮" + no_dx, how=_HOW_OVERLAY))
+    return out
 
 
 _HOW_LIUYUE = ("流月以「節」換月（立春寅月、驚蟄卯月…小寒丑月），月干用五虎遁從流年天干起；十神以流月天干與地支本氣對日主；"
