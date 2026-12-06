@@ -185,6 +185,7 @@ def bazi_chart(birth: BirthInput, *, today: date | None = None, years_ahead: int
             note=f"流年五行 {se}{be}，對喜用 {'、'.join(s['favourable'])} 而言：{tone}" + ("・今年" if y == this_year else ""),
             how="流年干支＝(年−4) mod 10、mod 12（立春後算該年）；十神以流年天干與地支本氣對日主。",
         ))
+    facts += _bazi_liuyue_facts(c, birth, this_year, s["favourable"], today)
     facts.append(Fact(id="bazi.liunian.current", group="流年", label="今年流年", value=E.liunian(this_year, dm)["gz"],
                       note="以立春為界" + (f"（今天尚未立春，仍算 {this_year} 年）" if this_year != today.year else "")))
 
@@ -598,7 +599,7 @@ def _attach_alternatives(chart: ChartData, birth: BirthInput, today: date, schoo
                 continue
             for f in alt.facts:
                 b = base.get(f.id)
-                if b and b.value != f.value and not f.id.startswith(("bazi.liunian.", "ziwei.liunian.", "bazi.dayun.")):
+                if b and b.value != f.value and not f.id.startswith(("bazi.liunian.", "ziwei.liunian.", "bazi.dayun.", "bazi.liuyue.")):
                     b.alternatives.append({"switch": f"{sysname}.{key}", "option": option,
                                            "label": OPTION_LABELS[sysname][key][option], "value": f.value})
     chart.payload["school_dependent"] = [f.id for f in chart.facts if f.alternatives]
@@ -611,6 +612,40 @@ class CompanyBaziOnly(ValueError):
     def __init__(self, system: str = ""):
         super().__init__("公司命盤目前只支援八字；紫微、姓名學等系統是為個人設計的，請切回八字")
         self.system = system
+
+
+_HOW_LIUYUE = ("流月以「節」換月（立春寅月、驚蟄卯月…小寒丑月），月干用五虎遁從流年天干起；十神以流月天干與地支本氣對日主；"
+               "與本命四柱的合沖刑害由程式比對（天干五合／相沖、地支六合／六沖／相刑／六害／相破／暗合）。")
+_MONTH_NO = "正二三四五六七八九十冬臘"
+
+
+def _bazi_liuyue_facts(c, birth: BirthInput, year: int, favourable: list[str], today: date) -> list[Fact]:
+    """今年（八字年，立春起）十二個流月：干支、十神、起訖日期、對喜用、與本命四柱的合沖。"""
+    from fortune.bazi import engine as E
+    from fortune.bazi import extras as X
+    from fortune.calendar.solar_terms import term_time
+    fav = set(favourable)
+    natal = [(k, c.pillars[key].stem, c.pillars[key].branch) for k, key in (("年", "year"), ("月", "month"), ("日", "day"), ("時", "hour"))
+             if key in c.pillars]
+    months = X.liuyue(year, c.day_master)
+    starts = [term_time(year + (1 if m["term"] == "小寒" else 0), m["term"], birth.tz) for m in months]
+    starts.append(term_time(year + 1, "立春", birth.tz))
+    out = []
+    for i, m in enumerate(months):
+        s, b = m["gz"][0], m["gz"][1]
+        se, be = E.STEM_ELEM[E.STEMS.index(s)], E.BRANCH_ELEM[E.BRANCHES.index(b)]
+        tone = "喜用到位" if se in fav and be in fav else ("部分喜用" if se in fav or be in fav else "非喜用")
+        rel = [r["text"] for r in X.relations(natal + [("流月", s, b)]) if "流月" in r["pillars"]]
+        start, end = starts[i], starts[i + 1]
+        now = start.date() <= today < end.date()
+        out.append(Fact(
+            id=f"bazi.liuyue.{year}.{i + 1:02d}", group="流月", label=f"{year} 流年・{_MONTH_NO[i]}月（{b}月）",
+            value=f"{m['gz']}・{m['stem_god']}/{m['branch_god']}",
+            note=(f"{start:%Y/%m/%d}–{end:%m/%d}（{m['term']}起）；流月五行 {se}{be}，對喜用 {'、'.join(favourable)} 而言：{tone}"
+                  f"；與本命：{'、'.join(rel) if rel else '無合沖'}" + ("・本月" if now else "")),
+            how=_HOW_LIUYUE,
+        ))
+    return out
 
 
 def cast(system: str, birth: BirthInput, *, school=None, school_name: str | None = None,

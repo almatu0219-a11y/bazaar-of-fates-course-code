@@ -104,7 +104,7 @@ def test_compare_schools_argument_order_and_detail(capsys):
     for argv in (["2000-01-07", "23:30", "男", "--schools", "default", "clock-time", "--system", "bazi"],
                  ["2000-01-07", "23:30", "男", "--system", "bazi", "--schools", "default", "clock-time"]):
         assert main(argv) == 0
-        assert "## 八字：21 格不同" in capsys.readouterr().out
+        assert "## 八字：33 格不同" in capsys.readouterr().out   # 21 格＋今年 12 個流月（日主不同，流月十神跟著不同）
     # --detail 連備註一起比：手錶時間派跟預設在這張盤上值相同，備註也相同時照樣是 0 格
     assert main(["1990-06-15", "14:30", "女", "--system", "ziwei", "--schools", "default", "clock-time", "--detail"]) == 0
     assert "紫微斗數：" in capsys.readouterr().out

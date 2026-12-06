@@ -25,7 +25,7 @@ from fortune.ziwei.engine import NeedsBirthTime
 _SESSIONS: dict[str, dict[str, Any]] = {}
 
 TOOLS = [
-    {"name": "recast_year", "description": "重算某一年的流年（八字流年干支與十神、紫微流年命宮與四化）。使用者問到特定年份、明年、後年時用。",
+    {"name": "recast_year", "description": "重算某一年的流年（八字流年干支與十神、那一年的十二個流月，紫微流年命宮與四化）。使用者問到特定年份、明年、後年時用。",
      "input_schema": {"type": "object", "properties": {"year": {"type": "integer", "description": "公曆年"}}, "required": ["year"], "additionalProperties": False},
      "strict": True},
     {"name": "lookup_card", "description": "查一張知識卡的完整內容（十神、宮位、主星、四化）。使用者問某個名詞是什麼意思時用。",
@@ -135,7 +135,7 @@ def tool_recast_year(sess: dict[str, Any], year: int) -> tuple[str, list[str]]:
     for system in sess["charts"]:
         c = cast(system, birth, today=date(year, 6, 1), years_ahead=0, school=_session_school(sess), with_alternatives=False)
         for f in c.facts:
-            if f.id == f"{system}.liunian.{year}":
+            if f.id == f"{system}.liunian.{year}" or f.id.startswith(f"{system}.liuyue.{year}."):   # 流年＋那一年的流月
                 lines.append(f"[{f.id}] {f.label}：{f.value}（{f.note.replace('・今年', '')}）")
                 ev.append(f.id)
                 # 把新事實加進 session 的盤，之後引用核對才找得到
