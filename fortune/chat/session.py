@@ -104,8 +104,7 @@ def start_session(birth: BirthInput, today: date | None = None, school=None) -> 
     school = school or _resolve_school()
     charts: dict[str, ChartData] = {"bazi": cast("bazi", birth, today=today, school=school)}
     try:
-        if not birth.is_company:                          # 公司盤目前只排八字
-            charts["ziwei"] = cast("ziwei", birth, today=today, school=school)
+        charts["ziwei"] = cast("ziwei", birth, today=today, school=school)   # 公司盤也排紫微（宮位用公司的意思讀）
     except NeedsBirthTime:
         pass
     sid = uuid.uuid4().hex[:12]
@@ -239,7 +238,7 @@ def _run_tool(sess: dict[str, Any], name: str, args: dict[str, Any]) -> tuple[st
 
 
 def _chat_system(sess: dict[str, Any], persona) -> tuple[str, str]:
-    from fortune.reading.prompt import COMPANY_RULE
+    from fortune.reading.prompt import company_rule
     """(固定規則, 盤面與知識卡) 兩段：前者各家都一樣、可快取。"""
     cards = []
     for c in _charts(sess).values():
@@ -249,8 +248,9 @@ def _chat_system(sess: dict[str, Any], persona) -> tuple[str, str]:
              "- 只根據盤面事實與知識卡回答；程式算得出來的不要自己算，需要某年流年就呼叫 recast_year，需要名詞解釋就呼叫 lookup_card。\n"
              f"- 不談{persona.avoid({'醫療': '醫療', '投資': '投資標的', '法律': '法律結論', '生死': '生死'})}；不用「保證」「一定」。資料不足就說資料不足。\n"
              "- 內文不要夾帶任何 id；只在回答末尾用一行「依據：id, id」列出用到的事實 id，再一行「知識卡：id」列出用到的卡，沒有就寫無。繁體中文，200 字內。")
-    if any((c.birth or {}).get("kind") == "company" for c in _charts(sess).values()):
-        fixed += "\n" + COMPANY_RULE
+    for name, c in _charts(sess).items():                 # 公司盤：八字、紫微各加一條公司規則
+        if (c.birth or {}).get("kind") == "company" and company_rule(name):
+            fixed += "\n" + company_rule(name)
     context = "=== 盤面事實 ===\n" + _facts_block(sess) + "\n\n=== 知識卡 ===\n" + "\n\n".join(c.brief() for c in cards)
     return fixed, context
 

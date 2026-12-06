@@ -315,11 +315,13 @@
           return;
         }
         const charts = { bazi: data.bazi || null, ziwei: data.ziwei || null, xingming: data.xingming || null };
-        if (data.company_only) {                             // 公司命盤：只有八字
-          root.append(renderHead(birth, charts), ...renderBaziSection(charts.bazi), el('p', { class: 'hint', text: data.company_only }));
+        if (data.company_only) {                             // 公司命盤：八字＋紫微（紫微宮位用公司的意思解讀）
+          root.append(renderHead(birth, charts), ...renderBaziSection(charts.bazi), ...renderZiweiSection(charts.ziwei, data.ziwei_candidates),
+            el('p', { class: 'hint', text: data.company_only }));
           document.title = `${describe((charts.bazi || {}).birth || birth)}・公司命盤報告`;
           setStatus('命理師解讀中…');
           const rc = await readingBlock('bazi', '八字', birth, charts, extra);
+          if (charts.ziwei) await readingBlock('ziwei', '紫微', birth, charts, extra);
           root.append(el('div', { class: 'report-foot' }, el('p', { class: 'disclaimer', text: (rc && rc.disclaimer) || '本報告依命盤事實與程式規則產生，僅供參考。' }), el('p', { class: 'hint', text: `我的命盤工作室・${new Date().toLocaleString('zh-TW', { hour12: false })} 產生` })));
           setStatus('完成，可按「列印／存 PDF」。');
           return;

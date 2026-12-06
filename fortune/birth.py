@@ -22,7 +22,7 @@ SHICHEN: dict[str, tuple[str, time]] = {
 
 
 class BirthInput(BaseModel):
-    kind: str = Field(default="person", description="person（個人，預設）｜company（公司：日期填成立日、時間填開幕時辰、gender 填負責人性別，只決定大運方向；目前只排八字）"
+    kind: str = Field(default="person", description="person（個人，預設）｜company（公司：日期填成立日、時間填開幕時辰、gender 填負責人性別，只決定大運／大限方向；排八字與紫微）"
                                                     "｜question（問事：日期時間填問事當下，只能用梅花、小六壬、大六壬起卦）")
     name: str | None = Field(default=None, description="稱呼（顯示用，可不填）")
     full_name: str | None = Field(default=None, max_length=12, description="完整姓名（姓名學用，可不填）；複姓或冠夫姓在姓與名之間加空白：歐陽 娜娜")

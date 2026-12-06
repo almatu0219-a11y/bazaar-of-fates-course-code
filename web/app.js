@@ -426,8 +426,8 @@ function setupShichen(form) {
 }
 
 // ------------------------------------------------------------------ 類型：個人／公司（只有第一個人的表單有）
-// 公司盤把公司當一個「人」看：欄位名稱換成公司的說法，姓名學用不到就藏起來；性別欄是負責人性別，只決定大運方向
-const KIND_LABELS = { name: ['稱呼', '公司名稱'], birth_date: ['出生日期', '成立日'], birth_time: ['出生時間', '開幕時間'], gender: ['性別', '負責人性別（決定大運方向）'], place: ['出生地', '所在地'] };
+// 公司盤把公司當一個「人」看：欄位名稱換成公司的說法，姓名學用不到就藏起來；性別欄是負責人性別，只決定大運／大限方向
+const KIND_LABELS = { name: ['稱呼', '公司名稱'], birth_date: ['出生日期', '成立日'], birth_time: ['出生時間', '開幕時間'], gender: ['性別', '負責人性別（決定大運、大限方向）'], place: ['出生地', '所在地'] };
 const isCompany = (form) => Boolean(form.elements.kind && form.elements.kind.value === 'company');
 
 function applyKind(form) {
@@ -1151,7 +1151,7 @@ function renderChartArea() {
   const sys = state.chartSystem;
   const chart = state.charts[sys];
   if (chart && ['meihua', 'xiaoliuren', 'liuren'].includes(sys)) area.append(natalDivinationNote());
-  if (state.companyOnly && sys !== 'bazi') {
+  if (state.companyOnly && !['bazi', 'ziwei'].includes(sys)) {   // 公司盤：八字、紫微照常顯示
     area.append(el('p', { class: 'empty', text: state.companyOnly }));
     $('#export-png').disabled = true; $('#print-chart').disabled = true;
     return;
@@ -1189,7 +1189,7 @@ async function castAll(birth) {
   notice('');
   try {
     const data = await request(API.castAll, { method: 'POST', body: { birth, ...schoolPayload() } });
-    state.companyOnly = data.company_only || null;   // 公司盤：只有八字，其他系統顯示這句說明
+    state.companyOnly = data.company_only || null;   // 公司盤：只有八字與紫微，其他系統顯示這句說明
     state.charts.bazi = data.bazi || null;
     state.charts.ziwei = data.ziwei || null;
     state.charts.xingming = data.xingming || null;

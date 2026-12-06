@@ -14,7 +14,7 @@ from pydantic import BaseModel, Field
 from fortune.api import limits
 from fortune.bazi.synastry import synastry as do_synastry
 from fortune.birth import BirthInput
-from fortune.chart import QUESTION_SYSTEMS, CompanyBaziOnly, QuestionDivinationOnly, cast
+from fortune.chart import COMPANY_SYSTEMS, QUESTION_SYSTEMS, CompanyBaziOnly, QuestionDivinationOnly, cast
 from fortune.chat.session import chat as do_chat
 from fortune.chat.session import delete_session
 from fortune.config import ROOT, get_settings
@@ -74,8 +74,8 @@ def _question_refusal(birth: BirthInput, focus: str | None) -> JSONResponse | No
 
 
 def _liuren_guard(system: str, birth: BirthInput) -> JSONResponse | None:
-    """大六壬（12-7）沒有時辰起不了課：扣用量之前先回 422。公司盤只排八字，同樣在扣用量之前擋。"""
-    if birth.is_company and system != "bazi":
+    """大六壬（12-7）沒有時辰起不了課：扣用量之前先回 422。公司盤只排八字與紫微，同樣在扣用量之前擋。"""
+    if birth.is_company and system not in COMPANY_SYSTEMS:
         return _company_error(CompanyBaziOnly(system))
     if birth.is_question and system not in QUESTION_SYSTEMS:
         return _company_error(QuestionDivinationOnly(system))
@@ -268,15 +268,15 @@ def api_cast_all(req: AllRequest):
     sch = _school(req)
     out: dict[str, Any] = {"bazi": cast("bazi", req.birth, school=sch), "ziwei": None, "ziwei_candidates": None,
                            "xingming": None, "xingming_error": None}
-    if req.birth.is_company:                      # 公司盤：只排八字，其他系統留空並註明
-        note = str(CompanyBaziOnly())
-        out.update({"company_only": note, "meihua": None, "meihua_error": None, "astrology": None,
-                    "xiaoliuren": None, "liuren": None, "liuren_error": None})
-        return out
     try:
         out["ziwei"] = cast("ziwei", req.birth, school=sch)
     except NeedsBirthTime as e:
         out["ziwei_candidates"] = e.candidates
+    if req.birth.is_company:                      # 公司盤：只排八字與紫微，其他系統留空並註明
+        note = str(CompanyBaziOnly())
+        out.update({"company_only": note, "meihua": None, "meihua_error": None, "astrology": None,
+                    "xiaoliuren": None, "liuren": None, "liuren_error": None})
+        return out
     if req.birth.full_name:                       # 姓名學只在填了完整姓名時排
         try:
             out["xingming"] = cast("xingming", req.birth, school=sch)

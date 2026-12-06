@@ -56,6 +56,22 @@ COMPANY_RULE = ("- 這張八字盤的主角是一間公司（以成立或開幕�
                 "「合作與團隊」講合夥人、同業與員工，「財務」講營收、成本與現金流；不談感情、婚姻、身體健康。"
                 "十神在公司盤的意思請優先引用 qiye. 開頭的知識卡。")
 
+# 公司紫微：盤面宮名不變，解讀時換成公司的意思（課程示範對照，流派說法不一）
+COMPANY_PALACES = {"命宮": "公司本體、品牌形象", "兄弟宮": "合夥人、股東、同業", "夫妻宮": "合作對象、重要客戶",
+                   "子女宮": "分公司、新產品、投資", "財帛宮": "營收、現金流", "疾厄宮": "內部體質、設備、制度隱患",
+                   "遷移宮": "對外市場、展店、外地發展", "交友宮": "員工、客戶群", "官祿宮": "營運、本業",
+                   "田宅宮": "廠房、辦公室、資產", "福德宮": "負責人心態、企業文化", "父母宮": "主管機關、銀行、上游、總公司"}
+COMPANY_ZIWEI_RULE = ("- 這張紫微盤的主角是一間公司（以成立或開幕的時間排盤，性別欄是負責人的性別、只用來決定大限方向）。"
+                      "盤面宮名照舊，解讀時換成公司的意思：" + "；".join(f"{k}＝{v}" for k, v in COMPANY_PALACES.items()) + "。"
+                      "請從經營角度解讀：「經營體質」看命宮，「營運管理」看官祿宮，「合作與團隊」看夫妻宮（合作對象）與交友宮（員工、客戶），"
+                      "「財務」看財帛宮；疊宮、流月也照這套意思說（例如疊到父母宮，和主管機關、銀行或上游有關）；不談感情、婚姻、身體健康。"
+                      "宮位在公司盤的意思請優先引用 qiye.gong. 開頭的知識卡，並說明這是課程示範的對照。")
+
+
+def company_rule(system: str) -> str:
+    """公司盤的硬規則：八字、紫微各一條；其他系統沒有公司盤。"""
+    return {"bazi": COMPANY_RULE, "ziwei": COMPANY_ZIWEI_RULE}.get(system, "")
+
 
 # 問事（占事）：起卦時刻是問事當下，六段都圍繞所問的那件事
 QUESTION_RULE = ("- 這是「占事」：起卦的時刻是命主問事的當下，不是生辰。六段都要圍繞命主問的那一件事回答"
@@ -76,7 +92,7 @@ def system_prompt(persona: Persona, system: str = "bazi", kind: str | None = Non
 - 不談{avoid}；不說「保證」「百分之百」「一定會」。
 - 資料不足（時辰不明、性別未填）時，相關判斷要明說「資料不足」，不要補猜。
 {_LIUYUE_RULE if system == "bazi" else ""}{_OVERLAY_RULE + _ZW_LIUYUE_RULE if system == "ziwei" else ""}- 盤面事實末尾列出的「流派歧見」是換一派會得到的不同結果；提到那些格子時要說明本盤依哪一派，不可自行換派。
-- 用繁體中文，口語但不輕浮，每段獨立成文。{chr(10) + COMPANY_RULE if kind == "company" and system == "bazi" else ""}{chr(10) + QUESTION_RULE if kind == "question" else ""}
+- 用繁體中文，口語但不輕浮，每段獨立成文。{chr(10) + company_rule(system) if kind == "company" and company_rule(system) else ""}{chr(10) + QUESTION_RULE if kind == "question" else ""}
 
 {output_format(system, kind)}"""
 

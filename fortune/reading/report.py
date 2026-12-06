@@ -288,11 +288,20 @@ def mock_reading(chart: ChartData, cards: list[Card], dirs: list[Direction], per
             ["ziwei.palace.命宮", "ziwei.five_class", "ziwei.soul_star"], card_for(*life.value.split("、"), "命宮")))
         body = f["ziwei.body_palace"]
         parts.append(sec("personality",
-            f"性格以命宮主星{life.value}為主軸，身宮{body.value}則是後天著力之處（{body.note}）。主星的正面與負面特質見知識卡。",
-            ["ziwei.palace.命宮", "ziwei.body_palace", "ziwei.soul_star"], card_for(*life.value.split("、"))))
+            (f"公司的經營體質以命宮主星{life.value}為主軸，身宮{body.value}是後天著力之處（{body.note}）。宮位在公司盤的意思見公司對照卡（課程示範）。"
+             if company else
+             f"性格以命宮主星{life.value}為主軸，身宮{body.value}則是後天著力之處（{body.note}）。主星的正面與負面特質見知識卡。"),
+            ["ziwei.palace.命宮", "ziwei.body_palace", "ziwei.soul_star"], card_for(*life.value.split("、"), *(["命宮"] if company else []))))
         for key, pname in (("career", "官祿宮"), ("love", "夫妻宮"), ("wealth", "財帛宮")):
             p = f[f"ziwei.palace.{pname}"]
             d = next(x for x in dirs if x.key == key)
+            if key == "love" and company:
+                q = f["ziwei.palace.交友宮"]
+                parts.append(sec(key,
+                    f"合作與團隊看兩個宮位。合作對象看夫妻宮，主星{p.value}，{p.note}。員工與客戶看交友宮，主星{q.value}，{q.note}。"
+                    f"{tone[d.direction]}；判定規則：{d.reason}。",
+                    [p.id, q.id], card_for(pname, "交友宮", *p.value.split("、"), *q.value.split("、"))))
+                continue
             parts.append(sec(key,
                 f"{pname}主星{p.value}，{p.note}。{tone[d.direction]}；判定規則：{d.reason}。",
                 [p.id], card_for(pname, *p.value.split("、"))))

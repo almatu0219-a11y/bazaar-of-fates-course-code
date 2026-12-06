@@ -608,12 +608,15 @@ def _attach_alternatives(chart: ChartData, birth: BirthInput, today: date, schoo
     chart.payload["school_dependent"] = [f.id for f in chart.facts if f.alternatives]
 
 
+COMPANY_SYSTEMS = ("bazi", "ziwei")
+
+
 class CompanyBaziOnly(ValueError):
-    """公司盤第一階段只排八字（紫微的宮位還沒改成公司的意思）。"""
+    """公司盤只排八字與紫微（紫微的十二宮改用公司的意思解讀）；錯誤代碼沿用舊名，前端與文件不用改。"""
     code = "company_bazi_only"
 
     def __init__(self, system: str = ""):
-        super().__init__("公司命盤目前只支援八字；紫微、姓名學等系統是為個人設計的，請切回八字")
+        super().__init__("公司命盤只支援八字與紫微；姓名學、梅花、占星、六壬等是為個人或占事設計的，請切回八字或紫微")
         self.system = system
 
 
@@ -797,7 +800,7 @@ def cast(system: str, birth: BirthInput, *, school=None, school_name: str | None
     birth = birth.with_geo()
     if system not in _CHART_FN:
         raise KeyError(f"未知系統：{system}（課程版有 bazi / ziwei / xingming）")
-    if birth.is_company and system != "bazi":
+    if birth.is_company and system not in COMPANY_SYSTEMS:
         raise CompanyBaziOnly(system)
     if birth.is_question and system not in QUESTION_SYSTEMS:
         raise QuestionDivinationOnly(system)

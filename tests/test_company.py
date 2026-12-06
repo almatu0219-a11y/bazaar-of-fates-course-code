@@ -1,4 +1,4 @@
-"""公司命盤（第一階段只排八字）：六段換成經營角度、公司專用知識卡、其他系統擋下；個人盤完全不受影響。"""
+"""公司命盤（八字；紫微另見 test_company_ziwei.py）：六段換成經營角度、公司專用知識卡、八字紫微以外的系統擋下；個人盤完全不受影響。"""
 
 from datetime import date
 
@@ -49,32 +49,34 @@ def test_person_charts_unchanged(mei):
     persona = load_persona()
     assert system_prompt(persona, "bazi") == system_prompt(persona, "bazi", "person")
     assert COMPANY_RULE not in system_prompt(persona, "bazi") and COMPANY_RULE in system_prompt(persona, "bazi", "company")
-    assert sections_for("bazi") == SECTIONS and sections_for("ziwei", "company") == SECTIONS
+    assert sections_for("bazi") == SECTIONS and sections_for("ziwei") == SECTIONS and sections_for("xingming", "company") != COMPANY_SECTIONS
     c = cast("bazi", mei, today=TODAY)
     assert not any(x.id.startswith("qiye.") for x in select_cards(c))         # 個人盤挑不到公司卡
     assert "通論" in next(d for d in directions(c) if d.key == "love").reason
 
 
 def test_company_cards():
-    qiye = {k: c for k, c in load_cards().items() if k.startswith("qiye.")}
+    qiye = {k: c for k, c in load_cards().items() if k.startswith("qiye.") and not k.startswith("qiye.gong.")}
     assert len(qiye) == 10
     assert all(c.kind == "company" and c.system == "bazi" and {"意義", "正面", "負面", "出處"} <= set(c.sections) for c in qiye.values())
     assert {c.keywords[0] for c in qiye.values()} == {"比肩", "劫財", "食神", "傷官", "偏財", "正財", "七殺", "正官", "偏印", "正印"}
 
 
 def test_other_systems_blocked():
-    with pytest.raises(CompanyBaziOnly):
-        cast("ziwei", BirthInput(**CO))
+    for system in ("xingming", "meihua", "astrology", "xiaoliuren", "liuren"):
+        with pytest.raises(CompanyBaziOnly):
+            cast(system, BirthInput(**CO))
 
 
 def test_api(client):
-    r = client.post("/api/cast", json={"system": "ziwei", "birth": CO})
+    r = client.post("/api/cast", json={"system": "meihua", "birth": CO})
     assert r.status_code == 422 and r.json()["error"] == "company_bazi_only"
     allc = client.post("/api/cast/all", json={"birth": CO}).json()
     assert allc["bazi"]["subject"].startswith("測試公司") and allc["company_only"]
-    assert allc["ziwei"] is None and allc["astrology"] is None and allc["xiaoliuren"] is None
+    assert allc["ziwei"]["subject"].startswith("測試公司")                     # 公司盤也排紫微
+    assert allc["astrology"] is None and allc["xiaoliuren"] is None and allc["meihua"] is None
     before = client.get("/api/usage").json()
-    assert client.post("/api/reading", json={"system": "ziwei", "birth": CO}).status_code == 422
+    assert client.post("/api/reading", json={"system": "astrology", "birth": CO}).status_code == 422
     assert client.get("/api/usage").json() == before                         # 擋在扣用量之前
     r = client.post("/api/reading", json={"system": "bazi", "birth": CO}).json()
     assert [s["title"] for s in r["sections"]][1] == "經營體質"
@@ -83,5 +85,5 @@ def test_api(client):
 def test_chat_company():
     from fortune.chat.session import _chat_system, start_session
     sess = start_session(BirthInput(**CO), today=TODAY)
-    assert list(sess["charts"]) == ["bazi"]
+    assert list(sess["charts"]) == ["bazi", "ziwei"]                          # 公司對話也帶紫微盤
     assert COMPANY_RULE in _chat_system(sess, load_persona())[0]

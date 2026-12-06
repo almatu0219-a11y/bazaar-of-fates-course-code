@@ -43,7 +43,7 @@ def chart_kind(chart: ChartData) -> str:
 
 
 def sections_for(system: str, kind: str | None = None) -> list[tuple[str, str]]:
-    if kind == "company" and system == "bazi":
+    if kind == "company" and system in ("bazi", "ziwei"):
         return COMPANY_SECTIONS
     if kind == "question" and system == "meihua":
         return QUESTION_MEIHUA
@@ -159,8 +159,16 @@ def _palace_score(p: dict) -> tuple[int, str]:
 def _ziwei_directions(c: ChartData) -> list[Direction]:
     pal = {p["name"]: p for p in c.payload["palaces"]}
     out: list[Direction] = []
+    company = chart_kind(c) == "company"
     for key, name in (("overview", "命宮"), ("career", "官祿宮"), ("love", "夫妻宮"), ("wealth", "財帛宮")):
         s, why = _palace_score(pal[name])
+        if key == "love" and company:
+            # 合作與團隊（公司盤）：夫妻宮（合作對象）＋交友宮（員工、客戶），兩宮分數相加（課程示範規則）
+            s2, why2 = _palace_score(pal["交友宮"])
+            out.append(Direction(key, _d(s + s2), f"公司盤：夫妻宮（合作對象）{why}；交友宮（員工、客戶）{why2}"
+                                 "（規則：兩宮分數相加；吉星+1、煞星-1、祿權科+1、忌-1；課程示範規則）",
+                                 ["ziwei.palace.夫妻宮", "ziwei.palace.交友宮"]))
+            continue
         out.append(Direction(key, _d(s), f"{name}：{why}（規則：吉星+1、煞星-1、祿權科+1、忌-1）", [f"ziwei.palace.{name}"]))
     out.insert(1, Direction("personality", "平", "性格段為描述，不判吉凶", ["ziwei.palace.命宮", "ziwei.soul_star"]))
     ln = next((x for x in c.facts if x.id.startswith("ziwei.liunian.") and "今年" in x.note), None)

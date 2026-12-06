@@ -59,6 +59,7 @@ source: 示範知識庫・課程編寫（綜合《子平真詮》《滴天髓》
 | 大六壬十二天將 | `tianjiang.` | `tianjiang.guiren` 貴人、`tengshe` 螣蛇、`zhuque` 朱雀、`liuhe` 六合、`gouchen` 勾陳、`qinglong` 青龍、`tiankong` 天空、`baihu` 白虎、`taichang` 太常、`xuanwu` 玄武、`taiyin` 太陰、`tianhou` 天后 |
 | 大六壬六親 | `liuqin.` | `liuqin.fumu` 父母、`xiongdi` 兄弟、`qicai` 妻財、`zisun` 子孫、`guangui` 官鬼（傳神五行對日干） |
 | 十神（公司盤） | `qiye.` | `qiye.bijian` 比肩 … `qiye.zhengyin` 正印（十張，對應 `shishen.`）；frontmatter 加 `kind: company`，只給公司命盤用，個人盤不會挑到 |
+| 宮位（公司盤・紫微） | `qiye.gong.` | `qiye.gong.ming` 命宮 … `qiye.gong.fumu` 父母宮（十二張，對應 `gong.`）；`kind: company`，只給公司命盤用；宮位對公司的意思是課程示範對照 |
 
 ## 程式怎麼用
 

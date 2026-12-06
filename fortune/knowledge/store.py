@@ -78,6 +78,9 @@ def select_cards(chart: ChartData, limit: int = 30) -> list[Card]:
     company = (chart.birth or {}).get("kind") == "company"
     # 公司專用卡（kind: company）只給公司盤；個人盤挑卡的結果跟原本一樣
     cards = [c for c in load_cards().values() if c.system == chart.system and (not c.kind or (company and c.kind == "company"))]
+    if company and chart.system == "ziwei":
+        # 公司紫微：宮位改用公司對照卡（qiye.gong.），個人宮位卡（兄弟＝手足等）不給；疊宮讀法卡照舊
+        cards = [c for c in cards if not c.id.startswith("gong.") or c.id == "gong.diegong"]
     if chart.system == "bazi":
         text = " ".join(f.value + " " + f.note for f in chart.facts
                         if (f.group in ("十神", "旺衰", "神煞") and f.id != "bazi.gods.absent") or f.id in ("bazi.dayun.current", "bazi.liunian.current")
@@ -105,6 +108,8 @@ def select_cards(chart: ChartData, limit: int = 30) -> list[Card]:
         text = " ".join(f.value + " " + f.note for f in chart.facts
                         if f.id in keys or f.group in ("四化", "自化") or f.id.startswith("ziwei.liunian."))
         text += " 命宮 夫妻宮 官祿宮 財帛宮 遷移宮 福德宮"
+        if company:                              # 公司盤：十二宮都帶上公司對照卡（qiye.gong.），解讀時換成公司的意思
+            text += " 兄弟宮 子女宮 疾厄宮 交友宮 田宅宮 父母宮"
         if any(f.group == "疊宮" for f in chart.facts):
             text += " 疊宮"                      # 有疊宮事實就帶上「疊宮讀法」卡（gong.diegong）
         if any(f.id == "ziwei.laiyin_palace" for f in chart.facts):
