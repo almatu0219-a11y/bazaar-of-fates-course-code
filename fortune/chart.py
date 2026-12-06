@@ -648,6 +648,18 @@ def _bazi_liuyue_facts(c, birth: BirthInput, year: int, favourable: list[str], t
     return out
 
 
+QUESTION_SYSTEMS = ("meihua", "xiaoliuren", "liuren")
+
+
+class QuestionDivinationOnly(ValueError):
+    """問事只能用占事的系統起卦（梅花、小六壬、大六壬）。"""
+    code = "question_divination_only"
+
+    def __init__(self, system: str = ""):
+        super().__init__("問事只能用梅花易數、小六壬、大六壬起卦；八字、紫微等是看一個人的命盤")
+        self.system = system
+
+
 def cast(system: str, birth: BirthInput, *, school=None, school_name: str | None = None,
          overrides: dict[str, Any] | None = None, with_alternatives: bool = True, **kw) -> ChartData:
     """school（School 物件）或 school_name＋overrides 擇一；預設會附上「換一派會得到什麼」。"""
@@ -658,6 +670,8 @@ def cast(system: str, birth: BirthInput, *, school=None, school_name: str | None
         raise KeyError(f"未知系統：{system}（課程版有 bazi / ziwei / xingming）")
     if birth.is_company and system != "bazi":
         raise CompanyBaziOnly(system)
+    if birth.is_question and system not in QUESTION_SYSTEMS:
+        raise QuestionDivinationOnly(system)
     chart = _CHART_FN[system](birth, school=school, **kw)
     if with_alternatives:
         _attach_alternatives(chart, birth, kw.get("today") or date.today(), school, kw.get("years_ahead", 2))

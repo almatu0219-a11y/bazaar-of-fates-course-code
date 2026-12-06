@@ -47,6 +47,11 @@ COMPANY_RULE = ("- 這張八字盤的主角是一間公司（以成立或開幕�
                 "十神在公司盤的意思請優先引用 qiye. 開頭的知識卡。")
 
 
+# 問事（占事）：起卦時刻是問事當下，六段都圍繞所問的那件事
+QUESTION_RULE = ("- 這是「占事」：起卦的時刻是命主問事的當下，不是生辰。六段都要圍繞命主問的那一件事回答"
+                 "（這件事會怎麼發展、對方或環境如何、結果與時機、可以怎麼做），不要談命主一生的性格與命運。")
+
+
 def system_prompt(persona: Persona, system: str = "bazi", kind: str | None = None) -> str:
     """固定不變的部分（人設、規則、格式）放 system，可被快取。"""
     rules = "\n".join(f"- {r}" for r in persona.tone_rules) or "- 只根據提供的事實與知識卡說話"
@@ -61,7 +66,7 @@ def system_prompt(persona: Persona, system: str = "bazi", kind: str | None = Non
 - 不談{avoid}；不說「保證」「百分之百」「一定會」。
 - 資料不足（時辰不明、性別未填）時，相關判斷要明說「資料不足」，不要補猜。
 {_LIUYUE_RULE if system == "bazi" else ""}- 盤面事實末尾列出的「流派歧見」是換一派會得到的不同結果；提到那些格子時要說明本盤依哪一派，不可自行換派。
-- 用繁體中文，口語但不輕浮，每段獨立成文。{chr(10) + COMPANY_RULE if kind == "company" and system == "bazi" else ""}
+- 用繁體中文，口語但不輕浮，每段獨立成文。{chr(10) + COMPANY_RULE if kind == "company" and system == "bazi" else ""}{chr(10) + QUESTION_RULE if kind == "question" else ""}
 
 {output_format(system, kind)}"""
 
@@ -70,7 +75,10 @@ def user_prompt(chart: ChartData, cards: list[Card], dirs: list[Direction], focu
     dir_lines = "\n".join(f"- {t}（{d.key}）：{d.direction}　理由：{d.reason}　相關事實：{', '.join(d.evidence)}"
                           for (k, t), d in zip(sections_for(chart.system, chart_kind(chart)), dirs))
     cards_text = "\n\n".join(c.brief() for c in cards) or "（無）"
-    focus_line = f"\n\n命主特別想問：{focus}（請在相關段落多著墨，但仍只用上面的事實與卡）" if focus else ""
+    if focus and chart_kind(chart) == "question":
+        focus_line = f"\n\n所問之事：{focus}（六段都圍繞這件事回答，仍只用上面的事實與卡）"
+    else:
+        focus_line = f"\n\n命主特別想問：{focus}（請在相關段落多著墨，但仍只用上面的事實與卡）" if focus else ""
     return f"""命主：{chart.subject}
 系統：{chart.system_zh}
 流派：{chart.school.get('summary', '課程預設')}

@@ -948,3 +948,23 @@ input:focus, select:focus { outline: none; border-color: var(--gold); box-shadow
   .lr-chuan-row { grid-template-columns: 5.5em 1.6em 1.4em 1fr; }
   .lr-lq { grid-column: 1 / -1; }
 }
+
+/* 問事分頁 */
+.ask-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px 14px; align-items: end; margin-bottom: 14px; }
+.ask-form label { display: flex; flex-direction: column; gap: 4px; font-size: 0.85rem; color: var(--ink-soft); }
+.ask-form .ask-question { grid-column: 1 / -1; }
+.ask-form .ask-methods { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; font-size: 0.85rem; color: var(--ink-soft); }
+.ask-form .ask-methods label { flex-direction: row; align-items: center; gap: 4px; }
+.ask-form .ask-methods input { width: auto; }
+.ask-form .ask-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.ask-form .ask-note { grid-column: 1 / -1; }
+.ask-result { margin-bottom: 22px; }
+.ask-result .ask-method { display: flex; gap: 10px; align-items: baseline; font-size: 1.1rem; margin: 10px 0 6px; }
+.ask-result .ask-chart { margin: 6px 0 10px; }
+.ask-result .ask-chart > summary { cursor: pointer; color: var(--gold); font-size: 0.85rem; }
+.ask-history { margin-top: 18px; }
+.ask-item { border-top: 1px dashed var(--line-soft); padding: 10px 0; display: flex; flex-direction: column; gap: 6px; }
+.ask-item-head { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: baseline; }
+.ask-outcome { width: 100%; resize: vertical; font: inherit; font-size: 0.85rem; }
+.natal-note { margin: 0 0 8px; }
+.natal-note .linkish { background: none; border: 0; padding: 0; color: var(--gold); text-decoration: underline; cursor: pointer; font: inherit; }

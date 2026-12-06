@@ -201,6 +201,7 @@ def mock_reading(chart: ChartData, cards: list[Card], dirs: list[Direction], per
             "姓名不隨年份變，這一段看的是名字與八字的配合，不是流年。",
             ["xingming.bazi.link", "xingming.bazi.favourable"], ["sancai.bazi"]))
     elif chart.system == "meihua":
+        first = len(parts)                                # 問事：下面組完再把說法換成占事的
         p, T = chart.payload, chart.payload["trigrams"]
         rel = p["relations"]
         ti, yong, hu, bian = p["ti"], p["yong"], p["hu"], p["bian"]
@@ -240,6 +241,10 @@ def mock_reading(chart: ChartData, cards: list[Card], dirs: list[Direction], per
             f"{ln.label}：{ln.value}，{rel['liunian']['text']}。{tone[d.direction]}。"
             "這一段是課程延伸：比照梅花看體卦得不得時令的「卦氣」，把今年地支的五行對體卦論生剋，不是《梅花易數》原文的流年法。",
             ["meihua.liunian", "meihua.ti"], [ty(rel["liunian"]), bagua(ti)]))
+        if chart_kind(chart) == "question":
+            for a, b in (("性格看體卦", "自己看體卦"), ("事業看互卦，也就是事情的中段與經營過程", "過程看互卦，也就是事情的中段"),
+                         ("感情看本卦體用", "雙方看本卦體用"), ("財運看變卦", "結果看變卦")):
+                parts[first:] = [x.replace(a, b) for x in parts[first:]]
     elif chart.system == "astrology":
         parts.append(_mock_astrology(chart, dirs, sec, tone))
     elif chart.system == "xiaoliuren":

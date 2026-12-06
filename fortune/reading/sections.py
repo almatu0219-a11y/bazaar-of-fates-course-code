@@ -32,6 +32,11 @@ COMPANY_SECTIONS = [("overview", "總論"), ("personality", "經營體質"), ("c
                     ("love", "合作與團隊"), ("wealth", "財務"), ("year", "流年")]
 
 
+# 問事（占事）的梅花：吉凶規則不變（本卦、互卦、變卦怎麼看照舊），只把六段換成占事的說法；key 不變
+QUESTION_MEIHUA = [("overview", "總論"), ("personality", "自己（體卦）"), ("career", "過程（互卦）"),
+                   ("love", "雙方（本卦體用）"), ("wealth", "結果（變卦）"), ("year", "時機")]
+
+
 def chart_kind(chart: ChartData) -> str:
     """person｜company（舊資料沒有 kind 就是 person）。"""
     return (chart.birth or {}).get("kind") or "person"
@@ -40,6 +45,8 @@ def chart_kind(chart: ChartData) -> str:
 def sections_for(system: str, kind: str | None = None) -> list[tuple[str, str]]:
     if kind == "company" and system == "bazi":
         return COMPANY_SECTIONS
+    if kind == "question" and system == "meihua":
+        return QUESTION_MEIHUA
     return SECTIONS_BY_SYSTEM.get(system, SECTIONS)
 
 
@@ -228,17 +235,18 @@ def _meihua_directions(c: ChartData) -> list[Direction]:
     hu = h1["score"] + h2["score"]
     ov = 2 * _sgn(rb["score"]) + _sgn(hu) + _sgn(rv["score"])
     rule = "生體、比和、體剋 +1，體生（洩）、剋體 −1"
+    q = chart_kind(c) == "question"                        # 問事：說法換成占事（過程、雙方、結果），規則不變
     return [
         Direction("overview", _d(ov),
                   f"本卦{rb['label']}（{_d(rb['score'])}，算兩票）、互卦{_d(hu)}、變卦{_d(rv['score'])}，合計 {_pm(ov)}"
                   "（規則：本卦體用為主算兩票，互卦、變卦各一票；吉 +1、平 0、凶 −1，合計 ≥1 吉、≤−1 凶）",
                   ["meihua.tiyong", "meihua.tiyong.hu", "meihua.tiyong.bian", "meihua.ben"]),
-        Direction("personality", "平", "性格段為描述，不判吉凶（看體卦）", ["meihua.ti", "meihua.ben"]),
-        Direction("career", _d(hu), f"事業看互卦（事情的中段與過程）：{h1['text']}、{h2['text']}，合計 {_pm(hu)}（規則：{rule}）",
+        Direction("personality", "平", "自己（體卦）為描述，不判吉凶" if q else "性格段為描述，不判吉凶（看體卦）", ["meihua.ti", "meihua.ben"]),
+        Direction("career", _d(hu), f"{'過程' if q else '事業'}看互卦（事情的中段與過程）：{h1['text']}、{h2['text']}，合計 {_pm(hu)}（規則：{rule}）",
                   ["meihua.tiyong.hu", "meihua.hu"]),
-        Direction("love", _d(rb["score"]), f"感情看本卦體用（體為自己、用為對方）：{_rel_text(rb)}（規則：{rule}）",
+        Direction("love", _d(rb["score"]), f"{'雙方' if q else '感情'}看本卦體用（體為自己、用為對方）：{_rel_text(rb)}（規則：{rule}）",
                   ["meihua.tiyong", "meihua.yong", "meihua.ti"]),
-        Direction("wealth", _d(rv["score"]), f"財運看變卦（事情的結局）：{_rel_text(rv)}（規則：{rule}）",
+        Direction("wealth", _d(rv["score"]), f"{'結果' if q else '財運'}看變卦（事情的結局）：{_rel_text(rv)}（規則：{rule}）",
                   ["meihua.tiyong.bian", "meihua.bian"]),
         Direction("year", _d(rl["score"]), f"今年流年地支對體卦：{_rel_text(rl)}（課程延伸，比照卦氣；規則：{rule}）",
                   ["meihua.liunian", "meihua.ti"]),

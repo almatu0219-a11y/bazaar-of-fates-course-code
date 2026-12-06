@@ -14,7 +14,7 @@ from pydantic import BaseModel, Field
 from fortune.api import limits
 from fortune.bazi.synastry import synastry as do_synastry
 from fortune.birth import BirthInput
-from fortune.chart import CompanyBaziOnly, cast
+from fortune.chart import QUESTION_SYSTEMS, CompanyBaziOnly, QuestionDivinationOnly, cast
 from fortune.chat.session import chat as do_chat
 from fortune.chat.session import delete_session
 from fortune.config import ROOT, get_settings
@@ -58,14 +58,27 @@ def _name_guard(system: str, birth: BirthInput) -> JSONResponse | None:
     return None
 
 
-def _company_error(e: CompanyBaziOnly) -> JSONResponse:
+def _company_error(e: CompanyBaziOnly | QuestionDivinationOnly) -> JSONResponse:
     return _err(422, e.code, str(e), system=e.system)
+
+
+def _question_refusal(birth: BirthInput, focus: str | None) -> JSONResponse | None:
+    """問事：問題本身是主角，越界（例如生死）照人設婉拒，跟對話同一套規則；扣用量之前擋。一般解讀不檢查（行為不變）。"""
+    if not (birth.is_question and focus):
+        return None
+    r = load_persona().match_refusal(focus)
+    if not r:
+        return None
+    return JSONResponse(status_code=400, content={"error": "refused", "message": f"此類問題（{r.topic}）不在服務範圍",
+                                                  "action": "refuse", "topic": r.topic, "reply": r.reply})
 
 
 def _liuren_guard(system: str, birth: BirthInput) -> JSONResponse | None:
     """大六壬（12-7）沒有時辰起不了課：扣用量之前先回 422。公司盤只排八字，同樣在扣用量之前擋。"""
     if birth.is_company and system != "bazi":
         return _company_error(CompanyBaziOnly(system))
+    if birth.is_question and system not in QUESTION_SYSTEMS:
+        return _company_error(QuestionDivinationOnly(system))
     if system == "liuren" and not birth.has_time:
         return _err(422, LiurenNeedsHour.code, "大六壬要用時辰起課（占時），請補上時間；想占一件事，就填問事當下的日期與時間")
     return None
@@ -244,7 +257,7 @@ def api_cast(req: CastRequest):
         return _meihua_error(e)
     except LiurenNeedsHour as e:
         return _err(422, e.code, str(e))
-    except CompanyBaziOnly as e:
+    except (CompanyBaziOnly, QuestionDivinationOnly) as e:
         return _company_error(e)
     except KeyError as e:
         return _err(400, "bad_request", str(e))
@@ -285,7 +298,7 @@ def api_cast_all(req: AllRequest):
 
 @app.post("/api/reading")
 def api_reading(req: ReadingRequest, request: Request):
-    if (r := _liuren_guard(req.system, req.birth)):
+    if (r := _liuren_guard(req.system, req.birth) or _question_refusal(req.birth, req.focus)):
         return r
     if (r := _name_guard(req.system, req.birth) or _count(request)):
         return r
@@ -310,7 +323,7 @@ def _sse(event: str, data: Any) -> str:
 
 @app.post("/api/reading/stream")
 def api_reading_stream(req: ReadingRequest, request: Request):
-    if (r := _liuren_guard(req.system, req.birth)):
+    if (r := _liuren_guard(req.system, req.birth) or _question_refusal(req.birth, req.focus)):
         return r
     if (r := _name_guard(req.system, req.birth) or _count(request)):
         return r

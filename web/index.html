@@ -149,6 +149,7 @@
       <button class="tab" role="tab" data-tab="reading">解讀</button>
       <button class="tab" role="tab" data-tab="synastry">合盤</button>
       <button class="tab" role="tab" data-tab="chat">對話</button>
+      <button class="tab" role="tab" data-tab="ask" title="針對一件事起卦：梅花易數、小六壬、大六壬">問事</button>
     </nav>
 
     <!-- 1. 排盤 -->
@@ -250,6 +251,42 @@
         <input name="message" placeholder="問命理師一個問題…" required>
         <button type="submit" class="btn primary" id="chat-btn">送出</button>
       </form>
+    </section>
+
+    <!-- 5. 問事：用問事當下的時間起卦（梅花易數、小六壬、大六壬），不動上方的出生資料 -->
+    <section class="tab-panel" id="tab-ask" role="tabpanel">
+      <form id="ask-form" class="ask-form" autocomplete="off">
+        <label class="ask-question">想問的事
+          <input name="question" required maxlength="200" placeholder="例：下個月跟客戶簽約順不順？">
+        </label>
+        <label>起卦日期 <input name="date" type="date" required min="1900-01-01" max="2100-12-31"></label>
+        <label>起卦時間 <input name="time" type="time" required></label>
+        <label>起卦地點 <input name="place" list="city-list" value="台北" placeholder="例：台北"><small class="hint">算時辰用</small></label>
+        <div class="ask-methods" role="group" aria-label="起卦方法">
+          <span>方法</span>
+          <label><input type="checkbox" name="method" value="xiaoliuren" checked> 小六壬</label>
+          <label><input type="checkbox" name="method" value="meihua" checked> 梅花易數</label>
+          <label><input type="checkbox" name="method" value="liuren"> 大六壬</label>
+        </div>
+        <div class="ask-actions">
+          <button type="button" class="btn small" id="ask-now">用現在的時間</button>
+          <button type="submit" class="btn primary" id="ask-btn">起卦</button>
+        </div>
+        <small class="hint ask-note">用問事當下的時間起卦，不會改動上方的出生資料。每勾一個方法就是一份解讀（接 AI 時各算一次費用）。</small>
+      </form>
+      <div id="ask-area" class="reading-area">
+        <p class="empty">寫下想問的事，按「起卦」。</p>
+      </div>
+      <details class="panel ask-history" id="ask-history">
+        <summary><span>問事紀錄</span><span class="summary-brief" id="ask-history-brief"></span></summary>
+        <div class="profile-actions">
+          <button type="button" class="btn small" id="ask-export">匯出備份</button>
+          <button type="button" class="btn small" id="ask-import">匯入備份</button>
+          <input type="file" id="ask-file" accept=".json,application/json" hidden>
+        </div>
+        <small class="hint">紀錄只存在這個瀏覽器，不會上傳；可以在每一筆寫下「後來結果」，日後對照準不準。清除瀏覽器資料前請先匯出備份。</small>
+        <div id="ask-history-list"></div>
+      </details>
     </section>
   </main>
 

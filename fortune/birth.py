@@ -22,7 +22,8 @@ SHICHEN: dict[str, tuple[str, time]] = {
 
 
 class BirthInput(BaseModel):
-    kind: str = Field(default="person", description="person（個人，預設）｜company（公司：日期填成立日、時間填開幕時辰、gender 填負責人性別，只決定大運方向；目前只排八字）")
+    kind: str = Field(default="person", description="person（個人，預設）｜company（公司：日期填成立日、時間填開幕時辰、gender 填負責人性別，只決定大運方向；目前只排八字）"
+                                                    "｜question（問事：日期時間填問事當下，只能用梅花、小六壬、大六壬起卦）")
     name: str | None = Field(default=None, description="稱呼（顯示用，可不填）")
     full_name: str | None = Field(default=None, max_length=12, description="完整姓名（姓名學用，可不填）；複姓或冠夫姓在姓與名之間加空白：歐陽 娜娜")
     birth_date: date = Field(..., description="出生日期（公曆）")
@@ -51,14 +52,18 @@ class BirthInput(BaseModel):
     @classmethod
     def _norm_kind(cls, v) -> str:
         v = (str(v).strip().lower() if v is not None else "") or "person"
-        alias = {"person": "person", "個人": "person", "company": "company", "公司": "company"}
+        alias = {"person": "person", "個人": "person", "company": "company", "公司": "company", "question": "question", "問事": "question"}
         if v not in alias:
-            raise ValueError("kind 須為 person（個人）或 company（公司）")
+            raise ValueError("kind 須為 person（個人）、company（公司）或 question（問事）")
         return alias[v]
 
     @property
     def is_company(self) -> bool:
         return self.kind == "company"
+
+    @property
+    def is_question(self) -> bool:
+        return self.kind == "question"
 
     @field_validator("shichen")
     @classmethod
@@ -129,7 +134,7 @@ class BirthInput(BaseModel):
         return (self.clock_dt - timedelta(hours=self.dst_hours)).replace(tzinfo=timezone(timedelta(hours=self.tz_offset_hours - self.dst_hours)))
 
     def label(self) -> str:
-        who = self.name or (self.full_name or "").replace(" ", "") or ("公司" if self.is_company else "命主")
+        who = self.name or (self.full_name or "").replace(" ", "") or ("公司" if self.is_company else "問事" if self.is_question else "命主")
         when = self.birth_date.isoformat() + (f" {self.shichen_label}" if self.shichen else f" {self.birth_time.strftime('%H:%M')}" if self.birth_time else "（時辰不明）")
         where = f"・{self.place}" if self.place else ""
         return f"{who}・{when}{where}"

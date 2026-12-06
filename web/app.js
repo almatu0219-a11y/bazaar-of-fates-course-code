@@ -1108,10 +1108,15 @@ function pickCandidate(c) {
 }
 
 // ------------------------------------------------------------------ 排盤：流程
+/** 梅花、小六壬、六壬在排盤分頁是用出生時間起的「本命卦」；問一件事要到問事分頁 */
+const natalDivinationNote = () => el('p', { class: 'hint natal-note' }, '這是用出生時間起的本命卦（命課）。想針對一件事起卦，請到「',
+  el('button', { type: 'button', class: 'linkish', text: '問事', onclick: () => switchTab('ask') }), '」分頁。');
+
 function renderChartArea() {
   const area = clear($('#chart-area'));
   const sys = state.chartSystem;
   const chart = state.charts[sys];
+  if (chart && ['meihua', 'xiaoliuren', 'liuren'].includes(sys)) area.append(natalDivinationNote());
   if (state.companyOnly && sys !== 'bazi') {
     area.append(el('p', { class: 'empty', text: state.companyOnly }));
     $('#export-png').disabled = true; $('#print-chart').disabled = true;
@@ -1281,13 +1286,18 @@ function renderReading(reading) {
       schoolTitle(school),
       cost && el('span', { class: 'cost', text: cost, title: reading.usage && reading.usage.cache_read_tokens ? `快取讀取 ${fmtTok(reading.usage.cache_read_tokens)} tok` : null })),
     renderChecks(reading.checks),
-    (reading.sections || []).map((s) => el('div', { class: `card section dir-${s.direction || '平'}` },
-      el('h3', {}, s.title || s.key, el('span', { class: `dir dir-tag-${s.direction || '平'}`, text: s.direction || '—' })),
-      el('p', { class: 'text', text: s.text }),
-      evidenceBar((s.evidence || []).map((id) => ({ key: id, label: factLabel(id, charts), resolve: () => findFact(id, charts) })), s.cards))),
+    sectionCards(reading.sections, charts),
     reading.disclaimer && el('p', { class: 'disclaimer', text: reading.disclaimer }),
   );
   $('#print-reading').disabled = false;
+}
+
+/** 六段解讀卡片（解讀分頁與問事分頁共用）；charts 給依據 chip 查事實用，問事紀錄沒有盤就不列依據 */
+function sectionCards(sections, charts) {
+  return (sections || []).map((s) => el('div', { class: `card section dir-${s.direction || '平'}` },
+    el('h3', {}, s.title || s.key, el('span', { class: `dir dir-tag-${s.direction || '平'}`, text: s.direction || '—' })),
+    el('p', { class: 'text', text: s.text }),
+    charts && evidenceBar((s.evidence || []).map((id) => ({ key: id, label: factLabel(id, charts), resolve: () => findFact(id, charts) })), s.cards)));
 }
 
 async function requestReading(focus) {
@@ -1608,6 +1618,175 @@ async function loadPersona() {
   }
 }
 
+// ------------------------------------------------------------------ 問事（占事）：用問事當下的時間起卦，不動出生資料
+// 方法：梅花易數、小六壬、大六壬（後端 kind=question；梅花的六段換成占事的說法）。紀錄只存在這個瀏覽器（bof.questions）。
+const ASK_KEY = 'bof.questions';
+const ASK_MAX = 300;
+const ASK_METHODS = { xiaoliuren: '小六壬', meihua: '梅花易數', liuren: '大六壬' };
+const ASK_RENDER = { meihua: (c) => renderMeihua(c), xiaoliuren: (c) => renderXiaoliuren(c), liuren: (c) => renderLiuren(c) };
+
+/** 現在的本地日期與時間 → 表單 */
+function setAskNow() {
+  const f = $('#ask-form');
+  if (!f) return;
+  const d = new Date();
+  const pad = (n) => String(n).padStart(2, '0');
+  f.elements.date.value = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  f.elements.time.value = `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+function cleanQuestion(q) {
+  if (!q || typeof q !== 'object' || typeof q.question !== 'string' || !q.question.trim()) return null;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(q.date || '')) return null;
+  const sec = (s) => ({ title: String(s.title || ''), direction: String(s.direction || ''), text: String(s.text || '') });
+  return {
+    id: String(q.id || Date.now().toString(36)), asked_at: String(q.asked_at || ''), question: q.question.trim().slice(0, 200),
+    date: q.date, time: String(q.time || ''), place: String(q.place || ''), outcome: String(q.outcome || '').slice(0, 1000),
+    results: (Array.isArray(q.results) ? q.results : []).filter((r) => r && ASK_METHODS[r.system]).map((r) => ({
+      system: r.system, subject: String(r.subject || ''), checks: String(r.checks || ''),
+      sections: (Array.isArray(r.sections) ? r.sections : []).map(sec), disclaimer: String(r.disclaimer || '') })),
+  };
+}
+function loadQuestions() {
+  try { const raw = JSON.parse(localStorage.getItem(ASK_KEY) || '[]'); return Array.isArray(raw) ? raw.map(cleanQuestion).filter(Boolean) : []; }
+  catch { return []; }
+}
+function saveQuestions(list) {
+  try {
+    list.sort((a, b) => (b.asked_at || '').localeCompare(a.asked_at || ''));
+    localStorage.setItem(ASK_KEY, JSON.stringify(list.slice(0, ASK_MAX)));
+    return true;
+  } catch { notice('無法儲存問事紀錄（瀏覽器可能關閉了網站資料儲存）。', 'error'); return false; }
+}
+
+/** 一個方法的結果：標題＋卦象（可收合）＋查核＋六段 */
+function askResultCard(system, chart, reading) {
+  const charts = chart ? [chart] : null;
+  const cost = reading.cost_usd != null ? costLine(reading) : '';
+  return el('div', { class: 'ask-result' },
+    el('h2', { class: 'ask-method' }, ASK_METHODS[system], cost && el('span', { class: 'cost', text: cost })),
+    chart && el('details', { class: 'ask-chart' }, el('summary', { text: '看卦象（程式起卦的每一步）' }), ASK_RENDER[system](chart)),
+    reading.checks && typeof reading.checks === 'object' ? renderChecks(reading.checks) : (reading.checks ? el('p', { class: 'hint', text: `查核：${reading.checks}` }) : null),
+    sectionCards(reading.sections, charts),
+    reading.disclaimer && el('p', { class: 'disclaimer', text: reading.disclaimer }));
+}
+
+async function askQuestion() {
+  const f = $('#ask-form');
+  const question = (f.elements.question.value || '').trim();
+  const methods = [...f.querySelectorAll('input[name=method]:checked')].map((x) => x.value);
+  if (!question) { notice('請先寫下想問的事。', 'error'); f.elements.question.focus(); return; }
+  if (!methods.length) { notice('請至少勾一個方法。', 'error'); return; }
+  if (!f.elements.date.value || !f.elements.time.value) { notice('請填起卦的日期與時間（可按「用現在的時間」）。', 'error'); return; }
+  if (!llmGuard()) return;
+  const birth = { kind: 'question', birth_date: f.elements.date.value, birth_time: f.elements.time.value.slice(0, 5) };
+  const place = (f.elements.place.value || '').trim();
+  if (place) birth.place = place;
+  const btn = $('#ask-btn');
+  const area = clear($('#ask-area'));
+  area.append(el('p', { class: 'subject reading-head', text: `問：${question}　（${birth.birth_date} ${birth.birth_time}${place ? '・' + place : ''} 起卦）` }));
+  setBusy(btn, true, '起卦中…');
+  notice('');
+  const entry = { id: Date.now().toString(36), asked_at: new Date().toISOString(), question, date: birth.birth_date, time: birth.birth_time, place, outcome: '', results: [] };
+  for (const system of methods) {
+    const slot = el('div', { class: 'card' }, el('h3', { text: `${ASK_METHODS[system]}：起卦、解讀中…` }));
+    area.append(slot);
+    try {
+      const chart = await request(API.cast, { method: 'POST', body: { system, birth, ...schoolPayload() } });
+      const reading = await request(API.reading, { method: 'POST', body: { system, birth, focus: question, ...schoolPayload(), ...llmPayload() } });
+      slot.replaceWith(askResultCard(system, chart, reading));
+      entry.results.push({ system, subject: reading.subject || '', checks: (reading.checks && reading.checks.summary) || '',
+        sections: (reading.sections || []).map((s) => ({ title: s.title, direction: s.direction, text: s.text })), disclaimer: reading.disclaimer || '' });
+    } catch (e) {
+      const msg = e instanceof ApiError && e.code === 'refused' ? (e.data.reply || e.message) : explainError(e);
+      slot.replaceWith(el('div', { class: 'card' }, el('h3', { text: ASK_METHODS[system] }), el('p', { class: 'empty', text: msg })));
+      if (e instanceof ApiError && e.code === 'refused') break;          // 越界的問題：其他方法也不用再問
+    }
+  }
+  if (entry.results.length) {
+    const list = loadQuestions();
+    list.push(entry);
+    if (saveQuestions(list)) renderAskHistory();
+    area.append(el('p', { class: 'hint', text: '已存進下方的「問事紀錄」。事情有結果後，可以回來寫下「後來結果」對照。' }));
+  }
+  setBusy(btn, false);
+}
+
+function renderAskHistory() {
+  const box = $('#ask-history-list');
+  if (!box) return;
+  const list = loadQuestions();
+  $('#ask-history-brief').textContent = list.length ? `共 ${list.length} 筆` : '尚無紀錄';
+  clear(box);
+  if (!list.length) { box.append(el('p', { class: 'empty', text: '還沒有問事紀錄。' })); return; }
+  for (const q of list) {
+    const tags = q.results.map((r) => {
+      const d = (r.sections[0] || {}).direction || '—';
+      return el('span', { class: `dir dir-tag-${d}`, text: `${ASK_METHODS[r.system]} ${d}` });
+    });
+    const outcome = el('textarea', { class: 'ask-outcome', rows: '2', maxlength: '1000', placeholder: '後來結果（例：順利簽約，但延了兩週）' });
+    outcome.value = q.outcome || '';
+    outcome.addEventListener('change', () => {
+      const all = loadQuestions();
+      const it = all.find((x) => x.id === q.id);
+      if (it) { it.outcome = outcome.value.trim(); if (saveQuestions(all)) notice('已儲存後來結果。', 'ok'); }
+    });
+    box.append(el('div', { class: 'ask-item' },
+      el('div', { class: 'ask-item-head' },
+        el('strong', { text: q.question }),
+        el('span', { class: 'hint', text: `${q.date} ${q.time}${q.place ? '・' + q.place : ''}` }), ...tags),
+      outcome,
+      el('div', { class: 'profile-actions' },
+        el('button', { type: 'button', class: 'btn small', text: '查看解讀', onclick: () => {
+          const area = clear($('#ask-area'));
+          area.append(el('p', { class: 'subject reading-head', text: `問：${q.question}　（${q.date} ${q.time}${q.place ? '・' + q.place : ''} 起卦）` }),
+            ...q.results.map((r) => askResultCard(r.system, null, r)));
+          area.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        } }),
+        el('button', { type: 'button', class: 'btn small', text: '刪除', onclick: () => {
+          if (!confirm(`確定要刪除這筆問事紀錄嗎？\n${q.question}`)) return;
+          if (saveQuestions(loadQuestions().filter((x) => x.id !== q.id))) { renderAskHistory(); notice('已刪除這筆問事紀錄。', 'ok'); }
+        } }))));
+  }
+}
+
+function exportQuestions() {
+  const list = loadQuestions();
+  if (!list.length) { notice('問事紀錄是空的，沒有東西可以匯出。', 'error'); return; }
+  const data = { type: 'bof-questions', version: 1, exported_at: new Date().toISOString(), questions: list };
+  const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
+  const a = el('a', { href: url, download: `問事紀錄-${new Date().toISOString().slice(0, 10)}.json` });
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+async function importQuestions(file) {
+  try {
+    const data = JSON.parse(await file.text());
+    if (!data || data.type !== 'bof-questions' || !Array.isArray(data.questions)) throw new Error('bad');
+    const incoming = data.questions.map(cleanQuestion).filter(Boolean);
+    if (!incoming.length) { notice('檔案裡沒有可用的問事紀錄。', 'error'); return; }
+    const list = loadQuestions();
+    const ids = new Set(list.map((x) => x.id));
+    const fresh = incoming.filter((x) => !ids.has(x.id));
+    if (!confirm(`要匯入 ${fresh.length} 筆新的問事紀錄嗎？（已經有的 ${incoming.length - fresh.length} 筆會略過）`)) return;
+    if (saveQuestions(list.concat(fresh))) { renderAskHistory(); notice(`已匯入 ${fresh.length} 筆問事紀錄。`, 'ok'); }
+  } catch { notice('這個檔案不是問事紀錄的備份（.json）。', 'error'); }
+}
+
+function setupAsk() {
+  const f = $('#ask-form');
+  if (!f) return;
+  setAskNow();
+  $('#ask-now').addEventListener('click', setAskNow);
+  f.addEventListener('submit', (e) => { e.preventDefault(); askQuestion(); });
+  $('#ask-export').addEventListener('click', exportQuestions);
+  const file = $('#ask-file');
+  $('#ask-import').addEventListener('click', () => file.click());
+  file.addEventListener('change', () => { if (file.files[0]) importQuestions(file.files[0]); file.value = ''; });
+  renderAskHistory();
+}
+
 // ------------------------------------------------------------------ 初始化
 // 解讀後端狀態：讓使用者一眼看出現在是接哪家 AI、哪個模型，還是離線示範
 async function loadAiStatus() {
@@ -1734,6 +1913,7 @@ function init() {
 
   // 分頁
   $$('.tab').forEach((t) => t.addEventListener('click', () => switchTab(t.dataset.tab)));
+  setupAsk();                                             // 問事分頁
   // 排盤系統切換
   $$('#chart-system-seg .seg-btn').forEach((b) => b.addEventListener('click', () => {
     state.chartSystem = b.dataset.system;
