@@ -100,7 +100,7 @@
         const dst = Number(q.get('dst') || 0);
         if (dst > 0) b.dst_hours = dst;
         if (!b.birth_date) return null;
-        for (const k of ['name', 'full_name', 'birth_time', 'shichen', 'gender', 'place']) { const v = (q.get(k) || '').trim(); if (v) b[k] = v; }
+        for (const k of ['kind', 'name', 'full_name', 'birth_time', 'shichen', 'gender', 'place']) { const v = (q.get(k) || '').trim(); if (v) b[k] = v; }
         const lng = q.get('longitude');
         if (lng != null && lng !== '' && Number.isFinite(Number(lng))) b.longitude = Number(lng);
         return b;
@@ -180,7 +180,7 @@
 
       // ---- 版面
       const h2 = (text, small) => el('h2', {}, text, small && el('small', { text: small }));
-      const describe = (b) => `${b.name || '命主'}・${b.birth_date}${b.shichen ? ' ' + b.shichen + '時' : b.birth_time ? ' ' + b.birth_time : '（時辰不明）'}${b.gender ? '・' + ({ male: '男', female: '女' })[b.gender] : ''}`;
+      const describe = (b) => `${b.kind === 'company' ? '🏢 ' : ''}${b.name || '命主'}・${b.birth_date}${b.shichen ? ' ' + b.shichen + '時' : b.birth_time ? ' ' + b.birth_time : '（時辰不明）'}${b.gender ? '・' + ({ male: '男', female: '女' })[b.gender] : ''}`;
       const costLine = (r) => !r || !r.backend ? '' : r.backend === 'mock' ? '離線示範' : `${r.byok === true ? '自帶金鑰・' : ''}${r.model || r.backend}`;
 
       function renderHead(birth, charts) {
@@ -315,6 +315,15 @@
           return;
         }
         const charts = { bazi: data.bazi || null, ziwei: data.ziwei || null, xingming: data.xingming || null };
+        if (data.company_only) {                             // 公司命盤：只有八字
+          root.append(renderHead(birth, charts), ...renderBaziSection(charts.bazi), el('p', { class: 'hint', text: data.company_only }));
+          document.title = `${describe((charts.bazi || {}).birth || birth)}・公司命盤報告`;
+          setStatus('命理師解讀中…');
+          const rc = await readingBlock('bazi', '八字', birth, charts, extra);
+          root.append(el('div', { class: 'report-foot' }, el('p', { class: 'disclaimer', text: (rc && rc.disclaimer) || '本報告依命盤事實與程式規則產生，僅供參考。' }), el('p', { class: 'hint', text: `我的命盤工作室・${new Date().toLocaleString('zh-TW', { hour12: false })} 產生` })));
+          setStatus('完成，可按「列印／存 PDF」。');
+          return;
+        }
         root.append(renderHead(birth, charts), ...renderBaziSection(charts.bazi), ...renderZiweiSection(charts.ziwei, data.ziwei_candidates),
           ...renderXingmingSection(charts.xingming, data.xingming_error, birth));
         charts.meihua = data.meihua || null;

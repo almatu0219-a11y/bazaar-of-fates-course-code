@@ -6,11 +6,11 @@ from __future__ import annotations
 from fortune.chart import ChartData
 from fortune.knowledge.store import Card
 from fortune.reading.persona import Persona
-from fortune.reading.sections import Direction, sections_for
+from fortune.reading.sections import Direction, chart_kind, sections_for
 
 
-def output_format(system: str = "bazi") -> str:
-    titles = [t for _, t in sections_for(system)]
+def output_format(system: str = "bazi", kind: str | None = None) -> str:
+    titles = [t for _, t in sections_for(system, kind)]
     rest = "\n".join(f"## {t}" for t in titles[2:])
     return f"""輸出格式（嚴格遵守，六段都要有，順序固定，不加其他標題）：
 
@@ -36,7 +36,14 @@ _NO_CAST["xiaoliuren"] = "農曆月日、時辰或六宮落點"
 _NO_CAST["liuren"] = "月將、天地盤、四課、課體、三傳或天將"     # 大六壬（12-7）
 
 
-def system_prompt(persona: Persona, system: str = "bazi") -> str:
+# 公司命盤：多加這條硬規則（解讀與對話共用）
+COMPANY_RULE = ("- 這張八字盤的主角是一間公司（以成立或開幕的時間排盤，性別欄是負責人的性別、只用來決定大運方向）。"
+                "請從經營角度解讀：「經營體質」講公司的風格與強弱項，「營運管理」講制度、管理與資源，"
+                "「合作與團隊」講合夥人、同業與員工，「財務」講營收、成本與現金流；不談感情、婚姻、身體健康。"
+                "十神在公司盤的意思請優先引用 qiye. 開頭的知識卡。")
+
+
+def system_prompt(persona: Persona, system: str = "bazi", kind: str | None = None) -> str:
     """固定不變的部分（人設、規則、格式）放 system，可被快取。"""
     rules = "\n".join(f"- {r}" for r in persona.tone_rules) or "- 只根據提供的事實與知識卡說話"
     avoid = persona.avoid({"醫療": "醫療診斷", "投資": "投資標的或進出時機", "法律": "法律結論", "生死": "壽命生死"})
@@ -50,14 +57,14 @@ def system_prompt(persona: Persona, system: str = "bazi") -> str:
 - 不談{avoid}；不說「保證」「百分之百」「一定會」。
 - 資料不足（時辰不明、性別未填）時，相關判斷要明說「資料不足」，不要補猜。
 - 盤面事實末尾列出的「流派歧見」是換一派會得到的不同結果；提到那些格子時要說明本盤依哪一派，不可自行換派。
-- 用繁體中文，口語但不輕浮，每段獨立成文。
+- 用繁體中文，口語但不輕浮，每段獨立成文。{chr(10) + COMPANY_RULE if kind == "company" and system == "bazi" else ""}
 
-{output_format(system)}"""
+{output_format(system, kind)}"""
 
 
 def user_prompt(chart: ChartData, cards: list[Card], dirs: list[Direction], focus: str | None = None) -> str:
     dir_lines = "\n".join(f"- {t}（{d.key}）：{d.direction}　理由：{d.reason}　相關事實：{', '.join(d.evidence)}"
-                          for (k, t), d in zip(sections_for(chart.system), dirs))
+                          for (k, t), d in zip(sections_for(chart.system, chart_kind(chart)), dirs))
     cards_text = "\n\n".join(c.brief() for c in cards) or "（無）"
     focus_line = f"\n\n命主特別想問：{focus}（請在相關段落多著墨，但仍只用上面的事實與卡）" if focus else ""
     return f"""命主：{chart.subject}

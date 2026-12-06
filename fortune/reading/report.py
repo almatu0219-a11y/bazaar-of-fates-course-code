@@ -20,7 +20,7 @@ from fortune.knowledge.store import Card, select_cards
 from fortune.reading import llm
 from fortune.reading.persona import Persona, load_persona
 from fortune.reading.prompt import system_prompt, user_prompt
-from fortune.reading.sections import Direction, directions, sections_for
+from fortune.reading.sections import Direction, chart_kind, directions, sections_for
 
 
 class Section(BaseModel):
@@ -51,9 +51,9 @@ class Reading(BaseModel):
 
 
 # ---------------------------------------------------------------- 解析固定格式
-def parse_sections(text: str, dirs: list[Direction], system: str = "bazi") -> list[Section]:
+def parse_sections(text: str, dirs: list[Direction], system: str = "bazi", kind: str | None = None) -> list[Section]:
     """把「## 標題 / 方向：/ 內文 / 依據：/ 知識卡：」解析成 Section。缺段就補空段並標示。"""
-    sections = sections_for(system)
+    sections = sections_for(system, kind)
     titles = dict(sections)
     title_to_key = {t: k for k, t in sections}
     dmap = {d.key: d for d in dirs}
@@ -91,8 +91,10 @@ _REL_ID = {"相生": "xiangsheng", "比和": "bihe", "相剋": "xiangke"}
 def mock_reading(chart: ChartData, cards: list[Card], dirs: list[Direction], persona: Persona, focus: str | None = None) -> str:
     f = {x.id: x for x in chart.facts}
     cmap = {c.id: c for c in cards}
-    by_kw = {kw: c for c in cards for kw in c.keywords}
-    titles = dict(sections_for(chart.system))
+    company = chart_kind(chart) == "company"
+    # 同一個關鍵字有多張卡時，原本是排後面的蓋前面；公司盤反過來，讓排在最前面的 qiye. 卡優先
+    by_kw = {kw: c for c in (list(reversed(cards)) if company else cards) for kw in c.keywords}
+    titles = dict(sections_for(chart.system, chart_kind(chart)))
 
     def card_for(*words: str) -> list[str]:
         return [by_kw[w].id for w in words if w in by_kw]
@@ -122,29 +124,42 @@ def mock_reading(chart: ChartData, cards: list[Card], dirs: list[Direction], per
             ["bazi.day_master", "bazi.strength", "bazi.favourable"] + (["bazi.dayun.current"] if cur else []),
             [strength_card]))
         gods_txt = "、".join(present[:4])
-        parts.append(sec("personality",
-            f"命中出現的十神有{f['bazi.gods.present'].value}，未出現的是{absent}。"
-            f"以{gods_txt}為主的組合，性格面向可參考知識卡所述的正面與負面特質；未出現的十神代表那一類經驗較少從內在自然生出，需要後天補足。",
-            ["bazi.gods.present", "bazi.gods.absent", "bazi.day_master"], card_for(*present[:4])))
+        if company:
+            parts.append(sec("personality",
+                f"公司的盤上出現的十神有{f['bazi.gods.present'].value}，未出現的是{absent}。"
+                f"以{gods_txt}為主，經營風格可參考知識卡在公司盤的讀法；未出現的十神代表那一塊較不是公司天生的強項，要靠制度或找人補足。",
+                ["bazi.gods.present", "bazi.gods.absent", "bazi.day_master"], card_for(*present[:4])))
+        else:
+            parts.append(sec("personality",
+                f"命中出現的十神有{f['bazi.gods.present'].value}，未出現的是{absent}。"
+                f"以{gods_txt}為主的組合，性格面向可參考知識卡所述的正面與負面特質；未出現的十神代表那一類經驗較少從內在自然生出，需要後天補足。",
+                ["bazi.gods.present", "bazi.gods.absent", "bazi.day_master"], card_for(*present[:4])))
         off = [g for g in present if g in ("正官", "七殺")]
         seal = [g for g in present if g in ("正印", "偏印")]
         d = next(x for x in dirs if x.key == "career")
         parts.append(sec("career",
-            f"事業看官殺與印星：命中{'有' + '、'.join(off) if off else '沒有官殺'}，{'有' + '、'.join(seal) if seal else '沒有印星'}。"
+            f"{'營運管理' if company else '事業'}看官殺與印星：命中{'有' + '、'.join(off) if off else '沒有官殺'}，{'有' + '、'.join(seal) if seal else '沒有印星'}。"
             f"{tone[d.direction]}；判定規則：{d.reason}。",
             ["bazi.gods.present", "bazi.gods.absent"], card_for(*off, *seal)))
         g = chart.birth.get("gender")
         love_star = [x for x in present if x in (("正財", "偏財") if g == "male" else ("正官", "七殺") if g == "female" else ("正財", "偏財", "正官", "七殺"))]
         d = next(x for x in dirs if x.key == "love")
-        parts.append(sec("love",
-            f"感情通論{'男命看財星' if g == 'male' else '女命看官星' if g == 'female' else '看財官'}：命中{'有' + '、'.join(love_star) if love_star else '相關星曜未現，感情的課題較需主動經營'}。"
-            f"{tone[d.direction]}。{'性別未填，此段僅以通論描述。' if not g else ''}",
-            ["bazi.gods.present", "bazi.day_master"], card_for(*love_star)))
+        team = [x for x in present if x in ("比肩", "劫財", "食神", "傷官")]
+        if company:
+            parts.append(sec("love",
+                f"合作與團隊看比劫（合夥人、同業）與食傷（團隊產出）：盤上{'有' + '、'.join(team) if team else '這兩類都未出現'}。"
+                f"{tone[d.direction]}；判定規則：{d.reason}。",
+                ["bazi.gods.present", "bazi.day_master", "bazi.favourable"], card_for(*team)))
+        else:
+            parts.append(sec("love",
+                f"感情通論{'男命看財星' if g == 'male' else '女命看官星' if g == 'female' else '看財官'}：命中{'有' + '、'.join(love_star) if love_star else '相關星曜未現，感情的課題較需主動經營'}。"
+                f"{tone[d.direction]}。{'性別未填，此段僅以通論描述。' if not g else ''}",
+                ["bazi.gods.present", "bazi.day_master"], card_for(*love_star)))
         wealth = [x for x in present if x in ("正財", "偏財")]
         outp = [x for x in present if x in ("食神", "傷官")]
         d = next(x for x in dirs if x.key == "wealth")
         parts.append(sec("wealth",
-            f"財運看財星與食傷：命中{'有' + '、'.join(wealth) if wealth else '財星未現'}，{'有' + '、'.join(outp) + '可生財' if outp else '食傷未現'}。"
+            f"{'財務' if company else '財運'}看財星與食傷：{'盤上' if company else '命中'}{'有' + '、'.join(wealth) if wealth else '財星未現'}，{'有' + '、'.join(outp) + '可生財' if outp else '食傷未現'}。"
             f"喜用五行為{fav.value}，遇到這些五行的大運流年較順。{tone[d.direction]}。",
             ["bazi.gods.present", "bazi.favourable"], card_for(*wealth, *outp)))
         d = next(x for x in dirs if x.key == "year")
@@ -455,12 +470,12 @@ def _prepare(system: str, birth: BirthInput, focus: str | None, today: date | No
     cards = select_cards(chart)
     dirs = directions(chart)
     persona = load_persona()
-    return chart, cards, dirs, persona, system_prompt(persona, chart.system), user_prompt(chart, cards, dirs, focus)
+    return chart, cards, dirs, persona, system_prompt(persona, chart.system, chart_kind(chart)), user_prompt(chart, cards, dirs, focus)
 
 
 def _finish(chart: ChartData, cards: list[Card], dirs: list[Direction], persona: Persona, res: llm.LLMResult) -> Reading:
     from fortune.reading.checks import run_checks
-    sections = parse_sections(res.text, dirs, chart.system)
+    sections = parse_sections(res.text, dirs, chart.system, chart_kind(chart))
     r = Reading(system=chart.system, system_zh=chart.system_zh, subject=chart.subject, persona=persona.name,
                 sections=sections, disclaimer=persona.disclaimer, raw_text=res.text,
                 cost_usd=res.cost_usd, backend=res.backend, model=res.model, byok=res.byok,

@@ -604,6 +604,15 @@ def _attach_alternatives(chart: ChartData, birth: BirthInput, today: date, schoo
     chart.payload["school_dependent"] = [f.id for f in chart.facts if f.alternatives]
 
 
+class CompanyBaziOnly(ValueError):
+    """公司盤第一階段只排八字（紫微的宮位還沒改成公司的意思）。"""
+    code = "company_bazi_only"
+
+    def __init__(self, system: str = ""):
+        super().__init__("公司命盤目前只支援八字；紫微、姓名學等系統是為個人設計的，請切回八字")
+        self.system = system
+
+
 def cast(system: str, birth: BirthInput, *, school=None, school_name: str | None = None,
          overrides: dict[str, Any] | None = None, with_alternatives: bool = True, **kw) -> ChartData:
     """school（School 物件）或 school_name＋overrides 擇一；預設會附上「換一派會得到什麼」。"""
@@ -612,6 +621,8 @@ def cast(system: str, birth: BirthInput, *, school=None, school_name: str | None
     birth = birth.with_geo()
     if system not in _CHART_FN:
         raise KeyError(f"未知系統：{system}（課程版有 bazi / ziwei / xingming）")
+    if birth.is_company and system != "bazi":
+        raise CompanyBaziOnly(system)
     chart = _CHART_FN[system](birth, school=school, **kw)
     if with_alternatives:
         _attach_alternatives(chart, birth, kw.get("today") or date.today(), school, kw.get("years_ahead", 2))

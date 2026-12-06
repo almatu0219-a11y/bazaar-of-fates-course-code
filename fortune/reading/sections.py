@@ -27,7 +27,19 @@ SECTIONS_BY_SYSTEM["liuren"] = [("overview", "總論"), ("personality", "課體"
                                 ("love", "發端"), ("wealth", "經過"), ("year", "結果")]
 
 
-def sections_for(system: str) -> list[tuple[str, str]]:
+# 公司命盤（八字）：把公司當一個「人」看，六段換成經營角度；key 不變（畫面、查核、一致性照常運作）
+COMPANY_SECTIONS = [("overview", "總論"), ("personality", "經營體質"), ("career", "營運管理"),
+                    ("love", "合作與團隊"), ("wealth", "財務"), ("year", "流年")]
+
+
+def chart_kind(chart: ChartData) -> str:
+    """person｜company（舊資料沒有 kind 就是 person）。"""
+    return (chart.birth or {}).get("kind") or "person"
+
+
+def sections_for(system: str, kind: str | None = None) -> list[tuple[str, str]]:
+    if kind == "company" and system == "bazi":
+        return COMPANY_SECTIONS
     return SECTIONS_BY_SYSTEM.get(system, SECTIONS)
 
 
@@ -86,6 +98,17 @@ def _bazi_directions(c: ChartData) -> list[Direction]:
     out.append(Direction("career", _d(s - 1 if s >= 2 else s), "依官殺、印星是否在命中出現，及傷官見官與否",
                          ["bazi.gods.present", "bazi.gods.absent"]))
 
+    if chart_kind(c) == "company":
+        # 合作與團隊（公司盤）：比劫＝合夥人、同業；食傷＝團隊的產出與執行。比劫是喜用 +1、是忌神 -1；有食傷 +1
+        dm_elem = f["bazi.day_master"].value[-1] if "bazi.day_master" in f else ""
+        peers = present & {"比肩", "劫財"}
+        s = (1 if dm_elem in fav else -1) if peers else 0
+        s += 1 if present & _OUTPUT else 0
+        why = (f"公司盤：比劫（合夥人、同業）{'出現且' + ('屬喜用' if dm_elem in fav else '不屬喜用') if peers else '未出現'}，"
+               f"食傷（團隊產出）{'出現' if present & _OUTPUT else '未出現'}（課程示範規則）")
+        out.append(Direction("love", _d(s), why, ["bazi.gods.present", "bazi.day_master", "bazi.favourable"]))
+        return _bazi_wealth_year(c, f, present, out)
+
     # 感情：男看財、女看官（通論）；缺則平
     g = (c.birth.get("gender") or "")
     star = _WEALTH if g == "male" else (_OFFICER if g == "female" else _WEALTH | _OFFICER)
@@ -96,7 +119,11 @@ def _bazi_directions(c: ChartData) -> list[Direction]:
         s -= 1
     out.append(Direction("love", _d(s), "通論：男命看財星、女命看官星是否出現、是否混雜（流派差異大，僅示範）",
                          ["bazi.gods.present", "bazi.day_master"]))
+    return _bazi_wealth_year(c, f, present, out)
 
+
+def _bazi_wealth_year(c: ChartData, f: dict, present: set, out: list[Direction]) -> list[Direction]:
+    """八字的財運、流年兩段（個人盤與公司盤共用同一套規則）。"""
     # 財運：財星 + 食傷生財 + 今年流年
     s = (1 if present & _WEALTH else -1) + (1 if present & _OUTPUT else 0)
     out.append(Direction("wealth", _d(min(s, 1)), "依財星與食傷是否出現", ["bazi.gods.present", "bazi.favourable"]))

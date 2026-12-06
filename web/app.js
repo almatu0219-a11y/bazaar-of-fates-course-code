@@ -425,6 +425,25 @@ function setupShichen(form) {
   form.elements.birth_time.addEventListener('input', () => { if (form.elements.birth_time.value) sel.value = ''; });
 }
 
+// ------------------------------------------------------------------ 類型：個人／公司（只有第一個人的表單有）
+// 公司盤把公司當一個「人」看：欄位名稱換成公司的說法，姓名學用不到就藏起來；性別欄是負責人性別，只決定大運方向
+const KIND_LABELS = { name: ['稱呼', '公司名稱'], birth_date: ['出生日期', '成立日'], birth_time: ['出生時間', '開幕時間'], gender: ['性別', '負責人性別（決定大運方向）'], place: ['出生地', '所在地'] };
+const isCompany = (form) => Boolean(form.elements.kind && form.elements.kind.value === 'company');
+
+function applyKind(form) {
+  if (!form.elements.kind) return;
+  const company = isCompany(form);
+  for (const [k, [person, comp]] of Object.entries(KIND_LABELS)) {
+    const label = form.elements[k] && form.elements[k].closest('label');
+    const text = label && [...label.childNodes].find((n) => n.nodeType === Node.TEXT_NODE && n.textContent.trim());
+    if (text) text.textContent = `${company ? comp : person} `;
+  }
+  const fn = form.elements.full_name && form.elements.full_name.closest('label');
+  if (fn) fn.hidden = company;
+  const hint = form.querySelector('.kind-hint');
+  if (hint) hint.hidden = !company;
+}
+
 /** 讀表單 → birth 物件（契約格式；空欄位不送）。place 照送；前端已填經度就以前端為準（後端只在缺經度時補） */
 function readBirth(form) {
   const fd = new FormData(form);
@@ -436,7 +455,8 @@ function readBirth(form) {
   const name = (fd.get('name') || '').trim();
   if (name) birth.name = name;
   const fullName = (fd.get('full_name') || '').trim();
-  if (fullName) birth.full_name = fullName;
+  if (fd.get('kind') === 'company') birth.kind = 'company';
+  else if (fullName) birth.full_name = fullName;            // 公司盤不排姓名學
   const t = fd.get('birth_time');
   if (t) birth.birth_time = t.slice(0, 5);
   const sc = SHICHEN_OPTS.find(([v]) => v === fd.get('shichen'));
@@ -454,7 +474,7 @@ function openReport(form) {
   let birth;
   try { birth = readBirth(form); } catch (e) { notice(e.message, 'error'); $('#birth-panel').open = true; return; }
   const q = new URLSearchParams();
-  const fields = { name: birth.name, full_name: birth.full_name, birth_date: birth.birth_date, birth_time: birth.birth_time, shichen: birth.shichen, gender: birth.gender, place: birth.place, longitude: birth.longitude, tz: birth.tz_offset_hours, dst: birth.dst_hours };
+  const fields = { kind: birth.kind, name: birth.name, full_name: birth.full_name, birth_date: birth.birth_date, birth_time: birth.birth_time, shichen: birth.shichen, gender: birth.gender, place: birth.place, longitude: birth.longitude, tz: birth.tz_offset_hours, dst: birth.dst_hours };
   for (const [k, v] of Object.entries(fields)) if (v != null && v !== '') q.set(k, String(v));
   const sp = schoolPayload();
   if (sp.school) q.set('school', sp.school);
@@ -466,7 +486,7 @@ function openReport(form) {
 }
 
 function describeBirth(b) {
-  return `${b.name || '命主'}・${b.birth_date}${b.shichen ? ' ' + shichenName(b.shichen) : b.birth_time ? ' ' + b.birth_time : '（時辰不明）'}${b.place ? '・' + b.place : ''}`;
+  return `${b.kind === 'company' ? '🏢 ' : ''}${b.name || (b.kind === 'company' ? '公司' : '命主')}・${b.birth_date}${b.shichen ? ' ' + shichenName(b.shichen) : b.birth_time ? ' ' + b.birth_time : '（時辰不明）'}${b.place ? '・' + b.place : ''}`;
 }
 
 /** 記住第一個人的表單（純方便，失敗就算了） */
@@ -484,7 +504,7 @@ function restoreForm(form, key) {
 // ------------------------------------------------------------------ 命盤名單（只存在這個瀏覽器，不上傳）
 // 兩個出生資料表單共用一份名單；用「稱呼」當名字，同名就覆蓋。匯出／匯入是 JSON 檔，給備份與換裝置用。
 const PROFILE_KEY = 'bof.profiles';
-const PROFILE_TEXT_FIELDS = ['name', 'full_name', 'birth_date', 'birth_time', 'shichen', 'gender', 'place', 'longitude', 'tz_offset_hours'];
+const PROFILE_TEXT_FIELDS = ['kind', 'name', 'full_name', 'birth_date', 'birth_time', 'shichen', 'gender', 'place', 'longitude', 'tz_offset_hours'];
 
 /** 只留認得的欄位；沒有稱呼或日期格式不對就不要（匯入的檔案也走這裡） */
 function cleanProfile(p) {
@@ -523,7 +543,8 @@ function profileFromForm(form) {
 
 /** 一筆命盤 → 表單：先填欄位；有出生地就照原本流程重查（經度、時區、日光節約），再套回存檔時的經度與勾選 */
 async function fillFormFromProfile(form, p) {
-  for (const k of PROFILE_TEXT_FIELDS) { const f = form.elements[k]; if (f) f.value = p[k] || (k === 'tz_offset_hours' ? '8' : ''); }
+  for (const k of PROFILE_TEXT_FIELDS) { const f = form.elements[k]; if (f) f.value = p[k] || ({ tz_offset_hours: '8', kind: 'person' })[k] || ''; }
+  applyKind(form);
   if (p.place) await geoLookup(form); else showDst(form, false);
   if (p.longitude) form.elements.longitude.value = p.longitude;
   const box = form.elements.dst;
@@ -544,7 +565,7 @@ function renderProfileSelects(target, name) {
     const want = sel === target ? name : sel.value;
     clear(sel).append(
       el('option', { value: '', text: list.length ? `選擇…（共 ${list.length} 筆）` : '（尚無儲存的命盤）' }),
-      ...list.map((p) => el('option', { value: p.name, text: `${p.name}・${p.birth_date}${p.shichen ? ' ' + shichenName(p.shichen) : p.birth_time ? ' ' + p.birth_time : ''}` })),
+      ...list.map((p) => el('option', { value: p.name, text: `${p.kind === 'company' ? '🏢 ' : ''}${p.name}・${p.birth_date}${p.shichen ? ' ' + shichenName(p.shichen) : p.birth_time ? ' ' + p.birth_time : ''}` })),
     );
     sel.value = list.some((p) => p.name === want) ? want : '';
   });
@@ -1091,6 +1112,11 @@ function renderChartArea() {
   const area = clear($('#chart-area'));
   const sys = state.chartSystem;
   const chart = state.charts[sys];
+  if (state.companyOnly && sys !== 'bazi') {
+    area.append(el('p', { class: 'empty', text: state.companyOnly }));
+    $('#export-png').disabled = true; $('#print-chart').disabled = true;
+    return;
+  }
   if (sys === 'meihua') {                       // 梅花易數：有時辰才有盤；沒有就說明原因
     area.append(chart ? renderMeihua(chart) : el('p', { class: 'empty', text: state.charts.bazi
       ? `梅花易數排不出來：${state.meihuaError || '需要出生時辰'}。在出生資料填「出生時間」，再按「排盤」。` : '填好出生資料後按「排盤」。' }));
@@ -1124,6 +1150,7 @@ async function castAll(birth) {
   notice('');
   try {
     const data = await request(API.castAll, { method: 'POST', body: { birth, ...schoolPayload() } });
+    state.companyOnly = data.company_only || null;   // 公司盤：只有八字，其他系統顯示這句說明
     state.charts.bazi = data.bazi || null;
     state.charts.ziwei = data.ziwei || null;
     state.charts.xingming = data.xingming || null;
@@ -1704,9 +1731,11 @@ function init() {
   setupPlaceField(formA);
   setupPlaceField(formB);
   loadCities();
-  setupShichen(formA); setupShichen(formB);              // 先放好時辰選項，restoreForm 才填得回去
+  setupShichen(formA); setupShichen(formB);
+  formA.elements.kind.addEventListener('change', () => applyKind(formA));              // 先放好時辰選項，restoreForm 才填得回去
   restoreForm(formA, 'bof.birth.a');
   restoreForm(formB, 'bof.birth.b');
+  applyKind(formA);                                       // 上次存的是公司就換回公司的欄位名稱
   setupProfileBar(formA);
   setupProfileBar(formB);
   renderProfileSelects();

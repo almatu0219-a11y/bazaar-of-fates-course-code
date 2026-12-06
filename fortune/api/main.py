@@ -14,7 +14,7 @@ from pydantic import BaseModel, Field
 from fortune.api import limits
 from fortune.bazi.synastry import synastry as do_synastry
 from fortune.birth import BirthInput
-from fortune.chart import cast
+from fortune.chart import CompanyBaziOnly, cast
 from fortune.chat.session import chat as do_chat
 from fortune.chat.session import delete_session
 from fortune.config import ROOT, get_settings
@@ -58,8 +58,14 @@ def _name_guard(system: str, birth: BirthInput) -> JSONResponse | None:
     return None
 
 
+def _company_error(e: CompanyBaziOnly) -> JSONResponse:
+    return _err(422, e.code, str(e), system=e.system)
+
+
 def _liuren_guard(system: str, birth: BirthInput) -> JSONResponse | None:
-    """大六壬（12-7）沒有時辰起不了課：扣用量之前先回 422。"""
+    """大六壬（12-7）沒有時辰起不了課：扣用量之前先回 422。公司盤只排八字，同樣在扣用量之前擋。"""
+    if birth.is_company and system != "bazi":
+        return _company_error(CompanyBaziOnly(system))
     if system == "liuren" and not birth.has_time:
         return _err(422, LiurenNeedsHour.code, "大六壬要用時辰起課（占時），請補上時間；想占一件事，就填問事當下的日期與時間")
     return None
@@ -238,6 +244,8 @@ def api_cast(req: CastRequest):
         return _meihua_error(e)
     except LiurenNeedsHour as e:
         return _err(422, e.code, str(e))
+    except CompanyBaziOnly as e:
+        return _company_error(e)
     except KeyError as e:
         return _err(400, "bad_request", str(e))
 
@@ -247,6 +255,11 @@ def api_cast_all(req: AllRequest):
     sch = _school(req)
     out: dict[str, Any] = {"bazi": cast("bazi", req.birth, school=sch), "ziwei": None, "ziwei_candidates": None,
                            "xingming": None, "xingming_error": None}
+    if req.birth.is_company:                      # 公司盤：只排八字，其他系統留空並註明
+        note = str(CompanyBaziOnly())
+        out.update({"company_only": note, "meihua": None, "meihua_error": None, "astrology": None,
+                    "xiaoliuren": None, "liuren": None, "liuren_error": None})
+        return out
     try:
         out["ziwei"] = cast("ziwei", req.birth, school=sch)
     except NeedsBirthTime as e:

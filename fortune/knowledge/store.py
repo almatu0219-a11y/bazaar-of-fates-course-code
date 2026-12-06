@@ -23,6 +23,7 @@ class Card:
     source: str
     body: str                       # frontmatter 之後的 Markdown
     sections: dict[str, str] = field(default_factory=dict)   # 意義/正面/負面/常見組合/出處
+    kind: str = ""                  # 空＝通用；company＝只給公司命盤用（qiye. 卡）
 
     def brief(self) -> str:
         """給 AI 讀的精簡版：意義＋正面＋負面。"""
@@ -54,7 +55,7 @@ def parse_card(path: Path) -> Card:
     kws = meta.get("keywords") or [meta.get("name", "")]
     return Card(id=str(meta["id"]), name=str(meta.get("name", "")), type=str(meta.get("type", "")),
                 system=str(meta.get("system", "")), keywords=[str(k) for k in kws],
-                source=str(meta.get("source", "")), body=body, sections=sections)
+                source=str(meta.get("source", "")), body=body, sections=sections, kind=str(meta.get("kind") or ""))
 
 
 @lru_cache
@@ -74,7 +75,9 @@ def get_card(card_id: str) -> Card | None:
 def select_cards(chart: ChartData, limit: int = 30) -> list[Card]:
     """依命盤事實的 value/note 裡出現的關鍵字，挑出這張盤用得到的卡。
     八字：十神與旺衰；紫微：命宮／夫妻／官祿／財帛／遷移／福德的主星、吉煞、四化、自化，以及來因宮；姓名學：五格、數理、三才、八字配合。"""
-    cards = [c for c in load_cards().values() if c.system == chart.system]
+    company = (chart.birth or {}).get("kind") == "company"
+    # 公司專用卡（kind: company）只給公司盤；個人盤挑卡的結果跟原本一樣
+    cards = [c for c in load_cards().values() if c.system == chart.system and (not c.kind or (company and c.kind == "company"))]
     if chart.system == "bazi":
         text = " ".join(f.value + " " + f.note for f in chart.facts
                         if (f.group in ("十神", "旺衰", "神煞") and f.id != "bazi.gods.absent") or f.id in ("bazi.dayun.current", "bazi.liunian.current")
@@ -116,7 +119,8 @@ def select_cards(chart: ChartData, limit: int = 30) -> list[Card]:
     for c in cards:
         if c.id.startswith(addon[0]) and all(c is not h for _, h in hits) and any(k and k in addon[1] for k in c.keywords):
             hits.append((1, c))
-    hits = [(n + 1000 if c.id.startswith(addon[0]) else n, c) for n, c in hits]
-    limit += sum(1 for _, c in hits if c.id.startswith(addon[0]))
+    extra = lambda c: c.id.startswith(addon[0]) or c.kind == "company"   # noqa: E731 — 擴充包與公司卡：排最前、另加名額
+    hits = [(n + 1000 if extra(c) else n, c) for n, c in hits]
+    limit += sum(1 for _, c in hits if extra(c))
     hits.sort(key=lambda x: -x[0])
     return [c for _, c in hits[:limit]]
