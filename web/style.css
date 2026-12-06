@@ -447,6 +447,10 @@ input:focus, select:focus { outline: none; border-color: var(--gold); box-shadow
   .syn-palaces { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .inline-form .btn { flex: 1 1 auto; }
   .card-dialog { max-width: 94vw; padding: 12px; }
+  /* 排盤系統那排按鈕：字不換行，太長就左右滑 */
+  #chart-system-seg { display: flex; max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none; }
+  #chart-system-seg::-webkit-scrollbar { display: none; }
+  #chart-system-seg .seg-btn { flex: 0 0 auto; white-space: nowrap; padding: 8px 14px; }
 }
 
 /* 列印：只印目前分頁的內容 */
