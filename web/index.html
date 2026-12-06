@@ -177,7 +177,7 @@
 
     <!-- 2. 解讀 -->
     <section class="tab-panel" id="tab-reading" role="tabpanel">
-      <form id="reading-form" class="inline-form">
+      <form id="reading-form" class="inline-form" autocomplete="off">
         <div class="seg" id="reading-system-seg">
           <button type="button" class="seg-btn active" data-system="bazi">八字</button>
           <button type="button" class="seg-btn" data-system="ziwei">紫微</button>
@@ -187,7 +187,7 @@
           <button type="button" class="seg-btn" data-system="xiaoliuren">小六壬</button>
           <button type="button" class="seg-btn" data-system="liuren">六壬</button>
         </div>
-        <input name="focus" placeholder="想問的重點（可留空），例：今年換工作合適嗎？">
+        <input name="focus" autocomplete="off" placeholder="想問的重點（可留空），例：今年換工作合適嗎？">
         <button type="submit" class="btn primary" id="reading-btn">請命理師解讀</button>
         <button type="button" class="btn" id="consistency-btn" title="同一張盤問三次模型，看方向與依據是否一致（會呼叫三次）">同盤問三次</button>
         <button type="button" class="btn" id="print-reading" disabled>列印／存 PDF</button>
@@ -247,8 +247,8 @@
     <section class="tab-panel" id="tab-chat" role="tabpanel">
       <div class="chat-window" id="chat-window"></div>
       <div class="chat-suggestions" id="chat-suggestions"></div>
-      <form id="chat-form" class="chat-form">
-        <input name="message" placeholder="問命理師一個問題…" required>
+      <form id="chat-form" class="chat-form" autocomplete="off">
+        <input name="message" autocomplete="off" placeholder="問命理師一個問題…" required>
         <button type="submit" class="btn primary" id="chat-btn">送出</button>
       </form>
     </section>
@@ -257,7 +257,7 @@
     <section class="tab-panel" id="tab-ask" role="tabpanel">
       <form id="ask-form" class="ask-form" autocomplete="off">
         <label class="ask-question">想問的事
-          <input name="question" required maxlength="200" placeholder="例：下個月跟客戶簽約順不順？">
+          <input name="question" autocomplete="off" required maxlength="200" placeholder="例：下個月跟客戶簽約順不順？">
         </label>
         <label>起卦日期 <input name="date" type="date" required min="1900-01-01" max="2100-12-31"></label>
         <label>起卦時間 <input name="time" type="time" required></label>
