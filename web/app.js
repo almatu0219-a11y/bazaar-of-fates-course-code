@@ -405,6 +405,26 @@ function setupPlaceField(form) {
   form.elements.birth_date.addEventListener('change', () => { if ((input.value || '').trim()) geoLookup(form); });
 }
 
+// ------------------------------------------------------------------ 時辰（只知道時辰區間時用）
+// 值與後端 fortune/birth.py 的 SHICHEN 一致；時刻取區間正中間（後端也用同一個時刻，這裡帶著是讓離線示範版判斷「有時辰」）
+const SHICHEN_OPTS = [
+  ['晚子', '晚子時（當天 23–24 點）', '23:30'], ['早子', '早子時（當天 0–1 點）', '00:30'], ['丑', '丑時（1–3 點）', '02:00'],
+  ['寅', '寅時（3–5 點）', '04:00'], ['卯', '卯時（5–7 點）', '06:00'], ['辰', '辰時（7–9 點）', '08:00'],
+  ['巳', '巳時（9–11 點）', '10:00'], ['午', '午時（11–13 點）', '12:00'], ['未', '未時（13–15 點）', '14:00'],
+  ['申', '申時（15–17 點）', '16:00'], ['酉', '酉時（17–19 點）', '18:00'], ['戌', '戌時（19–21 點）', '20:00'],
+  ['亥', '亥時（21–23 點）', '22:00'],
+];
+const shichenName = (v) => (v ? `${v}時` : '');
+
+/** 填時辰選單；選了時辰就清掉「幾點幾分」，填了幾點幾分就清掉時辰（兩個只能用一個） */
+function setupShichen(form) {
+  const sel = form.elements.shichen;
+  if (!sel) return;
+  clear(sel).append(el('option', { value: '', text: '不知道／已填時間' }), ...SHICHEN_OPTS.map(([v, t]) => el('option', { value: v, text: t })));
+  sel.addEventListener('change', () => { if (sel.value) form.elements.birth_time.value = ''; });
+  form.elements.birth_time.addEventListener('input', () => { if (form.elements.birth_time.value) sel.value = ''; });
+}
+
 /** 讀表單 → birth 物件（契約格式；空欄位不送）。place 照送；前端已填經度就以前端為準（後端只在缺經度時補） */
 function readBirth(form) {
   const fd = new FormData(form);
@@ -419,6 +439,8 @@ function readBirth(form) {
   if (fullName) birth.full_name = fullName;
   const t = fd.get('birth_time');
   if (t) birth.birth_time = t.slice(0, 5);
+  const sc = SHICHEN_OPTS.find(([v]) => v === fd.get('shichen'));
+  if (sc) { birth.shichen = sc[0]; birth.birth_time = sc[2]; }   // 時辰優先：照時辰排（日光節約照送，後端會把時區退回標準時）
   if (fd.get('gender')) birth.gender = fd.get('gender');
   const place = (fd.get('place') || '').trim();
   if (place) birth.place = place;
@@ -432,7 +454,7 @@ function openReport(form) {
   let birth;
   try { birth = readBirth(form); } catch (e) { notice(e.message, 'error'); $('#birth-panel').open = true; return; }
   const q = new URLSearchParams();
-  const fields = { name: birth.name, full_name: birth.full_name, birth_date: birth.birth_date, birth_time: birth.birth_time, gender: birth.gender, place: birth.place, longitude: birth.longitude, tz: birth.tz_offset_hours, dst: birth.dst_hours };
+  const fields = { name: birth.name, full_name: birth.full_name, birth_date: birth.birth_date, birth_time: birth.birth_time, shichen: birth.shichen, gender: birth.gender, place: birth.place, longitude: birth.longitude, tz: birth.tz_offset_hours, dst: birth.dst_hours };
   for (const [k, v] of Object.entries(fields)) if (v != null && v !== '') q.set(k, String(v));
   const sp = schoolPayload();
   if (sp.school) q.set('school', sp.school);
@@ -444,7 +466,7 @@ function openReport(form) {
 }
 
 function describeBirth(b) {
-  return `${b.name || '命主'}・${b.birth_date}${b.birth_time ? ' ' + b.birth_time : '（時辰不明）'}${b.place ? '・' + b.place : ''}`;
+  return `${b.name || '命主'}・${b.birth_date}${b.shichen ? ' ' + shichenName(b.shichen) : b.birth_time ? ' ' + b.birth_time : '（時辰不明）'}${b.place ? '・' + b.place : ''}`;
 }
 
 /** 記住第一個人的表單（純方便，失敗就算了） */
@@ -462,7 +484,7 @@ function restoreForm(form, key) {
 // ------------------------------------------------------------------ 命盤名單（只存在這個瀏覽器，不上傳）
 // 兩個出生資料表單共用一份名單；用「稱呼」當名字，同名就覆蓋。匯出／匯入是 JSON 檔，給備份與換裝置用。
 const PROFILE_KEY = 'bof.profiles';
-const PROFILE_TEXT_FIELDS = ['name', 'full_name', 'birth_date', 'birth_time', 'gender', 'place', 'longitude', 'tz_offset_hours'];
+const PROFILE_TEXT_FIELDS = ['name', 'full_name', 'birth_date', 'birth_time', 'shichen', 'gender', 'place', 'longitude', 'tz_offset_hours'];
 
 /** 只留認得的欄位；沒有稱呼或日期格式不對就不要（匯入的檔案也走這裡） */
 function cleanProfile(p) {
@@ -522,7 +544,7 @@ function renderProfileSelects(target, name) {
     const want = sel === target ? name : sel.value;
     clear(sel).append(
       el('option', { value: '', text: list.length ? `選擇…（共 ${list.length} 筆）` : '（尚無儲存的命盤）' }),
-      ...list.map((p) => el('option', { value: p.name, text: `${p.name}・${p.birth_date}${p.birth_time ? ' ' + p.birth_time : ''}` })),
+      ...list.map((p) => el('option', { value: p.name, text: `${p.name}・${p.birth_date}${p.shichen ? ' ' + shichenName(p.shichen) : p.birth_time ? ' ' + p.birth_time : ''}` })),
     );
     sel.value = list.some((p) => p.name === want) ? want : '';
   });
@@ -1682,6 +1704,7 @@ function init() {
   setupPlaceField(formA);
   setupPlaceField(formB);
   loadCities();
+  setupShichen(formA); setupShichen(formB);              // 先放好時辰選項，restoreForm 才填得回去
   restoreForm(formA, 'bof.birth.a');
   restoreForm(formB, 'bof.birth.b');
   setupProfileBar(formA);

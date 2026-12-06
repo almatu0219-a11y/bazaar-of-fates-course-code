@@ -349,6 +349,8 @@ def natal(birth: BirthInput, house_system: str = "whole_sign") -> Natal:
         warnings.append("時辰不明：行星以當地正午計算；月亮一天約走 13°，度數不準；上升、天頂、宮位無法排")
         for p in crossed:
             warnings.append(f"{p.zh}這一天換星座（00:00 在{sign_of(p.day_range[0])}座、24:00 在{sign_of(p.day_range[1])}座），時辰不明無法確定")
+    if birth.shichen:
+        warnings.append(f"出生時間只知道時辰：{birth.shichen_label}，以區間中間的時刻計算；上升約兩小時換一個星座，上升、天頂、宮位與月亮度數僅供參考")
     if lat is None or lon is None:
         missing.append("place")
         warnings.append("沒有出生地的經緯度（請填出生地或經緯度）：上升、天頂、宮位無法排")

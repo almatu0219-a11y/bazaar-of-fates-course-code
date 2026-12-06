@@ -10,6 +10,7 @@
    "place": "台北", "longitude": 121.5, "tz_offset_hours": 8, "use_true_solar_time": true}
   ```
   `birth_time`、`gender`、`place`、`longitude` 都可省略。省略時辰：八字只排三柱；紫微回 `needs_birth_time`。
+  只知道時辰時改送 `shichen`（`早子`、`丑`、`寅`…`亥`、`晚子`，也收「丑時」寫法）：以該時辰正中間的時刻排盤，不換算真太陽時、不扣日光節約時間（時區退回標準時），並蓋過 `birth_time`；西洋占星會附註上升僅供參考。
   `full_name` 只有姓名學用，可省略；複姓或冠夫姓在姓與名之間加空白（`歐陽 娜娜`、`陳林 美玲`），沒空白時第一字當姓（常見複姓自動辨識）。
   小六壬（`xiaoliuren`）把 `birth_date`＋`birth_time` 當成起課時刻：填生辰就是以生辰起課，問事請填問事當下；省略時辰不報錯，時上改列十二時辰候選。
   有 `place` 但沒 `longitude` 時，伺服器用離線城市表補經度與時區（含台灣日光節約時間）。

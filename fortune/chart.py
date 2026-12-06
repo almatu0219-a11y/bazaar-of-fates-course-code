@@ -651,12 +651,12 @@ def xiaoliuren_chart(birth: BirthInput, *, today: date | None = None, years_ahea
     c = XL.cast(birth, school=school)
     lunar = c.lunar
     facts: list[Fact] = []
-    when = birth.birth_date.isoformat() + (f" {birth.birth_time.strftime('%H:%M')}" if birth.birth_time else "（時辰不明）")
+    when = birth.birth_date.isoformat() + (f" {birth.shichen_label}" if birth.shichen else f" {birth.birth_time.strftime('%H:%M')}" if birth.birth_time else "（時辰不明）")
     facts.append(Fact(id="xiaoliuren.moment", group="起課", label="起課時刻", value=when + (f"・{birth.place}" if birth.place else ""),
                       note="以輸入的日期時間起課：填生辰就是以生辰起課，問事請填問事當下", how=_HOW_XLR["moment"]))
     if c.hour_branch:
         t = c.hour_time.strftime("%H:%M")
-        src = (f"真太陽時 {t}（手錶 {birth.birth_time.strftime('%H:%M')}，修正 {c.correction_min:+.1f} 分）" if c.hour_source == "真太陽時"
+        src = (f"依輸入的時辰 {birth.shichen_label}，未換算真太陽時" if birth.shichen else f"真太陽時 {t}（手錶 {birth.birth_time.strftime('%H:%M')}，修正 {c.correction_min:+.1f} 分）" if c.hour_source == "真太陽時"
                else f"手錶時間 {t}")
         facts.append(Fact(id="xiaoliuren.hour", group="起課", label="時辰", value=f"{c.hour_branch}時（第 {c.hour_index} 位）",
                           note=src + (f"；{c.late_zi}" if c.late_zi else ""), how=_HOW_XLR["hour"]))

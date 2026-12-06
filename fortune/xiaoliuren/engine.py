@@ -139,6 +139,10 @@ def cast(birth: BirthInput, *, school=None) -> XiaoliurenCast:
         if birth.longitude is not None and use_tst:
             t, corr = to_true_solar(birth.clock_dt, birth.longitude, birth.tz_offset_hours)
             source = "真太陽時"
+        elif birth.shichen:
+            t = birth.standard_dt                # 只知道時辰：照時辰排
+            source = "時辰"
+            warnings.append(f"出生時間以時辰輸入：{birth.shichen_label}，直接照這個時辰起課，未換算真太陽時")
         else:
             t = birth.standard_dt                # 日光節約時間是時鐘撥快，不是流派：先扣回標準時
             source = "手錶時間"

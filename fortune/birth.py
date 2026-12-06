@@ -8,7 +8,17 @@ from __future__ import annotations
 
 from datetime import date, datetime, time, timedelta, timezone
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
+
+# 只知道時辰（區間）時的選項：值 → (顯示名稱, 代表時刻)。代表時刻取區間正中間，離兩端都有一小時，不會被分鐘誤差帶到隔壁時辰。
+# 子時分早晚：晚子是當天 23–24 點（八字依流派可能換日），早子是當天 0–1 點。
+SHICHEN: dict[str, tuple[str, time]] = {
+    "早子": ("早子時（00–01 點）", time(0, 30)), "丑": ("丑時（01–03 點）", time(2, 0)), "寅": ("寅時（03–05 點）", time(4, 0)),
+    "卯": ("卯時（05–07 點）", time(6, 0)), "辰": ("辰時（07–09 點）", time(8, 0)), "巳": ("巳時（09–11 點）", time(10, 0)),
+    "午": ("午時（11–13 點）", time(12, 0)), "未": ("未時（13–15 點）", time(14, 0)), "申": ("申時（15–17 點）", time(16, 0)),
+    "酉": ("酉時（17–19 點）", time(18, 0)), "戌": ("戌時（19–21 點）", time(20, 0)), "亥": ("亥時（21–23 點）", time(22, 0)),
+    "晚子": ("晚子時（23–24 點）", time(23, 30)),
+}
 
 
 class BirthInput(BaseModel):
@@ -16,6 +26,7 @@ class BirthInput(BaseModel):
     full_name: str | None = Field(default=None, max_length=12, description="完整姓名（姓名學用，可不填）；複姓或冠夫姓在姓與名之間加空白：歐陽 娜娜")
     birth_date: date = Field(..., description="出生日期（公曆）")
     birth_time: time | None = Field(default=None, description="出生時刻；不知道就留空")
+    shichen: str | None = Field(default=None, description="只知道時辰時填這個（早子、丑、寅…亥、晚子）；填了就照這個時辰排，不換算真太陽時與日光節約時間，並蓋過 birth_time")
     gender: str | None = Field(default=None, description="male / female；大運與大限方向需要")
     place: str | None = Field(default=None, description="出生地名（顯示用）")
     longitude: float | None = Field(default=None, ge=-180, le=180, description="出生地經度，算真太陽時用")
@@ -35,6 +46,31 @@ class BirthInput(BaseModel):
             raise ValueError("gender 須為 male/female（或 男/女）")
         return alias[v]
 
+    @field_validator("shichen")
+    @classmethod
+    def _norm_shichen(cls, v: str | None) -> str | None:
+        if v is None or not v.strip():
+            return None
+        v = v.strip().removesuffix("時")
+        if v not in SHICHEN:
+            raise ValueError("shichen 須為 早子、丑、寅、卯、辰、巳、午、未、申、酉、戌、亥、晚子 其中之一")
+        return v
+
+    @model_validator(mode="after")
+    def _apply_shichen(self) -> "BirthInput":
+        """選了時辰：用區間正中間的時刻排盤，並關掉真太陽時與日光節約時間的換算（家人說丑時就照丑時排）。"""
+        if self.shichen:
+            self.birth_time = SHICHEN[self.shichen][1]
+            self.use_true_solar_time = False
+            if self.dst_hours:                    # 時辰是傳統說法，不含時鐘撥快：時區退回標準時
+                self.tz_offset_hours -= self.dst_hours
+            self.dst_hours = 0.0
+        return self
+
+    @property
+    def shichen_label(self) -> str | None:
+        return SHICHEN[self.shichen][0] if self.shichen else None
+
     @field_validator("birth_date")
     @classmethod
     def _sane_year(cls, v: date) -> date:
@@ -50,8 +86,12 @@ class BirthInput(BaseModel):
         hit = lookup(self.place, self.birth_date)
         if not hit:
             return self
+        dst = 1.0 if hit.get("dst") else 0.0
+        if self.shichen:                          # 選時辰：時區用標準時、不扣日光節約時間（同 _apply_shichen）
+            return self.model_copy(update={"longitude": hit["longitude"], "tz_offset_hours": hit["tz_offset_hours"] - dst, "dst_hours": 0.0,
+                                           "place": self.place + ("（依時辰排，不套用日光節約時間）" if dst else "")})
         return self.model_copy(update={"longitude": hit["longitude"], "tz_offset_hours": hit["tz_offset_hours"],
-                                       "dst_hours": 1.0 if hit.get("dst") else 0.0,
+                                       "dst_hours": dst,
                                        "place": self.place + (f"（{hit['note']}）" if hit.get("note") else "")})
 
     @property
@@ -76,6 +116,6 @@ class BirthInput(BaseModel):
 
     def label(self) -> str:
         who = self.name or (self.full_name or "").replace(" ", "") or "命主"
-        when = self.birth_date.isoformat() + (f" {self.birth_time.strftime('%H:%M')}" if self.birth_time else "（時辰不明）")
+        when = self.birth_date.isoformat() + (f" {self.shichen_label}" if self.shichen else f" {self.birth_time.strftime('%H:%M')}" if self.birth_time else "（時辰不明）")
         where = f"・{self.place}" if self.place else ""
         return f"{who}・{when}{where}"

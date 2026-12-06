@@ -254,7 +254,9 @@ def moment(birth: BirthInput, rules: Rules) -> dict:
     if leap:
         warnings.append(f"農曆閏{LUNAR_MONTHS[lz.month - 1]}：梅花的月數照本月算 {lz.month}")
     hm = birth.birth_time.strftime("%H:%M")
-    if corr is not None:
+    if birth.shichen:
+        hour_note = f"依輸入的時辰 {birth.shichen_label} → {BRANCHES[hb]}時，未換算真太陽時"
+    elif corr is not None:
         hour_note = f"手錶 {hm} → 真太陽時 {clock:%H:%M}（經度與均時差修正 {corr:+.1f} 分）→ {BRANCHES[hb]}時"
     else:
         hour_note = f"手錶時間 {clock:%H:%M}" + ("（已扣日光節約時間）" if birth.dst_hours else "") + f" → {BRANCHES[hb]}時"

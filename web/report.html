@@ -100,7 +100,7 @@
         const dst = Number(q.get('dst') || 0);
         if (dst > 0) b.dst_hours = dst;
         if (!b.birth_date) return null;
-        for (const k of ['name', 'full_name', 'birth_time', 'gender', 'place']) { const v = (q.get(k) || '').trim(); if (v) b[k] = v; }
+        for (const k of ['name', 'full_name', 'birth_time', 'shichen', 'gender', 'place']) { const v = (q.get(k) || '').trim(); if (v) b[k] = v; }
         const lng = q.get('longitude');
         if (lng != null && lng !== '' && Number.isFinite(Number(lng))) b.longitude = Number(lng);
         return b;
@@ -180,7 +180,7 @@
 
       // ---- 版面
       const h2 = (text, small) => el('h2', {}, text, small && el('small', { text: small }));
-      const describe = (b) => `${b.name || '命主'}・${b.birth_date}${b.birth_time ? ' ' + b.birth_time : '（時辰不明）'}${b.gender ? '・' + ({ male: '男', female: '女' })[b.gender] : ''}`;
+      const describe = (b) => `${b.name || '命主'}・${b.birth_date}${b.shichen ? ' ' + b.shichen + '時' : b.birth_time ? ' ' + b.birth_time : '（時辰不明）'}${b.gender ? '・' + ({ male: '男', female: '女' })[b.gender] : ''}`;
       const costLine = (r) => !r || !r.backend ? '' : r.backend === 'mock' ? '離線示範' : `${r.byok === true ? '自帶金鑰・' : ''}${r.model || r.backend}`;
 
       function renderHead(birth, charts) {

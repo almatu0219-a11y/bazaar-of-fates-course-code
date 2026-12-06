@@ -140,7 +140,7 @@ _DST_YEARS = {
 
 
 def _dst_hint(birth: BirthInput) -> str | None:
-    if not birth.has_time or birth.tz_offset_hours != 8:
+    if not birth.has_time or birth.tz_offset_hours != 8 or birth.shichen:
         return None
     y, m = birth.birth_date.year, birth.birth_date.month
     for region, years in _DST_YEARS.items():
@@ -172,6 +172,9 @@ def cast(birth: BirthInput, *, late_zi_next_day: bool | None = None, school=None
     corr: float | None = None
     if birth.has_time and birth.longitude is not None and use_tst:
         solar_dt, corr = to_true_solar(clock, birth.longitude, birth.tz_offset_hours)
+    elif birth.shichen:
+        solar_dt = birth.standard_dt          # 只知道時辰：照時辰排，不換算
+        warnings.append(f"出生時間以時辰輸入：{birth.shichen_label}，時柱直接照這個時辰排，未換算真太陽時與日光節約時間")
     elif birth.has_time:
         solar_dt = birth.standard_dt          # 日光節約時間是時鐘撥快，不是流派：先扣回標準時
         warnings.append(("未提供出生地經度，時柱以手錶時間計，未換算真太陽時" if birth.longitude is None else "依流派設定，時柱用手錶時間、未換算真太陽時")
