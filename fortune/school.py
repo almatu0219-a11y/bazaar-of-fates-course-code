@@ -43,7 +43,7 @@ class BaziRules(BaseModel):
 
 class ZiweiRules(BaseModel):
     leap_month: Literal["split", "same", "next"] = "split"                 # 閏月：上半歸本月下半歸次月｜全算本月｜全算次月
-    sihua_variant: Literal["standard", "tianfu_ke", "tianxiang_ji"] = "standard"  # 庚壬四化變體
+    sihua_variant: Literal["standard", "tianfu_ke", "tianxiang_ji", "tongke_xiangji"] = "standard"  # 庚壬四化變體（站台預設見 schools/default.yaml）
     hour_source: Literal["true_solar", "clock"] = "true_solar"             # 時支用真太陽時｜手錶時間
     late_zi: Literal["same_day", "next_day"] = "same_day"                  # 晚子時的農曆日：不換｜換隔日
     tianma_basis: Literal["year_branch", "month_branch"] = "year_branch"   # 天馬以年支｜月支起
@@ -96,7 +96,7 @@ class School(BaseModel):
             f"時辰{'用真太陽時' if b.true_solar_time == 'on' else '用手錶時間'}",
             f"命宮生月以{'節' if b.minggong_month == 'jie' else '中氣'}",
             f"閏月{ {'split': '上半歸本月下半歸次月', 'same': '全算本月', 'next': '全算次月'}[z.leap_month]}",
-            f"四化{ {'standard': '通行表', 'tianfu_ke': '庚壬天府化科', 'tianxiang_ji': '庚天相化忌'}[z.sihua_variant]}",
+            f"四化{ {'standard': '通行表', 'tianfu_ke': '庚壬天府化科', 'tianxiang_ji': '庚天相化忌', 'tongke_xiangji': '庚天同化科天相化忌'}[z.sihua_variant]}",
         ]
         if system == "xingming":
             parts.append(f"姓名筆畫{'用康熙' if self.xingming.stroke_basis == 'kangxi' else '用現代'}")
@@ -130,7 +130,7 @@ OPTION_LABELS: dict[str, dict[str, dict[str, str]]] = {
     },
     "ziwei": {
         "leap_month": {"split": "閏月上半歸本月、下半歸次月", "same": "閏月全算本月", "next": "閏月全算次月"},
-        "sihua_variant": {"standard": "四化通行表", "tianfu_ke": "庚壬年天府化科", "tianxiang_ji": "庚年天相化忌"},
+        "sihua_variant": {"standard": "四化通行表", "tianfu_ke": "庚壬年天府化科", "tianxiang_ji": "庚年天相化忌", "tongke_xiangji": "庚年天同化科、天相化忌"},
         "hour_source": {"true_solar": "時支用真太陽時", "clock": "時支用手錶時間"},
         "late_zi": {"same_day": "晚子時農曆日不換", "next_day": "晚子時農曆日算隔日"},
         "tianma_basis": {"year_branch": "天馬以年支起", "month_branch": "天馬以月支起"},
@@ -160,8 +160,9 @@ OPTION_LABELS["liuren"] = {   # 大六壬（12-7）
 
 
 def schema() -> dict[str, Any]:
-    """所有開關與選項（給 /api/schools 與網頁面板）。"""
-    return {sysname: {field: {"options": opts, "default": getattr(getattr(School(), sysname), field)}
+    """所有開關與選項（給 /api/schools 與網頁面板）。default 是站台預設流派（schools/default.yaml 等）的值，網頁面板以它為基準。"""
+    site = resolve()
+    return {sysname: {field: {"options": opts, "default": getattr(getattr(site, sysname), field)}
                       for field, opts in fields.items()} for sysname, fields in OPTION_LABELS.items()}
 
 

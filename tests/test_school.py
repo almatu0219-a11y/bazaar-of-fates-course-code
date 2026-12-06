@@ -46,7 +46,10 @@ def test_ziwei_switches():
     mei = BirthInput(birth_date="1990-06-15", birth_time="14:30", gender="female", longitude=121.5)
     base = cast("ziwei", mei, today=TODAY, with_alternatives=False)
     tf = cast("ziwei", mei, today=TODAY, overrides={"ziwei": {"sihua_variant": "tianfu_ke"}}, with_alternatives=False)
-    assert base.fact("ziwei.hua.化科").value.startswith("太陰") and tf.fact("ziwei.hua.化科").value.startswith("天府")
+    assert base.fact("ziwei.hua.化科").value.startswith("天同") and tf.fact("ziwei.hua.化科").value.startswith("天府")   # 站台預設庚干天同化科
+    std = cast("ziwei", mei, today=TODAY, overrides={"ziwei": {"sihua_variant": "standard"}}, with_alternatives=False)
+    assert std.fact("ziwei.hua.化科").value.startswith("太陰") and std.fact("ziwei.hua.化忌").value.startswith("天同")
+    assert base.fact("ziwei.hua.化忌").value.startswith("天相")
     leap = BirthInput(birth_date="2023-04-10", birth_time="10:00", gender="female", longitude=121.5)
     assert cast("ziwei", leap, today=TODAY, with_alternatives=False).payload["life_branch"] == "亥"
     assert cast("ziwei", leap, today=TODAY, overrides={"ziwei": {"leap_month": "same"}}, with_alternatives=False).payload["life_branch"] == "戌"

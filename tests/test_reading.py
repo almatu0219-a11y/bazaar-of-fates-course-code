@@ -62,12 +62,12 @@ def test_chart_check_catches_wrong_ten_god(mei):
 
 
 def test_chart_check_allows_school_alternatives(mei):
-    z = cast("ziwei", mei, today=TODAY)        # 庚年：預設太陰化科／天同化忌，另一派天府化科／天相化忌
-    r = _reading_with(z, "本盤依課程預設，庚干採太陰化科；另一派會是天府化科落在子女宮。", evidence=("ziwei.hua.化科",))
+    z = cast("ziwei", mei, today=TODAY)        # 庚年：站台預設天同化科／天相化忌，另一派太陰化科、天府化科／天同化忌
+    r = _reading_with(z, "本盤依課程預設，庚干採天同化科；另一派會是天府化科落在子女宮。", evidence=("ziwei.hua.化科",))
     assert chart_check(r, z)["ok"]
-    r2 = _reading_with(z, "本盤依課程預設，庚干化忌採天同；另一派會是天相化忌落在父母宮。", evidence=("ziwei.hua.化忌",))
+    r2 = _reading_with(z, "本盤依課程預設，庚干化忌採天相；另一派會是天同化忌落在官祿宮。", evidence=("ziwei.hua.化忌",))
     assert chart_check(r2, z)["ok"]
-    bad = _reading_with(z, "你的命宮有天相化忌。", evidence=("ziwei.hua.化忌",))
+    bad = _reading_with(z, "你的命宮有七殺化忌。", evidence=("ziwei.hua.化忌",))         # 七殺不帶四化，哪一派都不會化忌
     assert not chart_check(bad, z)["ok"]
 
 

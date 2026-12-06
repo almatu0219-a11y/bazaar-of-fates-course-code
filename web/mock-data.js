@@ -3797,7 +3797,7 @@ window.MOCK_DATA = {
       },
       ziwei: {
         leap_month: { options: { split: '閏月上半歸本月、下半歸次月', same: '閏月全算本月', next: '閏月全算次月' }, default: 'split' },
-        sihua_variant: { options: { standard: '四化通行表', tianfu_ke: '庚壬年天府化科', tianxiang_ji: '庚年天相化忌' }, default: 'standard' },
+        sihua_variant: { options: { standard: '四化通行表', tianfu_ke: '庚壬年天府化科', tianxiang_ji: '庚年天相化忌', tongke_xiangji: '庚年天同化科、天相化忌' }, default: 'tongke_xiangji' },
         hour_source: { options: { true_solar: '時支用真太陽時', clock: '時支用手錶時間' }, default: 'true_solar' },
         late_zi: { options: { same_day: '晚子時農曆日不換', next_day: '晚子時農曆日算隔日' }, default: 'same_day' },
         tianma_basis: { options: { year_branch: '天馬以年支起', month_branch: '天馬以月支起' }, default: 'year_branch' },
@@ -3817,7 +3817,7 @@ window.MOCK_DATA = {
   };
   const summaryOf = (title, s) => {
     const b = s.bazi, z = s.ziwei;
-    return `${title}：年柱以${b.year_boundary === 'lichun' ? '立春' : '農曆新年'}換年、晚子時${b.late_zi === 'next_day' ? '換日' : '不換日'}、時辰${b.true_solar_time === 'on' ? '用真太陽時' : '用手錶時間'}、命宮生月以${b.minggong_month === 'jie' ? '節' : '中氣'}、閏月${{ split: '上半歸本月下半歸次月', same: '全算本月', next: '全算次月' }[z.leap_month] || z.leap_month}、四化${{ standard: '通行表', tianfu_ke: '庚壬天府化科', tianxiang_ji: '庚天相化忌' }[z.sihua_variant] || z.sihua_variant}`;
+    return `${title}：年柱以${b.year_boundary === 'lichun' ? '立春' : '農曆新年'}換年、晚子時${b.late_zi === 'next_day' ? '換日' : '不換日'}、時辰${b.true_solar_time === 'on' ? '用真太陽時' : '用手錶時間'}、命宮生月以${b.minggong_month === 'jie' ? '節' : '中氣'}、閏月${{ split: '上半歸本月下半歸次月', same: '全算本月', next: '全算次月' }[z.leap_month] || z.leap_month}、四化${{ standard: '通行表', tianfu_ke: '庚壬天府化科', tianxiang_ji: '庚天相化忌', tongke_xiangji: '庚天同化科天相化忌' }[z.sihua_variant] || z.sihua_variant}`;
   };
   /** 依請求的 school／overrides 算出 chart.school；流派不存在或選項不合法 → {error}（app.js 會丟 400 bad_school） */
   M.schoolFor = (body) => {

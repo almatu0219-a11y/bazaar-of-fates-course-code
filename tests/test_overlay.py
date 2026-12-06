@@ -31,7 +31,7 @@ def test_overlay_facts(mei):
     # 小美（1990-06-15 14:30 女）2026：流年財帛疊大限遷移、本命田宅；流年四化丙干天同化祿入本命官祿
     assert ov["ziwei.overlay.2026.財帛宮"].value == "疊大限遷移宮、本命田宅宮"
     assert "天同化祿入流年子女宮＝大限疾厄宮＝本命官祿宮" in ov["ziwei.overlay.2026.sihua"].value
-    assert "天同（生年化忌、流年化祿）" in ov["ziwei.overlay.2026.子女宮"].note
+    assert "天同（生年化科、流年化祿）" in ov["ziwei.overlay.2026.子女宮"].note          # 庚干站台預設：天同化科
 
 
 def test_overlay_without_daxian():

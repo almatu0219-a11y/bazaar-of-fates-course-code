@@ -143,6 +143,32 @@ def test_bazi_offline_reading_cites_pattern_and_tiaohou(mei):
 
 
 # ---------------------------------------------------------------- 紫微：x-iztro 格局 → 事實 → 卡
+@pytest.fixture(autouse=True)
+def _standard_sihua_for_mei(monkeypatch, request):
+    """小美是庚年生；站台預設的庚干四化（天同化科、天相化忌）和 x-iztro 不同就不列格局。
+    這組測試要測的是格局機制本身，所以紫微的測試一律改用四化通行表。"""
+    if "ziwei" not in request.node.name and "citation" not in request.node.name:
+        return
+    import fortune.school as S
+    orig = S.load_school
+
+    def std(name):
+        sch = orig(name)
+        return sch.model_copy(update={"ziwei": sch.ziwei.model_copy(update={"sihua_variant": "standard"})})
+    monkeypatch.setattr(S, "load_school", std)
+
+
+def test_ziwei_geju_follows_birth_year_sihua(monkeypatch, mei):
+    """站台預設庚干四化：庚年生（小美）不列格局；生年干不是庚的人照常列。"""
+    import fortune.school as S
+    monkeypatch.undo()
+    _fake_enrich(monkeypatch, MEI_PATTERNS)
+    assert S.load_school("default").ziwei.sihua_variant == "tongke_xiangji"
+    assert not [f for f in cast("ziwei", mei, today=TODAY).facts if f.id.startswith("ziwei.geju.")]
+    other_year = BirthInput(birth_date="1991-06-15", birth_time="14:30", gender="female", longitude=121.5)   # 辛未年
+    assert [f for f in cast("ziwei", other_year, today=TODAY).facts if f.id.startswith("ziwei.geju.")]
+
+
 def test_ziwei_geju_facts_from_xiztro(monkeypatch, mei):
     _fake_enrich(monkeypatch, MEI_PATTERNS)
     c = cast("ziwei", mei, today=TODAY)

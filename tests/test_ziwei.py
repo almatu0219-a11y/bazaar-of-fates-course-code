@@ -24,7 +24,8 @@ def test_full_chart_1990(mei):
     assert z.palace("命宮").major == ["巨門"] and z.palace("命宮").lucky == ["文曲"]
     zi = z.palace("子女宮")
     assert zi.major == ["紫微", "天府"] and "祿存" in zi.other and "火星" in zi.unlucky
-    assert z.palace("遷移宮").hua == {"太陽": "化祿"} and z.palace("官祿宮").hua == {"天同": "化忌"}
+    # 庚干採「陽武同相」（站台預設）：天同化科、天相化忌
+    assert z.palace("遷移宮").hua == {"太陽": "化祿"} and z.palace("官祿宮").hua == {"天同": "化科"} and z.palace("父母宮").hua == {"天相": "化忌"}
     assert z.palace("命宮").daxian == (5, 14) and z.palace("兄弟宮").daxian == (15, 24)   # 陽年女命逆行
 
 

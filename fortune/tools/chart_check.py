@@ -24,7 +24,10 @@ def run_case(case: dict) -> dict:
 
     from fortune.school import resolve as _resolve_school
     birth = BirthInput.model_validate(case["birth"])
-    school = _resolve_school(case.get("school"), case.get("overrides"))
+    # 標準命例是拿來跟其他排盤軟體逐格比對的（它們用四化通行表）：命例沒指定四化表時固定用通行表，不跟著站台預設
+    ov = {k: dict(v) for k, v in (case.get("overrides") or {}).items()}
+    ov.setdefault("ziwei", {}).setdefault("sihua_variant", "standard")
+    school = _resolve_school(case.get("school"), ov)
     exp = case.get("expect", {})
     diffs: list[dict] = []
     got: dict = {}

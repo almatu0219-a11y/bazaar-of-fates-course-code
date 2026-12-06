@@ -2,7 +2,7 @@
 name: default
 title: 課程預設
 source: 課程編寫，綜合《子平真詮》《滴天髓》《紫微斗數全書》通論與多數排盤軟體的預設
-description: 多數排盤軟體的做法；流派有歧見處取通行版，盤面會標出另一派的結果。
+description: 多數排盤軟體的做法；流派有歧見處取通行版（紫微庚干四化例外，採太陽祿、武曲權、天同科、天相忌），盤面會標出另一派的結果。
 bazi:
   year_boundary: lichun
   month_stem_follows: year_pillar
@@ -15,7 +15,7 @@ bazi:
   strength_method: score_v2
 ziwei:
   leap_month: split
-  sihua_variant: standard
+  sihua_variant: tongke_xiangji   # 庚干：太陽祿、武曲權、天同科、天相忌（生年、大限、流年、流月、自化都用這一版）
   hour_source: true_solar
   late_zi: same_day
   tianma_basis: year_branch

@@ -43,6 +43,7 @@ HUA_NAMES = ("化祿", "化權", "化科", "化忌")
 SIHUA_VARIANTS = {
     "tianfu_ke": {"庚": ("太陽", "武曲", "天府", "天同"), "壬": ("天梁", "紫微", "天府", "武曲")},
     "tianxiang_ji": {"庚": ("太陽", "武曲", "太陰", "天相")},
+    "tongke_xiangji": {"庚": ("太陽", "武曲", "天同", "天相")},     # 庚干「陽武同相」：天同化科、天相化忌（站台預設）
 }
 
 
@@ -232,7 +233,7 @@ def cast(birth: BirthInput, *, leap_rule: str | None = None, today: date | None 
     sihua_row = sihua_for(year_stem, rules.sihua_variant)
     hua = {star: HUA_NAMES[i] for i, star in enumerate(sihua_row)}
     if year_stem in ("庚", "壬"):
-        alt = {v: sihua_for(year_stem, v) for v in ("standard", "tianfu_ke", "tianxiang_ji") if v != rules.sihua_variant and sihua_for(year_stem, v) != sihua_row}
+        alt = {v: sihua_for(year_stem, v) for v in ("standard", *SIHUA_VARIANTS) if v != rules.sihua_variant and sihua_for(year_stem, v) != sihua_row}
         if alt:
             warnings.append(f"{year_stem}干四化採「{'、'.join(s + h for s, h in zip(sihua_row, HUA_NAMES))}」；另一派：" +
                             "；".join("、".join(s + h for s, h in zip(row, HUA_NAMES)) for row in alt.values()) + "（流派可切換）")

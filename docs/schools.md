@@ -22,7 +22,7 @@
 | 八字 | `chenggu_year` | `lichun`（用年柱）／`lunar_year` | 稱骨 |
 | 八字 | `strength_method` | `score_v2`（預設：月令旺相休囚死＋加權通根＋透干，附用神／調候／格局）／`score_v1`（課程簡化計分） | 旺衰、喜用、用神、調候、格局 |
 | 紫微 | `leap_month` | `split`（上半歸本月下半歸次月）／`same`／`next` | 閏月生人的命宮、整張盤 |
-| 紫微 | `sihua_variant` | `standard`／`tianfu_ke`（庚壬天府化科）／`tianxiang_ji`（庚天相化忌） | 庚、壬年生年四化 |
+| 紫微 | `sihua_variant` | `standard`／`tianfu_ke`（庚壬天府化科）／`tianxiang_ji`（庚天相化忌）／`tongke_xiangji`（庚天同化科、天相化忌；站台預設） | 庚、壬年生年四化 |
 | 紫微 | `hour_source` | `true_solar`／`clock` | 時支 → 命宮身宮、昌曲、火鈴、空劫 |
 | 紫微 | `late_zi` | `same_day`／`next_day` | 晚子時的農曆日 → 紫微星位 |
 | 紫微 | `tianma_basis` | `year_branch`／`month_branch` | 天馬 |
