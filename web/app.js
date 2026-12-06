@@ -881,21 +881,42 @@ function saveLlmPrefs() {
   try {
     const s = state.llm;
     const out = { mode: s.mode, backend: s.backend, model: s.model, base_url: s.base_url, thinking: s.thinking, remember: s.remember, served: s.served, label: s.label, verified: s.verified };
+    // 一併記下「存檔當時網站的預設模型」：下次載入時分得出模型是自己挑的、還是跟著預設
+    const entry = llmBackendEntry();
+    if (entry && entry.default_model) out.default_at_save = entry.default_model;
     if (s.remember) out.api_key = s.api_key;             // 勾「記住」才存金鑰
     localStorage.setItem(LLM_STORE_KEY, JSON.stringify(out));
   } catch { /* 忽略 */ }
 }
+/** 載入記住的設定；回傳存檔內容（給 followSiteDefault 判斷用），沒有就回 null */
 function loadLlmPrefs() {
   try {
     const saved = JSON.parse(localStorage.getItem(LLM_STORE_KEY) || 'null');
-    if (!saved || typeof saved !== 'object') return;
+    if (!saved || typeof saved !== 'object') return null;
     const s = state.llm;
     if (saved.mode === 'byok' || saved.mode === 'site') s.mode = saved.mode;
     for (const k of ['backend', 'model', 'base_url', 'thinking', 'served', 'label']) if (typeof saved[k] === 'string') s[k] = saved[k];
     if (typeof saved.remember === 'boolean') s.remember = saved.remember;
     if (s.remember && typeof saved.api_key === 'string') s.api_key = saved.api_key;
     s.verified = saved.verified === true && Boolean(s.api_key || !((llmBackendEntry() || {}).needs_key));
-  } catch { /* 忽略 */ }
+    return saved;
+  } catch { return null; }
+}
+
+/**
+ * 記住的模型＝當時的網站預設，而網站預設已經換了 → 改用新的預設（回傳新模型名，沒換就回 ''）。
+ * 自己另外挑的模型（和當時預設不同）保留。舊存檔沒有 default_at_save：當成跟著預設，換一次。
+ */
+function followSiteDefault(saved) {
+  if (!saved || typeof saved.model !== 'string' || !saved.model) return '';
+  const entry = llmBackendEntry();
+  const now = entry && entry.default_model;
+  if (!now || saved.backend !== state.llm.backend || saved.model === now) return '';
+  const was = typeof saved.default_at_save === 'string' ? saved.default_at_save : saved.model;
+  if (saved.model !== was) return '';                  // 自己挑的，不動
+  state.llm.model = now;
+  state.llm.served = '';                               // 實際服務的模型要重新驗證才知道
+  return now;
 }
 function clearLlmPrefs() {
   try { localStorage.removeItem(LLM_STORE_KEY); } catch { /* 忽略 */ }
@@ -931,7 +952,8 @@ function renderLlmModels() {
   if (current) sel.value = current;
   sel.disabled = opts.length === 0;
   const hint = $('#llm-model-hint');
-  if (hint) hint.textContent = state.llm.verified && list.length ? `此金鑰可用 ${list.length} 個模型。` : '按「驗證並載入模型」後會列出此金鑰可用的模型。';
+  if (hint) hint.textContent = !list.length ? '按「驗證並載入模型」後會列出此金鑰可用的模型。'
+    : state.llm.verified ? `此金鑰可用 ${list.length} 個模型。` : `此金鑰可用 ${list.length} 個模型，改選後請再按一次驗證。`;
 }
 
 /** 驗證狀態文字：✓ 金鑰有效・實際服務 xxx／紅字錯誤 */
@@ -973,7 +995,17 @@ async function verifyLlm() {
     const r = await request(API.llmModels, { method: 'POST', body });
     if (!r || r.ok !== true) {
       state.llm.verified = false; state.llm.served = '';
-      renderLlmStatus(`✗ ${(r && r.error) || '驗證失敗'}`, 'error');
+      const models = r && Array.isArray(r.models) ? r.models.filter((m) => m && m.id) : [];
+      if (models.length) {
+        // 有拿到模型清單＝金鑰本身有效，只是選的模型不能用：保留清單讓使用者改選
+        state.llm.models = models;
+        if (r.label) state.llm.label = r.label;
+        renderLlmModels();
+        const bad = r.model || state.llm.model || entry.default_model || '';
+        renderLlmStatus(`✗ 金鑰有效，但模型 ${bad} 現在不能用（${r.error || '原因不明'}）。請從清單改選其他模型，再按一次驗證。`, 'error');
+      } else {
+        renderLlmStatus(`✗ ${(r && r.error) || '驗證失敗'}`, 'error');
+      }
       llmChanged({ resetSession: false });
       return;
     }
@@ -1001,8 +1033,10 @@ function setupLlmPanel() {
   if (!panel || !backendSel) return;
   const list = state.llm.backends;
   clear(backendSel).append(...list.map((b) => el('option', { value: b.name, text: b.label || b.name })));
-  loadLlmPrefs();
+  const saved = loadLlmPrefs();
   if (!llmBackendEntry()) { state.llm.backend = list[0].name; state.llm.model = ''; state.llm.models = []; state.llm.verified = false; state.llm.served = ''; }
+  const newDefault = followSiteDefault(saved);
+  if (newDefault && state.llm.mode === 'byok') notice(`網站預設模型已更新為 ${newDefault}，已自動改用（要用別的模型可在「AI 設定」改選）。`, 'ok');
   backendSel.value = state.llm.backend;
   const entry0 = llmBackendEntry() || {};
   if (!state.llm.model) state.llm.model = entry0.default_model || '';
