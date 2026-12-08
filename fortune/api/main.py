@@ -23,7 +23,7 @@ from fortune.meihua.engine import NeedsBirthHour
 from fortune.reading.checks import run_checks
 from fortune.reading.consistency import consistency_report
 from fortune.reading.persona import load_persona
-from fortune.reading.llm import AIFailed
+from fortune.reading.llm import AIFailed, Busy
 from fortune.reading.report import Reading, make_reading, stream_reading
 from fortune.liuren.engine import NeedsHour as LiurenNeedsHour
 from fortune.xingming.engine import NameInputError
@@ -349,6 +349,8 @@ def api_reading_stream(req: ReadingRequest, request: Request):
                     reading, _chart = item
                     _charge(reading, "reading_stream")
                     yield _sse("done", reading.model_dump(mode="json"))
+                elif isinstance(item, Busy):                    # 模型太忙、正在自動重試：給畫面顯示，不是解讀文字
+                    yield _sse("status", {"message": item.message})
                 else:
                     yield _sse("delta", {"text": item})
         except AIFailed as e:

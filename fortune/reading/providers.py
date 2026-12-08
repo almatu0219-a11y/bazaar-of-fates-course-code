@@ -316,6 +316,10 @@ def describe(p: Provider | None = None, ttl_sec: int = 600, do_probe: bool = Tru
     return info
 
 
+VERIFY_TIMEOUT = 45          # 驗證試打等幾秒（會思考的模型比較慢）
+VERIFY_MAX_TOKENS = 256      # 驗證試打允許回幾個 token（思考型模型的思考也算在內，太少會出錯）
+
+
 def list_models(o: dict[str, Any]) -> dict[str, Any]:
     """自帶金鑰：驗證金鑰、列出可用模型、探一次實際服務的模型。不快取、不記錄金鑰。"""
     p = from_override(o)
@@ -339,10 +343,24 @@ def list_models(o: dict[str, Any]) -> dict[str, Any]:
                     m["id"] = m["id"][len("models/"):]
             out["models"] = [{"id": m.get("id"), "name": m.get("name") or m.get("display_name") or m.get("id"),
                               "context_window": m.get("context_window")} for m in data][:60]
-            r = OpenAICompatible(p, timeout=20).complete("", [{"role": "user", "content": "hi"}], max_tokens=1)
+            # 試打一次：會思考的模型（Gemini、o 系列）把思考調到最淺、允許回幾個字、等 45 秒，免得光思考就被誤判成不能用
+            from dataclasses import replace
+
+            from fortune.reading.llm import call_with_retry
+            def probe_with(pp):
+                return call_with_retry(lambda: OpenAICompatible(pp, timeout=VERIFY_TIMEOUT).complete(
+                    "只回答 OK 兩個字。", [{"role": "user", "content": "hi"}], max_tokens=VERIFY_MAX_TOKENS))
+            try:
+                probe_with(replace(p, thinking="off" if p.backend == "deepseek" else "low"))
+            except httpx.HTTPStatusError as e400:
+                if e400.response.status_code != 400:
+                    raise
+                probe_with(p)                     # 不支援思考深度參數的舊模型：照原本設定再試一次
             out["served"] = LAST_SERVED.get("model") if LAST_SERVED.get("backend") == p.backend else None
         out["ok"] = True
     except Exception as e:  # noqa: BLE001
         msg = str(e)
         out["error"] = msg.replace(p.api_key, "***") if p.api_key else msg
+        # 有拿到模型清單、只是等太久：模型可能只是慢，不算不能用（解讀最多等 120 秒，可以直接試）
+        out["slow"] = bool(out["models"]) and isinstance(e, httpx.TimeoutException)
     return out

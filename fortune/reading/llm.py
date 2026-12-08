@@ -9,6 +9,7 @@
 
 from __future__ import annotations
 
+import time
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 
@@ -35,6 +36,41 @@ class LLMResult:
         pin, pout = providers.MODEL_PRICES.get(self.model, providers.resolve().price())
         return round((self.input_tokens - self.cache_read_tokens) * pin / 1e6 + self.cache_read_tokens * pin * 0.1 / 1e6
                      + self.output_tokens * pout / 1e6, 5)
+
+
+# 模型太忙（503／529）或次數暫時到上限（429）：自動重試，分別等這麼多秒；只在還沒開始吐字前重試
+RETRY_DELAYS = (3, 8)
+_sleep = time.sleep                       # 測試時換成不等待
+
+
+@dataclass
+class Busy:
+    """串流中「模型太忙，正在重試」的狀態訊息（不是解讀文字）。"""
+    message: str
+
+
+def is_busy(e: Exception) -> bool:
+    """這個錯誤值得等一下重試嗎？只認「太忙」與「暫時到上限」；金鑰錯、模型不存在等不重試。"""
+    status = getattr(e, "status_code", None) or getattr(getattr(e, "response", None), "status_code", None)
+    if status in (429, 503, 529):
+        return True
+    low = str(e).lower()
+    return "overloaded" in low or "503 service unavailable" in low
+
+
+def call_with_retry(fn: Callable, on_retry: Callable[[int, int], None] | None = None):
+    """呼叫 fn()；遇到「太忙」就等一下再試（最多 len(RETRY_DELAYS) 次），其他錯誤直接往外丟。"""
+    for attempt in range(len(RETRY_DELAYS) + 1):
+        try:
+            return fn()
+        except Exception as e:  # noqa: BLE001
+            if attempt == len(RETRY_DELAYS) or not is_busy(e):
+                raise
+            delay = RETRY_DELAYS[attempt]
+            print(f"[llm] 模型太忙，{delay} 秒後重試（第 {attempt + 1} 次）：{str(e)[:120]}")
+            if on_retry:
+                on_retry(attempt + 1, delay)
+            _sleep(delay)
 
 
 class AIFailed(RuntimeError):
@@ -95,12 +131,14 @@ def complete(system: str, user: str, *, fallback: Callable[[], str], max_tokens:
         return LLMResult(text=fallback(), backend="mock")
     try:
         if p.kind == "anthropic":
-            with _anthropic_client(p).messages.stream(
-                model=p.model, max_tokens=max_tokens,
-                system=[{"type": "text", "text": system, "cache_control": {"type": "ephemeral"}}],
-                messages=[{"role": "user", "content": user}], **_anthropic_extra(),
-            ) as st:
-                msg = st.get_final_message()
+            def _call():
+                with _anthropic_client(p).messages.stream(
+                    model=p.model, max_tokens=max_tokens,
+                    system=[{"type": "text", "text": system, "cache_control": {"type": "ephemeral"}}],
+                    messages=[{"role": "user", "content": user}], **_anthropic_extra(),
+                ) as st:
+                    return st.get_final_message()
+            msg = call_with_retry(_call)
             providers.note_served(getattr(msg, "model", None), backend=p.backend)
             if msg.stop_reason == "refusal":
                 return _fail(p, RuntimeError("模型拒絕回答"), fallback)
@@ -114,7 +152,7 @@ def complete(system: str, user: str, *, fallback: Callable[[], str], max_tokens:
                              input_tokens=u.input_tokens, output_tokens=u.output_tokens,
                              cache_read_tokens=getattr(u, "cache_read_input_tokens", 0) or 0,
                              truncated=msg.stop_reason == "max_tokens", byok=p.byok)
-        r = providers.OpenAICompatible(p).complete(system, [{"role": "user", "content": user}], max_tokens=max_tokens)
+        r = call_with_retry(lambda: providers.OpenAICompatible(p).complete(system, [{"role": "user", "content": user}], max_tokens=max_tokens))
         if r.finish_reason == "length" and not _retry:
             print(f"[llm:{p.backend}] 輸出被截斷（max_tokens={max_tokens}，思考型模型的推理 token 也算在內），加倍重試")
             res = complete(system, user, fallback=fallback, max_tokens=max_tokens * 2, _retry=True, provider=p)
@@ -135,7 +173,9 @@ def stream(system: str, user: str, *, fallback: Callable[[], str], max_tokens: i
     s = get_settings()
     p = provider or providers.resolve()
     max_tokens = max_tokens or s.reading_max_tokens
-    if p.ready:
+    attempt = 0
+    while p.ready:
+        started = False                       # 已經吐出文字就不重試（免得寫到一半又重來）
         try:
             if p.kind == "anthropic":
                 with _anthropic_client(p).messages.stream(
@@ -144,6 +184,7 @@ def stream(system: str, user: str, *, fallback: Callable[[], str], max_tokens: i
                     messages=[{"role": "user", "content": user}], **_anthropic_extra(),
                 ) as st:
                     for piece in st.text_stream:
+                        started = True
                         yield piece
                     msg = st.get_final_message()
                 providers.note_served(getattr(msg, "model", None), backend=p.backend)
@@ -160,28 +201,36 @@ def stream(system: str, user: str, *, fallback: Callable[[], str], max_tokens: i
                                 input_tokens=u.input_tokens, output_tokens=u.output_tokens,
                                 cache_read_tokens=getattr(u, "cache_read_input_tokens", 0) or 0, byok=p.byok)
                 return
-            else:
-                final = None
-                for item in providers.OpenAICompatible(p).stream(system, [{"role": "user", "content": user}], max_tokens=max_tokens):
-                    if isinstance(item, providers.ChatResult):
-                        final = item
-                    else:
-                        yield item
-                if final and final.finish_reason == "length":
-                    print(f"[llm:{p.backend}] 串流輸出被截斷（max_tokens={max_tokens}），改以非串流加倍重試")
-                    res = complete(system, user, fallback=fallback, max_tokens=max_tokens * 2, _retry=True, provider=p)
-                    res.retried = True
-                    yield res
-                    return
-                if final and final.text:
-                    yield LLMResult(text=final.text, backend=p.backend, model=p.model, input_tokens=final.input_tokens,
-                                    output_tokens=final.output_tokens, cache_read_tokens=final.cache_read_tokens, byok=p.byok)
-                    return
-                raise RuntimeError("模型沒有回傳文字")
+            final = None
+            for item in providers.OpenAICompatible(p).stream(system, [{"role": "user", "content": user}], max_tokens=max_tokens):
+                if isinstance(item, providers.ChatResult):
+                    final = item
+                else:
+                    started = True
+                    yield item
+            if final and final.finish_reason == "length":
+                print(f"[llm:{p.backend}] 串流輸出被截斷（max_tokens={max_tokens}），改以非串流加倍重試")
+                res = complete(system, user, fallback=fallback, max_tokens=max_tokens * 2, _retry=True, provider=p)
+                res.retried = True
+                yield res
+                return
+            if final and final.text:
+                yield LLMResult(text=final.text, backend=p.backend, model=p.model, input_tokens=final.input_tokens,
+                                output_tokens=final.output_tokens, cache_read_tokens=final.cache_read_tokens, byok=p.byok)
+                return
+            raise RuntimeError("模型沒有回傳文字")
         except AIFailed:
             raise
         except Exception as e:  # noqa: BLE001
+            if not started and attempt < len(RETRY_DELAYS) and is_busy(e):
+                delay = RETRY_DELAYS[attempt]
+                attempt += 1
+                print(f"[llm:{p.backend}] 模型太忙，{delay} 秒後重試（第 {attempt} 次）：{str(e)[:120]}")
+                yield Busy(f"模型太忙，{delay} 秒後自動重試（第 {attempt} 次）…")
+                _sleep(delay)
+                continue
             _fail(p, e, fallback)                  # 自帶金鑰：丟 AIFailed；站台的 AI：印紀錄後往下走離線版
+            break
     text = fallback()
     for i in range(0, len(text), 24):
         yield text[i:i + 24]

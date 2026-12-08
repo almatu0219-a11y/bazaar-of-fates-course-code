@@ -315,6 +315,7 @@ async function streamReading(body, onDelta) {
   await readSSE(res, (event, data) => {
     if (event === 'delta') { try { onDelta(JSON.parse(data).text || ''); } catch { onDelta(data); } }
     else if (event === 'done') { result = JSON.parse(data); }
+    else if (event === 'status') { let m = ''; try { m = JSON.parse(data).message || ''; } catch { m = data; } if (m) onDelta(`\n（${m}）\n`); }   // 模型太忙、自動重試中
     else if (event === 'error') { let j = null; try { j = JSON.parse(data); } catch { j = { message: data }; } streamError = new ApiError(j.status || 500, j); }
   });
   if (streamError) throw streamError;
@@ -1002,7 +1003,8 @@ async function verifyLlm() {
         if (r.label) state.llm.label = r.label;
         renderLlmModels();
         const bad = r.model || state.llm.model || entry.default_model || '';
-        renderLlmStatus(`✗ 金鑰有效，但模型 ${bad} 現在不能用（${r.error || '原因不明'}）。請從清單改選其他模型，再按一次驗證。`, 'error');
+        if (r.slow) renderLlmStatus(`⚠ 金鑰有效；模型 ${bad} 回應較慢，驗證等了 45 秒還沒完成。仍可直接去解讀試試（解讀最多等 120 秒），或改選其他模型。`, 'error');
+        else renderLlmStatus(`✗ 金鑰有效，但模型 ${bad} 現在不能用（${r.error || '原因不明'}）。請從清單改選其他模型，再按一次驗證。`, 'error');
       } else {
         renderLlmStatus(`✗ ${(r && r.error) || '驗證失敗'}`, 'error');
       }

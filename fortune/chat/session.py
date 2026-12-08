@@ -323,8 +323,9 @@ def _anthropic_loop(sess, p, fixed: str, context: str, messages: list[dict[str, 
     action, ev, cd = "answer", [], []
     usage_in = usage_out = 0
     for _ in range(4):
-        from fortune.reading.llm import _anthropic_extra
-        resp = client.messages.create(model=p.model, max_tokens=1500, system=system, tools=TOOLS, messages=messages, **_anthropic_extra())
+        from fortune.reading.llm import _anthropic_extra, call_with_retry
+        resp = call_with_retry(lambda: client.messages.create(model=p.model, max_tokens=1500, system=system, tools=TOOLS,
+                                                              messages=messages, **_anthropic_extra()))   # 太忙自動重試
         u = resp.usage
         usage_in += u.input_tokens + (getattr(u, "cache_read_input_tokens", 0) or 0) + (getattr(u, "cache_creation_input_tokens", 0) or 0)
         usage_out += u.output_tokens
@@ -351,13 +352,14 @@ def _anthropic_loop(sess, p, fixed: str, context: str, messages: list[dict[str, 
 def _openai_loop(sess, p, fixed: str, context: str, messages: list[dict[str, Any]]) -> dict[str, Any]:
     """OpenAI / DeepSeek / Gemini / 本機模型：OpenAI 相容的 function calling。"""
     from fortune.reading import providers
+    from fortune.reading.llm import call_with_retry
     client = providers.OpenAICompatible(p)
     system = fixed + "\n\n" + context
     action, ev, cd = "answer", [], []
     usage_in = usage_out = 0
     r = None
     for _ in range(4):
-        r = client.complete(system, messages, max_tokens=1500, tools=TOOLS)
+        r = call_with_retry(lambda: client.complete(system, messages, max_tokens=1500, tools=TOOLS))   # 太忙自動重試
         usage_in += r.input_tokens
         usage_out += r.output_tokens
         if not r.tool_calls:
