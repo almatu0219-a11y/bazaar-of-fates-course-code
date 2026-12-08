@@ -27,15 +27,43 @@ def _health(chart):
     return {f.id: f for f in chart.facts if f.group == "健康"}
 
 
-def test_natal_and_timed_triggers(zw):
+def test_formal_reminder_needs_daxian_or_liunian_ji(zw):
+    """規則 1、4：大限與 2026 流年的廉貞化忌都飛入本命疾厄宮 → 合成一件，分別記來源。"""
     h = _health(zw)
-    # 本命疾厄宮：廉貞＋鈴星（只有煞星）→ 一般提醒
-    natal = h["ziwei.health.natal.疾厄宮"]
-    assert natal.value.startswith("一般提醒") and "廉貞" in natal.value and "鈴星" in natal.value
-    assert "廉貞丁火" in natal.note and "人形盤：申宮" in natal.note and H.DISCLAIMER in natal.note
-    # 大限、2026 流年：廉貞化忌飛入本命疾厄宮，加上鈴星 → 重點提醒
-    for fid in ("ziwei.health.daxian.引動.疾厄宮", "ziwei.health.2026.引動.疾厄宮"):
-        assert h[fid].value.startswith("重點提醒") and "廉貞化忌" in h[fid].value
+    alerts = [f for f in h.values() if f.id.startswith("ziwei.health.alert.")]
+    assert [f.id for f in alerts] == ["ziwei.health.alert.疾厄宮"]
+    v = alerts[0].value
+    assert "廉貞化忌（大限、2026 流年）" in v and v.count("廉貞化忌") == 1
+    # 規則 3：鈴星同宮、地劫會照 → 重點關注
+    assert v.startswith("重點關注") and "鈴星同宮" in v and "會照" in v
+    assert "人形盤：申宮" in alerts[0].note and H.DISCLAIMER in alerts[0].note
+
+
+def test_sha_only_is_watch_not_formal(zw):
+    """規則 2、3：只有煞曜（含七殺、流年羊陀疊加）＝觀察，不是正式提醒。"""
+    watch = {f.id: f for f in _health(zw).values() if f.id.startswith("ziwei.health.watch.")}
+    assert "ziwei.health.watch.交友宮" in watch
+    v = watch["ziwei.health.watch.交友宮"].value
+    assert v.startswith("觀察") and "七殺同宮" in v and "流年擎羊疊加" in v and "化忌" not in v.split("；")[0]
+
+
+def test_natal_is_constitution(zw):
+    n = _health(zw)["ziwei.health.natal.疾厄宮"]
+    assert n.value.startswith("天生體質") and "廉貞" in n.value and "鈴星同宮" in n.value
+
+
+def test_pending_when_gender_missing():
+    """規則 5：性別未填 → 大限部分待確認；流年照常判定。尚未起大限不算資料不足。"""
+    h = _health(cast("ziwei", BirthInput(name="無", birth_date="1990-06-15", birth_time="10:00", place="台北"), today=TODAY))
+    assert h["ziwei.health.pending"].value.startswith("待確認") and "性別未填" in h["ziwei.health.pending"].value
+    assert "大限" not in h["ziwei.health.alert.疾厄宮"].value.split("；")[0]
+    kid = _health(cast("ziwei", BirthInput(name="小孩", birth_date="2024-03-01", birth_time="10:00", gender="male", place="台北"), today=TODAY))
+    assert "ziwei.health.pending" not in kid
+
+
+def test_reminders_order(zw):
+    levels = [r["level"] for r in H.reminders(zw.facts)]
+    assert levels == sorted(levels, key=H.LEVEL_ORDER.index) and levels[0] == "重點關注" and "天生體質" in levels
 
 
 def test_company_has_no_health_facts():
@@ -92,7 +120,7 @@ def test_reading_attaches_health(focus, shown):
     r, _ = make_reading("ziwei", MEI, focus=focus, today=TODAY)
     assert bool(r.health) is shown
     if shown:
-        assert r.health[0]["level"] == "重點提醒" and r.health[0]["cards"]
+        assert r.health[0]["level"] == "重點關注" and r.health[0]["cards"]
 
 
 def test_bazi_reading_has_no_health_block():
@@ -108,7 +136,7 @@ def test_chat_attaches_health_when_asked():
     c = TestClient(app)
     birth = {"name": "小美", "birth_date": "1990-06-15", "birth_time": "10:00", "gender": "female", "place": "台北"}
     r = c.post("/api/chat", json={"birth": birth, "message": "我的身體要注意什麼"}).json()
-    assert r.get("health") and any(h["level"] == "重點提醒" for h in r["health"])
+    assert r.get("health") and any(h["level"] == "重點關注" for h in r["health"])
     r2 = c.post("/api/chat", json={"session_id": r["session_id"], "message": "我的個性如何"}).json()
     assert "health" not in r2
 

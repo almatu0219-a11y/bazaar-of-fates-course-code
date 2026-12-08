@@ -986,6 +986,12 @@ input:focus, select:focus { outline: none; border-color: var(--gold); box-shadow
 .health-block .hint { margin: 0 0 8px; }
 .health-item { border-left: 3px solid var(--gold); padding: 6px 10px; margin: 6px 0; border-radius: 6px; background: var(--gold-soft); }
 .health-item.high { border-left-color: var(--cinnabar); background: var(--cinnabar-soft); }
+.health-item.formal { border-left-color: var(--gold); }
+.health-item.mid, .health-item.natal { border-left-color: var(--grey); background: var(--grey-soft); }
+.health-group { margin-top: 10px; }
+.health-group > summary { cursor: pointer; color: var(--ink-soft); font-size: 14px; }
+.health-group .hint { margin: 4px 0; }
+.health-pending { margin-top: 8px; }
 .health-item summary { cursor: pointer; display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: baseline; }
 .health-item .lvl { font-size: 12px; white-space: nowrap; }
 .health-item .val { color: var(--ink-soft); font-size: 13px; }

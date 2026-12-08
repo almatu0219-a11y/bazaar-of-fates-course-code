@@ -83,18 +83,35 @@ function warningsBlock(list) {
   return el('div', { class: 'warnings' }, list.map((w) => el('div', { text: '⚠ ' + w })));
 }
 
-/** 紫微健康提醒（程式依自訂健康表判定，不靠 AI）：重點提醒在前；每則可展開看星曜五行、臟腑、病症傾向與人形盤。
+/** 紫微健康提醒（程式依自訂健康表與引動規則判定，不靠 AI）。
+ * 正式清單＝大限或流年化忌引動（重點關注、正式提醒）；只有煞曜＝觀察；本命＝天生體質；資料不足＝待確認。
  * compact：對話裡用，預設收合；openAll：報告頁全部展開（列印才看得到） */
+const HEALTH_LEVELS = {
+  重點關注: { icon: '🔴', cls: 'high' }, 正式提醒: { icon: '🟠', cls: 'formal' },
+  觀察: { icon: '🟡', cls: 'mid' }, 天生體質: { icon: '⚪', cls: 'natal' }, 待確認: { icon: '❔', cls: 'pending' },
+};
 function healthBlock(list, { compact = false, openAll = false } = {}) {
   if (!hasItems(list)) return null;
-  const top = list.filter((h) => h.level === '重點提醒').length;
-  const body = list.map((h) => el('details', { class: `health-item ${h.level === '重點提醒' ? 'high' : 'mid'}`, open: openAll || (!compact && h.level === '重點提醒') },
-    el('summary', {}, el('span', { class: 'lvl', text: h.level === '重點提醒' ? '🔴 重點提醒' : '🟡 一般提醒' }), el('b', { text: h.label }), el('span', { class: 'val', text: h.value })),
-    el('ul', {}, String(h.note || '').split(/[；。]/).map((t) => t.trim()).filter(Boolean).map((t) => el('li', { text: t })))));
+  const item = (h, open) => {
+    const lv = HEALTH_LEVELS[h.level] || HEALTH_LEVELS.正式提醒;
+    return el('details', { class: `health-item ${lv.cls}`, open: openAll || open },
+      el('summary', {}, el('span', { class: 'lvl', text: `${lv.icon} ${h.level}` }), el('b', { text: h.label }), el('span', { class: 'val', text: h.value })),
+      el('ul', {}, String(h.note || '').split(/[；。]/).map((t) => t.trim()).filter(Boolean).map((t) => el('li', { text: t }))));
+  };
+  const formal = list.filter((h) => h.level === '重點關注' || h.level === '正式提醒');
+  const group = (level, title, hint) => {
+    const xs = list.filter((h) => h.level === level);
+    if (!xs.length) return null;
+    return el('details', { class: 'health-group', open: openAll },
+      el('summary', { text: `${title}（${xs.length}）` }), el('p', { class: 'hint', text: hint }), xs.map((h) => item(h, false)));
+  };
   return el('div', { class: `card health-block${compact ? ' compact' : ''}` },
-    el('h3', { text: `健康提醒（紫微・自訂健康表）${top ? `・${top} 項重點` : ''}` }),
-    el('p', { class: 'hint', text: '由程式依盤面固定判定：命宮、疾厄宮、父母宮逢化忌或煞星才列；化忌加煞星為重點提醒。這是傳統命理的傾向，不是醫學診斷，身體有狀況請以醫師檢查為準。' }),
-    body);
+    el('h3', { text: `健康提醒（紫微・自訂健康表）${formal.length ? `・${formal.length} 項化忌引動` : '・目前沒有化忌引動'}` }),
+    el('p', { class: 'hint', text: '由程式依盤面固定判定：大限或流年化忌飛入本命、大限、流年的命宮、疾厄宮、父母宮才是正式提醒；再有煞曜同宮、會照或疊加為重點關注。這是傳統命理的傾向，不是醫學診斷，身體有狀況請以醫師檢查為準。' }),
+    formal.map((h) => item(h, !compact)),
+    group('觀察', '觀察：只有煞曜，沒有化忌引動', '煞曜（羊陀火鈴空劫、七殺）不算引動，不列入正式提醒，可以多觀察。'),
+    group('天生體質', '天生體質（本命）', '本命命宮、疾厄宮、父母宮的體質傾向，是天生的，不是提醒。'),
+    list.filter((h) => h.level === '待確認').map((h) => el('p', { class: 'hint health-pending', text: `❔ ${h.value}` })));
 }
 
 // ------------------------------------------------------------------ 八字
