@@ -315,6 +315,10 @@ def _strip_ids(text: str) -> tuple[str, list[str], list[str]]:
     return text, ev, cd
 
 
+# 對話每次回覆的 token 上限（含思考型模型的思考 token；1500 會讓 Gemini 回答寫到一半被截斷）
+CHAT_MAX_TOKENS = 4000
+
+
 def _anthropic_loop(sess, p, fixed: str, context: str, messages: list[dict[str, Any]]) -> dict[str, Any]:
     import anthropic
     client = anthropic.Anthropic(api_key=p.api_key)
@@ -324,7 +328,7 @@ def _anthropic_loop(sess, p, fixed: str, context: str, messages: list[dict[str, 
     usage_in = usage_out = 0
     for _ in range(4):
         from fortune.reading.llm import _anthropic_extra, call_with_retry
-        resp = call_with_retry(lambda: client.messages.create(model=p.model, max_tokens=1500, system=system, tools=TOOLS,
+        resp = call_with_retry(lambda: client.messages.create(model=p.model, max_tokens=CHAT_MAX_TOKENS, system=system, tools=TOOLS,
                                                               messages=messages, **_anthropic_extra()))   # 太忙自動重試
         u = resp.usage
         usage_in += u.input_tokens + (getattr(u, "cache_read_input_tokens", 0) or 0) + (getattr(u, "cache_creation_input_tokens", 0) or 0)
@@ -359,9 +363,13 @@ def _openai_loop(sess, p, fixed: str, context: str, messages: list[dict[str, Any
     usage_in = usage_out = 0
     r = None
     for _ in range(4):
-        r = call_with_retry(lambda: client.complete(system, messages, max_tokens=1500, tools=TOOLS))   # 太忙自動重試
+        r = call_with_retry(lambda: client.complete(system, messages, max_tokens=CHAT_MAX_TOKENS, tools=TOOLS))   # 太忙自動重試
         usage_in += r.input_tokens
         usage_out += r.output_tokens
+        if r.finish_reason == "length" and not r.tool_calls:      # 思考型模型的思考也算 token：被截斷就加倍重試一次
+            r = call_with_retry(lambda: client.complete(system, messages, max_tokens=CHAT_MAX_TOKENS * 2, tools=TOOLS))
+            usage_in += r.input_tokens
+            usage_out += r.output_tokens
         if not r.tool_calls:
             break
         messages.append(r.raw_message)
