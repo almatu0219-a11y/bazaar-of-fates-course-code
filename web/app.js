@@ -52,6 +52,7 @@ const state = {
   chartSystem: 'bazi',                   // 排盤分頁目前顯示的系統
   readingSystem: 'bazi',
   reading: null,
+  readingKey: null,          // 目前畫面上的解讀是哪一份出生資料的（換人重排時用來清掉舊解讀）
   consistency: null,                     // 同盤問三次的報告
   synastry: null,
   chat: { sessionId: null },
@@ -1204,6 +1205,7 @@ async function castAll(birth) {
     state.liurenError = data.liuren_error || null;
     learnSchool(state.charts.liuren);
     state.candidates = data.ziwei ? null : (data.ziwei_candidates || null);
+    if (state.readingKey && state.readingKey !== birthKey(birth)) resetReadingFor(birth);     // 換了人：舊解讀清掉
     if (state.chat.birthKey && state.chat.birthKey !== birthKey(birth)) resetChatFor(birth);   // 換了人：對話重新開始
     else state.chat.sessionId = null;             // 同一個人重排（例如換流派）：也重開 session，畫面保留
     $('#birth-brief').textContent = describeBirth(birth);
@@ -1341,6 +1343,15 @@ function sectionCards(sections, charts) {
     charts && evidenceBar((s.evidence || []).map((id) => ({ key: id, label: factLabel(id, charts), resolve: () => findFact(id, charts) })), s.cards)));
 }
 
+/** 換了人重新排盤：上一個人的解讀、同盤問三次結果清掉，免得看錯人 */
+function resetReadingFor(birth) {
+  state.reading = null;
+  state.readingKey = null;
+  clear($('#consistency-area'));
+  clear($('#reading-area')).append(el('p', { class: 'empty', text: `已換成「${describeBirth(birth)}」，請按「請命理師解讀」重新解讀。` }));
+  $('#print-reading').disabled = true;
+}
+
 async function requestReading(focus) {
   const btn = $('#reading-btn');
   const area = $('#reading-area');
@@ -1366,6 +1377,7 @@ async function requestReading(focus) {
     }
     if (reading && typeof reading === 'object' && !reading.school) reading._sentSchool = sentSchool;
     state.reading = reading;
+    state.readingKey = birthKey(birth);              // 記住這份解讀是誰的盤
     renderReading(reading);
   } catch (e) {
     clear(area).append(el('p', { class: 'empty', text: explainError(e) }));
@@ -1431,6 +1443,7 @@ async function requestConsistency() {
   try {
     const rep = await request(API.consistency, { method: 'POST', body });
     state.consistency = rep;
+    state.readingKey = birthKey(birth);
     renderConsistency(rep);
   } catch (e) {
     clear(area);

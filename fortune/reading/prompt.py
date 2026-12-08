@@ -16,7 +16,7 @@ def output_format(system: str = "bazi", kind: str | None = None) -> str:
 
 ## {titles[0]}
 方向：吉／平／凶（照我給的方向，不可自行更改）
-（內文 120–200 字）
+（內文 300–500 字，依「寫法」的四步：白話結論 → 盤面分析 → 時間點 → 具體建議）
 依據：事實id, 事實id, ...
 知識卡：卡id, 卡id（沒有就寫「無」）
 
@@ -68,6 +68,26 @@ COMPANY_ZIWEI_RULE = ("- 這張紫微盤的主角是一間公司（以成立或�
                       "宮位在公司盤的意思請優先引用 qiye.gong. 開頭的知識卡，並說明這是課程示範的對照。")
 
 
+COMPANY_ADVICE_RULE = ("- 公司盤每段最後要給 1～2 條可以執行的經營建議（例如哪幾年適合擴張或保守、合作與用人要留意什麼、"
+                       "現金流怎麼準備），時間要照盤面事實寫，並把決定交回負責人。")
+
+# 加深解讀：每段固定四步，分析要談到盤上的組合與互動，不只講單一顆星或單一十神
+_DEPTH_COMMON = ("- 每段內文照四步寫：①一兩句白話結論與生活（或經營）上的影響；②盤面分析：說明是盤上哪些事實互相作用造成這個結論，"
+                 "專業術語可以用，但每個術語第一次出現時要在後面用括號附白話解釋；③時間點：有大運、大限、流年、流月事實時寫出年份或月份；"
+                 "④一兩條做得到的具體建議。四步都只能用盤面事實與知識卡，事實不夠就少寫，不要湊字。\n")
+_DEPTH_RULE = {
+    "bazi": ("- 八字分析要有深度：談日主旺衰與喜忌、十神之間的組合與生剋（例如食神生財、官印相生、比劫奪財），"
+             "天干合沖、地支刑沖合害、格局，以及大運、流年怎麼引動原局；只談盤面事實裡有的組合。\n"),
+    "ziwei": ("- 紫微分析要有深度：談主星與輔星、煞星的組合，生年與大限、流年四化飛入哪一宮、造成什麼影響，"
+              "三方四正（本宮、對宮、三合宮）的互相照應，以及疊宮；只談盤面事實裡有的星與四化。\n"),
+}
+
+
+def depth_rule(system: str) -> str:
+    """八字、紫微的加深解讀規則；其他系統只用共通四步。"""
+    return _DEPTH_COMMON + _DEPTH_RULE.get(system, "")
+
+
 def company_rule(system: str) -> str:
     """公司盤的硬規則：八字、紫微各一條；其他系統沒有公司盤。"""
     return {"bazi": COMPANY_RULE, "ziwei": COMPANY_ZIWEI_RULE}.get(system, "")
@@ -91,8 +111,8 @@ def system_prompt(persona: Persona, system: str = "bazi", kind: str | None = Non
 - 每段的「方向」我已經先判定好，照抄，不可改。你可以在內文裡用措辭表達程度，但結論方向必須一致。
 - 不談{avoid}；不說「保證」「百分之百」「一定會」。
 - 資料不足（時辰不明、性別未填）時，相關判斷要明說「資料不足」，不要補猜。
-{_LIUYUE_RULE if system == "bazi" else ""}{_OVERLAY_RULE + _ZW_LIUYUE_RULE if system == "ziwei" else ""}- 盤面事實末尾列出的「流派歧見」是換一派會得到的不同結果；提到那些格子時要說明本盤依哪一派，不可自行換派。
-- 用繁體中文，口語但不輕浮，每段獨立成文。{chr(10) + company_rule(system) if kind == "company" and company_rule(system) else ""}{chr(10) + QUESTION_RULE if kind == "question" else ""}
+{_LIUYUE_RULE if system == "bazi" else ""}{_OVERLAY_RULE + _ZW_LIUYUE_RULE if system == "ziwei" else ""}{depth_rule(system)}- 盤面事實末尾列出的「流派歧見」是換一派會得到的不同結果；提到那些格子時要說明本盤依哪一派，不可自行換派。
+- 用繁體中文，口語但不輕浮，每段獨立成文。{chr(10) + company_rule(system) + chr(10) + COMPANY_ADVICE_RULE if kind == "company" and company_rule(system) else ""}{chr(10) + QUESTION_RULE if kind == "question" else ""}
 
 {output_format(system, kind)}"""
 
