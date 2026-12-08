@@ -52,6 +52,27 @@ class Reading(BaseModel):
 
 
 # ---------------------------------------------------------------- 解析固定格式
+_HEADING = re.compile(r"^\s*#{1,4}\s*(.+?)\s*#*\s*$")
+_TITLE_NOISE = re.compile(r"[*_`#]|^(?:[（(][一二三四五六七八九十\d]+[）)]|[一二三四五六七八九十\d]+[、.．])\s*")   # 編號要帶「、」「.」或括號，「三宮走勢」的三不是編號
+
+
+def _split_by_titles(text: str, title_to_key: dict[str, str]) -> list[tuple[str, str]]:
+    """依段落標題切段。模型常把標題寫成「## **財運**」「## 五、財運」「### 財運：錢好不好存」，
+    去掉粗體、編號後，以段名開頭就算；段內的小標題（例如「### 盤面分析」）不是段名，留在內文。"""
+    out: list[tuple[str, list[str]]] = []
+    for line in text.strip().splitlines():
+        m = _HEADING.match(line)
+        key = None
+        if m:
+            t = _TITLE_NOISE.sub("", m.group(1)).strip()
+            key = title_to_key.get(t) or next((k for title, k in title_to_key.items() if t.startswith(title)), None)
+        if key:
+            out.append((key, []))
+        elif out:
+            out[-1][1].append(line)
+    return [(k, "\n".join(lines)) for k, lines in out]
+
+
 def parse_sections(text: str, dirs: list[Direction], system: str = "bazi", kind: str | None = None) -> list[Section]:
     """把「## 標題 / 方向：/ 內文 / 依據：/ 知識卡：」解析成 Section。缺段就補空段並標示。"""
     sections = sections_for(system, kind)
@@ -59,15 +80,14 @@ def parse_sections(text: str, dirs: list[Direction], system: str = "bazi", kind:
     title_to_key = {t: k for k, t in sections}
     dmap = {d.key: d for d in dirs}
     found: dict[str, Section] = {}
-    for block in re.split(r"^##\s*", text.strip(), flags=re.M)[1:]:
-        title, _, body = block.partition("\n")
-        key = title_to_key.get(title.strip())
-        if not key:
+    for key, body in _split_by_titles(text, title_to_key):
+        if key in found:
             continue
         direction = re.search(r"^方向[：:]\s*([吉平凶])", body, re.M)
         ev = re.search(r"^依據[：:]\s*(.*)$", body, re.M)
         cd = re.search(r"^知識卡[：:]\s*(.*)$", body, re.M)
         content = re.sub(r"^(方向|依據|知識卡)[：:].*$", "", body, flags=re.M).strip()
+        content = re.sub(r"^\s*#{1,6}\s*", "", content, flags=re.M)      # 段內小標題的 # 拿掉，只留文字
         content = re.sub(r"\n{3,}", "\n\n", content)
         split = lambda s: [x.strip() for x in re.split(r"[,，、\s]+", s) if x.strip() and x.strip() != "無"]  # noqa: E731
         found[key] = Section(
