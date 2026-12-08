@@ -83,6 +83,20 @@ function warningsBlock(list) {
   return el('div', { class: 'warnings' }, list.map((w) => el('div', { text: '⚠ ' + w })));
 }
 
+/** 紫微健康提醒（程式依自訂健康表判定，不靠 AI）：重點提醒在前；每則可展開看星曜五行、臟腑、病症傾向與人形盤。
+ * compact：對話裡用，預設收合；openAll：報告頁全部展開（列印才看得到） */
+function healthBlock(list, { compact = false, openAll = false } = {}) {
+  if (!hasItems(list)) return null;
+  const top = list.filter((h) => h.level === '重點提醒').length;
+  const body = list.map((h) => el('details', { class: `health-item ${h.level === '重點提醒' ? 'high' : 'mid'}`, open: openAll || (!compact && h.level === '重點提醒') },
+    el('summary', {}, el('span', { class: 'lvl', text: h.level === '重點提醒' ? '🔴 重點提醒' : '🟡 一般提醒' }), el('b', { text: h.label }), el('span', { class: 'val', text: h.value })),
+    el('ul', {}, String(h.note || '').split(/[；。]/).map((t) => t.trim()).filter(Boolean).map((t) => el('li', { text: t })))));
+  return el('div', { class: `card health-block${compact ? ' compact' : ''}` },
+    el('h3', { text: `健康提醒（紫微・自訂健康表）${top ? `・${top} 項重點` : ''}` }),
+    el('p', { class: 'hint', text: '由程式依盤面固定判定：命宮、疾厄宮、父母宮逢化忌或煞星才列；化忌加煞星為重點提醒。這是傳統命理的傾向，不是醫學診斷，身體有狀況請以醫師檢查為準。' }),
+    body);
+}
+
 // ------------------------------------------------------------------ 八字
 const PILLAR_KEY = { 年柱: 'year', 月柱: 'month', 日柱: 'day', 時柱: 'hour' };
 /** 四柱左右順序：ymdh＝年月日時；hdmy＝時日月年（台灣傳統排法，由右往左讀才是年月日時；大運、流年、流月也跟著由右往左）。

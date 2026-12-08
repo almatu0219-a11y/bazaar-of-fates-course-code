@@ -114,6 +114,12 @@ def select_cards(chart: ChartData, limit: int = 30) -> list[Card]:
             text += " 疊宮"                      # 有疊宮事實就帶上「疊宮讀法」卡（gong.diegong）
         if any(f.id == "ziwei.laiyin_palace" for f in chart.facts):
             text += " 來因宮"                    # 來因宮落在哪一宮（例「在交友宮（庚辰）」）也一起挑進來
+    # 健康卡（jk.*）不走關鍵字：只看健康事實（ziwei.health.*）用到哪些星與組合，另加名額
+    health_ids = []
+    if chart.system == "ziwei" and not company:
+        from fortune.ziwei.health import card_ids
+        health_ids = card_ids(chart.facts)
+    cards = [c for c in cards if not c.id.startswith("jk.")]
     hits: list[tuple[int, Card]] = []
     for c in cards:
         n = sum(text.count(k) for k in c.keywords if k)
@@ -130,4 +136,5 @@ def select_cards(chart: ChartData, limit: int = 30) -> list[Card]:
     hits = [(n + (500 if c.id == "gong.diegong" else 1000) if extra(c) else n, c) for n, c in hits]   # 疊宮卡排在擴充包之後
     limit += sum(1 for _, c in hits if extra(c))
     hits.sort(key=lambda x: -x[0])
-    return [c for _, c in hits[:limit]]
+    allc = load_cards()
+    return [c for _, c in hits[:limit]] + [allc[i] for i in health_ids if i in allc]

@@ -48,6 +48,7 @@ class Reading(BaseModel):
     byok: bool = False                                        # 使用者自帶金鑰
     usage: dict[str, int] = Field(default_factory=dict)      # input/output/cache_read tokens
     warnings: list[str] = Field(default_factory=list)
+    health: list[dict[str, Any]] = Field(default_factory=list)   # 紫微健康提醒（程式依自訂健康表判定，不靠 AI）
 
 
 # ---------------------------------------------------------------- 解析固定格式
@@ -487,7 +488,8 @@ def _prepare(system: str, birth: BirthInput, focus: str | None, today: date | No
     return chart, cards, dirs, persona, system_prompt(persona, chart.system, chart_kind(chart)), user_prompt(chart, cards, dirs, focus)
 
 
-def _finish(chart: ChartData, cards: list[Card], dirs: list[Direction], persona: Persona, res: llm.LLMResult) -> Reading:
+def _finish(chart: ChartData, cards: list[Card], dirs: list[Direction], persona: Persona, res: llm.LLMResult,
+            focus: str | None = None) -> Reading:
     from fortune.reading.checks import run_checks
     sections = parse_sections(res.text, dirs, chart.system, chart_kind(chart))
     r = Reading(system=chart.system, system_zh=chart.system_zh, subject=chart.subject, persona=persona.name,
@@ -500,13 +502,16 @@ def _finish(chart: ChartData, cards: list[Card], dirs: list[Direction], persona:
     elif res.retried:
         r.warnings = r.warnings + ["模型第一次輸出被 token 上限截斷，已自動加倍重試成功"]
     r.checks = run_checks(r, chart)
+    from fortune.ziwei.health import reminders, wants_health
+    if chart.system == "ziwei" and wants_health(focus):       # 完整解讀，或問題和健康／流年有關：一定附上
+        r.health = reminders(chart.facts)
     return r
 
 
 def make_reading(system: str, birth: BirthInput, *, focus: str | None = None, today: date | None = None, school=None) -> tuple[Reading, ChartData]:
     chart, cards, dirs, persona, sp, up = _prepare(system, birth, focus, today, school)
     res = llm.complete(sp, up, fallback=lambda: mock_reading(chart, cards, dirs, persona, focus))
-    return _finish(chart, cards, dirs, persona, res), chart
+    return _finish(chart, cards, dirs, persona, res, focus), chart
 
 
 def stream_reading(system: str, birth: BirthInput, *, focus: str | None = None, today: date | None = None, school=None,
@@ -515,6 +520,6 @@ def stream_reading(system: str, birth: BirthInput, *, focus: str | None = None, 
     chart, cards, dirs, persona, sp, up = _prepare(system, birth, focus, today, school)
     for item in llm.stream(sp, up, fallback=lambda: mock_reading(chart, cards, dirs, persona, focus), provider=provider):
         if isinstance(item, llm.LLMResult):
-            yield _finish(chart, cards, dirs, persona, item), chart
+            yield _finish(chart, cards, dirs, persona, item, focus), chart
         else:
             yield item

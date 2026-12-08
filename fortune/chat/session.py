@@ -251,6 +251,9 @@ def _chat_system(sess: dict[str, Any], persona) -> tuple[str, str]:
     for name, c in _charts(sess).items():                 # 公司盤：八字、紫微各加一條公司規則
         if (c.birth or {}).get("kind") == "company" and company_rule(name):
             fixed += "\n" + company_rule(name)
+    if any(f.group == "健康" for c in _charts(sess).values() for f in c.facts):   # 紫微健康提醒（公司盤沒有健康事實）
+        from fortune.reading.prompt import CHAT_HEALTH_RULE
+        fixed += "\n" + CHAT_HEALTH_RULE
     context = "=== 盤面事實 ===\n" + _facts_block(sess) + "\n\n=== 知識卡 ===\n" + "\n\n".join(c.brief() for c in cards)
     return fixed, context
 
@@ -414,6 +417,10 @@ def chat(session_id: str | None, message: str, birth: BirthInput | None = None, 
     if out.get("action") != "refuse" and not card_only:  # 盤面核對＋越界檢查（與解讀同一套規則，不多問 AI）
         from fortune.reading.checks import chat_check
         out["checks"] = chat_check(out.get("reply", ""), _charts(sess), dropped)
+    from fortune.ziwei.health import HEALTH_ASK, reminders
+    zw = _charts(sess).get("ziwei")
+    if zw and out.get("action") != "refuse" and HEALTH_ASK.search(message):   # 問到健康、流年、整體運勢：一定附上健康提醒
+        out["health"] = reminders(zw.facts)
     sess["history"] += [{"role": "user", "content": message}, {"role": "assistant", "content": out["reply"]}]
     _persist(sess["id"])
     charts = _charts(sess)

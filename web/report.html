@@ -281,6 +281,7 @@
             el('h3', {}, s.title || s.key, el('span', { class: `dir dir-tag-${s.direction || '平'}`, text: s.direction || '—' })),
             el('p', { class: 'text', text: s.text || '' }),
             el('p', { class: 'evid', text: `依據：${hasItems(s.evidence) ? s.evidence.map((id) => `${factLabel(id, list)}（${id}）`).join('、') : '—'}${hasItems(s.cards) ? '　知識卡：' + s.cards.join('、') : ''}` }))),
+          healthBlock(reading.health, { openAll: true }),
         ];
       }
 

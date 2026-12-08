@@ -60,6 +60,7 @@ source: 示範知識庫・課程編寫（綜合《子平真詮》《滴天髓》
 | 大六壬六親 | `liuqin.` | `liuqin.fumu` 父母、`xiongdi` 兄弟、`qicai` 妻財、`zisun` 子孫、`guangui` 官鬼（傳神五行對日干） |
 | 十神（公司盤） | `qiye.` | `qiye.bijian` 比肩 … `qiye.zhengyin` 正印（十張，對應 `shishen.`）；frontmatter 加 `kind: company`，只給公司命盤用，個人盤不會挑到 |
 | 宮位（公司盤・紫微） | `qiye.gong.` | `qiye.gong.ming` 命宮 … `qiye.gong.fumu` 父母宮（十二張，對應 `gong.`）；`kind: company`，只給公司命盤用；宮位對公司的意思是課程示範對照 |
+| 健康（紫微・自訂健康表） | `jk.` | `jk.star.<星>` 十四主星與六煞的陰陽五行、臟腑、病症傾向（20 張）；`jk.combo.*` 四種組合；`jk.renxing` 人形盤。不走關鍵字，只在盤上有健康事實（`ziwei.health.*`）時挑進來；資料與觸發規則在 `fortune/ziwei/health.py`，待老師確認後可改 |
 
 ## 程式怎麼用
 

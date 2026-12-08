@@ -50,6 +50,19 @@ _ZW_LIUYUE_RULE = ("- 盤面事實的「流月」是程式算好的今年農曆�
                    "「流年」段可點出 2～3 個最值得留意的月份，寫出國曆日期（照事實寫，不要自己換算），並在「依據」列出該流月的事實 id。"
                    "沒有列出的年份或月份不要編造，也不要自己推算斗君或流月宮位。\n")
 
+# 紫微健康提醒（自訂流派健康表，fortune/ziwei/health.py）：程式判定，AI 照事實說明
+HEALTH_RULE = ("- 盤面事實的「健康」組（ziwei.health.*）是程式依自訂流派健康表判定的健康提醒（重點提醒／一般提醒）。"
+               "完整解讀時，本命的提醒在「總論」段帶到，大限與流年的提醒在「流年」段說明要留意的年份；命主問到健康時，"
+               "要詳細說明觸發的宮位、星曜陰陽五行、對應臟腑與病症傾向、人形盤部位與組合。病症只能照事實與 jk. 開頭的卡寫，"
+               "不可自行增加；寫成「傳統上容易與…相關、宜多留意或定期檢查」，不要斷言一定會得；提到健康的段落最後要說"
+               "「以醫師檢查為準」，並在「依據」列出該健康事實 id、在「知識卡」列出對應的 jk. 卡。\n")
+
+
+CHAT_HEALTH_RULE = ("- 盤面事實的「健康」組（ziwei.health.*）是程式依自訂流派健康表判定的健康提醒。問到健康、流年或整體運勢，"
+                    "而盤上有對應的健康事實時，一定要提醒：說明觸發的宮位與年份、星曜陰陽五行、對應臟腑與病症傾向、人形盤部位；"
+                    "病症只能照事實與 jk. 開頭的卡寫，用「傳統上容易與…相關」的說法，最後說「以醫師檢查為準」。這類回答可以寫到 400 字。")
+
+
 # 公司命盤：多加這條硬規則（解讀與對話共用）
 COMPANY_RULE = ("- 這張八字盤的主角是一間公司（以成立或開幕的時間排盤，性別欄是負責人的性別、只用來決定大運方向）。"
                 "請從經營角度解讀：「經營體質」講公司的風格與強弱項，「營運管理」講制度、管理與資源，"
@@ -111,7 +124,7 @@ def system_prompt(persona: Persona, system: str = "bazi", kind: str | None = Non
 - 每段的「方向」我已經先判定好，照抄，不可改。你可以在內文裡用措辭表達程度，但結論方向必須一致。
 - 不談{avoid}；不說「保證」「百分之百」「一定會」。
 - 資料不足（時辰不明、性別未填）時，相關判斷要明說「資料不足」，不要補猜。
-{_LIUYUE_RULE if system == "bazi" else ""}{_OVERLAY_RULE + _ZW_LIUYUE_RULE if system == "ziwei" else ""}{depth_rule(system)}- 盤面事實末尾列出的「流派歧見」是換一派會得到的不同結果；提到那些格子時要說明本盤依哪一派，不可自行換派。
+{_LIUYUE_RULE if system == "bazi" else ""}{_OVERLAY_RULE + _ZW_LIUYUE_RULE if system == "ziwei" else ""}{HEALTH_RULE if system == "ziwei" and kind != "company" else ""}{depth_rule(system)}- 盤面事實末尾列出的「流派歧見」是換一派會得到的不同結果；提到那些格子時要說明本盤依哪一派，不可自行換派。
 - 用繁體中文，口語但不輕浮，每段獨立成文。{chr(10) + company_rule(system) + chr(10) + COMPANY_ADVICE_RULE if kind == "company" and company_rule(system) else ""}{chr(10) + QUESTION_RULE if kind == "question" else ""}
 
 {output_format(system, kind)}"""

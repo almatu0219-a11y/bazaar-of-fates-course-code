@@ -190,6 +190,7 @@
 - 第一次呼叫帶 `birth`，後端排盤並建立 session（命盤只算一次，7-1）；之後只帶 `session_id` 與 `message`。
 - `action` ∈ `answer`（直接回答）、`recast`（重算某年流年）、`lookup`（查知識卡）、`refuse`（越界婉拒）。
 - 離線模式用關鍵字判斷動作；接 Anthropic 時由模型以 tool use 自己決定。
+- `health`：問題和健康、流年、整體運勢有關時，附上紫微健康提醒（形狀同解讀的 `health`）。
 - `checks`：每則回覆由程式跑「盤面核對」（對話裡的每張盤）與「越界檢查」，規則與解讀相同，不多問 AI。形狀 `{passed, summary, chart_check: {ok, issues: [{system, system_zh, rule, sentence}]}, boundary_check: {ok, issues}, dropped}`；`dropped` 是 AI 引用了但不存在、已略過的 id。婉拒（refuse）與離線的名詞解釋（lookup）沒有 `checks`。
 
 ### SSE 範例
@@ -201,3 +202,13 @@ data: {"text": "你的日主是辛金"}
 event: done
 data: {"system": "bazi", "sections": [...], "checks": {...}}
 ```
+
+### 紫微健康提醒 `health`
+
+解讀（`/api/reading`、串流的 `done`）與對話回覆會帶 `health: [{id, level, label, value, note, cards}]`，由程式依自訂健康表（`fortune/ziwei/health.py`）判定，不靠 AI：
+
+- 看本命、目前大限、今年流年各自的命宮、疾厄宮、父母宮，以及大限、流年化忌飛入本命這三宮。
+- 宮內有化忌（生年、自化、大限、流年）而且有煞星 → `重點提醒`；只有其中一樣 → `一般提醒`；重點排前面。
+- 紫微的完整解讀，或問題和健康／流年有關時才附；八字解讀、公司盤沒有。
+- 對應的盤面事實是 `ziwei.health.*`（group「健康」），AI 可引用；星曜五行寫錯會被盤面核對抓出來。
+

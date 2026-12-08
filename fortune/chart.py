@@ -322,7 +322,7 @@ def ziwei_chart(birth: BirthInput, *, today: date | None = None, years_ahead: in
         yb = (y - 4) % 12
         ys = Z.STEMS[(y - 4) % 10]
         p = c.palaces[yb]
-        hua = "、".join(f"{s}{h}" for s, h in zip(Z.SIHUA[ys], Z.HUA_NAMES))
+        hua = "、".join(f"{s}{h}" for s, h in zip(Z.sihua_for(ys, school.ziwei.sihua_variant), Z.HUA_NAMES))   # 庚年照流派四化表
         ln = next((x for d in (luck or {}).get("daxian", []) for x in d["liunian"] if x["year"] == y), None)
         extra = ""
         if ln:
@@ -336,6 +336,8 @@ def ziwei_chart(birth: BirthInput, *, today: date | None = None, years_ahead: in
 
     facts += _ziwei_overlay_facts(c, cur, lunar_this, school.ziwei.sihua_variant)
     facts += _ziwei_liuyue_facts(c, cur, lunar_this, school.ziwei, today)
+    from fortune.ziwei import health as _H          # 健康提醒（自訂流派健康表；公司盤不套用）
+    facts += _H.health_facts(c, cur, lunar_this, school.ziwei.sihua_variant, company=birth.is_company)
 
     enrich = L.iztro_enrich(birth.birth_date, Z.BRANCHES.index(c.hour_branch), bool(male), school.ziwei.late_zi == "next_day") if male is not None else None
     # 擴充包・知識卡（紫微格局）：x-iztro 判定的格局變成事實 ziwei.geju.<格局名>，才挑得到 zwgeju.* 卡、能被引用與查核。

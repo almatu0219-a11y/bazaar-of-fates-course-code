@@ -980,3 +980,17 @@ input:focus, select:focus { outline: none; border-color: var(--gold); box-shadow
 .chat-checks ul { margin: 4px 0 0; padding-left: 18px; }
 .chat-checks .sent { display: block; color: var(--ink-soft); }
 .chat-checks .dropped { margin-top: 2px; opacity: .8; }
+
+/* 紫微健康提醒（程式依自訂健康表判定） */
+.health-block h3 { margin-bottom: 4px; }
+.health-block .hint { margin: 0 0 8px; }
+.health-item { border-left: 3px solid var(--gold); padding: 6px 10px; margin: 6px 0; border-radius: 6px; background: var(--gold-soft); }
+.health-item.high { border-left-color: var(--cinnabar); background: var(--cinnabar-soft); }
+.health-item summary { cursor: pointer; display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: baseline; }
+.health-item .lvl { font-size: 12px; white-space: nowrap; }
+.health-item .val { color: var(--ink-soft); font-size: 13px; }
+.health-item ul { margin: 6px 0 2px; padding-left: 18px; font-size: 13px; line-height: 1.6; }
+.health-block.compact { margin-top: 8px; padding: 8px 10px; }
+.health-block.compact h3 { font-size: 14px; }
+.health-block.compact .hint { font-size: 12px; }
+@media print { .health-item { break-inside: avoid; } .health-item ul { display: block; } }

@@ -1,0 +1,239 @@
+"""紫微健康提醒（自訂流派・使用者提供的表，2026-12）：星曜陰陽五行 → 臟腑歸屬與病理傾向。
+
+固定的檢驗方式（程式判斷，每張盤結果一樣）：
+- 看哪裡：本命的命宮、疾厄宮、父母宮（父疾線）；目前大限、今年流年各自的命宮、疾厄宮、父母宮；
+  以及大限、流年化忌飛入本命這三宮（「引動」）。
+- 化忌來源：生年化忌、本宮自化忌；大限層加大限化忌；流年層加流年化忌。四化表照流派設定（庚干站台預設「陽武同相」）。
+- 等級：宮內有化忌「而且」有煞星（擎羊、陀羅、火星、鈴星、地空、地劫）→ 重點提醒；只有其中一樣 → 一般提醒；都沒有 → 不提醒。
+- 組合：武曲化忌＋擎羊、天機化忌＋鈴星、太陰化忌＋地劫（＋文曲化忌）、廉貞貪狼同宮逢化忌，另外加註。
+- 人形盤：宮位地支 → 身體部位（通行的左右對稱版本，待老師確認）。
+公司盤不套用（公司盤的疾厄宮是內部制度，不是身體）。
+
+這是傳統命理的傾向，不是醫學診斷；每則提醒都附「以醫師檢查為準」。
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+# 主星：(天干, 陰陽五行, 補充, 對應身體器官與系統, 常見病症與病理傾向)
+STAR_HEALTH: dict[str, tuple[str, str, str, str, str]] = {
+    "紫微": ("己", "陰土", "", "脾胃、頭部、神經中樞、全身氣血總樞",
+           "消化不良、胃脹氣、高血壓、腦神經衰弱；土過旺無制時易有體內增生、息肉或腫瘤傾向"),
+    "天機": ("乙", "陰木", "", "肝膽、四肢神經、肌腱、腦部神經傳導",
+           "偏頭痛、失眠多夢、自律神經失調、手腳抽筋、筋膜炎、肝火旺或眼睛酸澀"),
+    "太陽": ("丙", "陽火", "左眼為傳統說法，男女派別不一", "心臟、眼睛（尤其左眼）、腦血管、大腸",
+           "高血壓、心律不整、偏頭痛、視力退化（青光眼、白內障、乾眼）、心血管阻塞或中風風險"),
+    "武曲": ("辛", "陰金", "", "肺部、氣管、鼻腔、骨骼、牙齒、皮膚",
+           "支氣管炎、過敏性鼻炎、氣喘、骨折、牙痛、皮膚乾燥或開刀血光（金屬創傷）"),
+    "天同": ("壬", "陽水", "", "腎臟、膀胱、泌尿系統、耳朵、淋巴、脂肪",
+           "泌尿道感染、水腫、耳鳴、聽力減退、內分泌失調、肥胖或代謝症候群（水濕停聚）"),
+    "廉貞": ("丁", "陰火", "兼木屬性", "血液循環、心包絡、免疫系統、黏膜組織",
+           "血液病變、發炎感染、口腔潰瘍、過敏性皮膚炎、婦科或泌尿生殖系統發炎、腫瘤病變"),
+    "天府": ("戊", "陽土", "", "胃部、消化道、脾臟、肌肉組織",
+           "胃潰瘍、胃食道逆流、消化吸收障礙、水腫、血糖偏高（糖尿病體質）或肌肉勞損"),
+    "太陰": ("癸", "陰水", "右眼為傳統說法，男女派別不一", "腎陰、眼睛（尤其右眼）、內分泌、婦科、神經",
+           "內分泌失調、月經不調、子宮卵巢問題、腎虛腰痠、神經衰弱、憂鬱傾向或視力模糊"),
+    "貪狼": ("甲", "陽木", "兼癸水", "肝臟、腎臟、生殖系統、感官神經、皮膚",
+           "肝功能異常（熬夜或飲酒所致）、泌尿生殖系統感染、性病、過敏性蕁麻疹或神經痛"),
+    "巨門": ("癸", "陰水", "部分派別論土（主阻塞，應驗在腸胃腫瘤、食道阻塞或結石）", "口腔、咽喉、食道、胃部、呼吸道黏膜",
+           "慢性咽喉炎、扁桃腺發炎、食道逆流、腸胃潰瘍、口角炎，或因思慮鬱結導致的氣滯胸悶"),
+    "天相": ("壬", "陽水", "", "膀胱、腎臟、皮膚表層、臉部、體液平衡",
+           "皮膚過敏、濕疹、泌尿系統結石或發炎、水分代謝失調，且易受同宮或對宮星曜影響而病變"),
+    "天梁": ("戊", "陽土", "兼木火之氣", "脾胃、脊椎、筋骨、胸膈、免疫防禦系統",
+           "胃下垂、慢性腸胃炎、脊椎側彎或骨刺、胸悶、頑固性慢性病（通常病程較長但遇難呈祥）"),
+    "七殺": ("庚", "陽金", "兼丁火；另有陰金兼火之說，流派不一", "肺臟、大腸、骨骼、筋骨關節、外傷部位",
+           "急性肺炎、大腸息肉或腸躁症、嚴重骨折、韌帶斷裂、意外外傷或大型外科手術"),
+    "破軍": ("癸", "陰水", "兼耗金之氣", "腎水、生殖系統、血液、皮膚、牙齒與消耗性疾病",
+           "體力過度透支、免疫系統崩潰、皮膚頑疾、牙周病、婦科腫瘤，或突發性的器官功能衰退"),
+}
+
+# 六煞：(天干, 陰陽五行, 病理性質與破壞機制, 常見病症與外顯特徵)
+SHA_HEALTH: dict[str, tuple[str, str, str, str]] = {
+    "擎羊": ("庚", "陽金", "銳利、切割、急性外傷、血光", "刀傷、車禍外傷、外科手術、骨折、急性盲腸炎、肌腱撕裂、身體留疤"),
+    "陀羅": ("辛", "陰金", "糾纏、磨損、暗疾、久治不癒", "慢性關節炎、骨刺、牙周病、舊傷反覆發作、肌肉沾黏、結石或長期找不出病因的暗病"),
+    "火星": ("丙", "陽火", "爆發、高熱、急性發炎、燒燙", "急性高燒、蜂窩性組織炎、急性腸胃炎、燙傷、血壓驟升、心血管急症"),
+    "鈴星": ("丁", "陰火", "悶燒、內耗、神經焦慮、慢性發炎", "帶狀皰疹（皮蛇）、偏頭痛、長期失眠、自律神經失調、慢性胃炎、隱性內分泌發炎"),
+    # 原表寫「丙火（陰火屬性）」自相矛盾（丙是陽火），依常見說法改為丁火陰火
+    "地空": ("丁", "陰火", "氣血虛損、機能衰退、中氣不足", "低血壓、貧血、營養吸收不良、暈眩、免疫力低下、腦神經衰弱或精神恍惚"),
+    "地劫": ("丙", "陽火", "能量流失、代謝失衡、突發性虛脫", "過度勞累導致的虛脫、自律神經失調、心律不整、術後恢復慢，或體內無形的氣血耗損"),
+}
+
+# 人形盤：宮位地支 → 身體部位（通行的左右對稱版本；待老師確認，日後可改）
+BODY_BY_BRANCH = {
+    "午": "頭部、腦", "巳": "頸部、肩膀", "未": "頸部、肩膀", "辰": "胸部、手臂", "申": "胸部、手臂",
+    "卯": "腹部、腰", "酉": "腹部、腰", "寅": "大腿、下肢", "戌": "大腿、下肢", "丑": "膝蓋、小腿", "亥": "膝蓋、小腿",
+    "子": "足部、下腹（泌尿生殖）",
+}
+
+STAR_IDS = {"紫微": "ziwei", "天機": "tianji", "太陽": "taiyang", "武曲": "wuqu", "天同": "tiantong", "廉貞": "lianzhen",
+            "天府": "tianfu", "太陰": "taiyin", "貪狼": "tanlang", "巨門": "jumen", "天相": "tianxiang", "天梁": "tianliang",
+            "七殺": "qisha", "破軍": "pojun", "擎羊": "qingyang", "陀羅": "tuoluo", "火星": "huoxing", "鈴星": "lingxing",
+            "地空": "dikong", "地劫": "dijie"}
+
+DISCLAIMER = "以上是傳統命理的傾向，不是醫學診斷；身體有狀況請以醫師檢查為準。"
+TARGETS = ("命宮", "疾厄宮", "父母宮")
+STEM_YY = {s: ("陽" if i % 2 == 0 else "陰") for i, s in enumerate("甲乙丙丁戊己庚辛壬癸")}
+
+
+@dataclass
+class Combo:
+    id: str
+    name: str
+    text: str
+
+
+def _combos(stars: set[str], ji: set[str], sha: set[str], branch: str) -> list[Combo]:
+    out = []
+    if "武曲" in ji and "擎羊" in sha:
+        where = ("落在申、酉宮，多主肺部、支氣管開刀或鼻中膈手術" if branch in "申酉"
+                 else "落在寅、戌宮（人形盤的下肢），極易發生腿部骨折、半月板破裂或需植入鋼釘的外科手術" if branch in "寅戌"
+                 else "雙金相剋，留意金屬創傷、開刀與骨骼")
+        out.append(Combo("jk.combo.wuqu_qingyang", "武曲化忌＋擎羊",
+                         f"武曲辛金（肺、骨、金屬）遇擎羊庚金（利器、血光），雙金相剋且化忌；{where}"))
+    if "天機" in ji and "鈴星" in sha:
+        out.append(Combo("jk.combo.tianji_lingxing", "天機化忌＋鈴星",
+                         "天機乙木（神經、肝膽、筋脈）遇鈴星丁火（陰火內耗），木生火過度成「木焚火燥」：不是外傷，"
+                         "而是神經系統過度緊繃，表現為嚴重失眠、偏頭痛、頸肩筋膜長期僵硬，甚至因情緒壓抑導致的甲狀腺機能異常"))
+    if "太陰" in ji and "地劫" in sha:
+        extra = "；又逢文曲化忌，要留意情緒憂鬱與睡眠障礙" if "文曲" in ji else ""
+        out.append(Combo("jk.combo.taiyin_dijie", "太陰化忌＋地劫",
+                         "太陰癸水（陰血、內分泌、婦科）遇地劫虛耗，水氣被劫奪，屬「虛證」而非「實邪」：女性常見經血過少、"
+                         f"荷爾蒙提早衰退、更年期症候群提前或嚴重貧血{extra}"))
+    if {"廉貞", "貪狼"} <= stars and ({"廉貞", "貪狼"} & ji):
+        out.append(Combo("jk.combo.lianzhen_tanlang", "廉貞貪狼同宮逢化忌",
+                         "廉貞木火相生、貪狼帶癸水，同宮逢化忌時往往不是單一器官問題，而是肝（木）火過旺燒灼腎水，"
+                         "常見於長期熬夜引發的肝炎、免疫系統紊亂或荷爾蒙失調"))
+    return out
+
+
+def _star_line(s: str) -> str:
+    if s in STAR_HEALTH:
+        stem, el, extra, organs, sym = STAR_HEALTH[s]
+        return f"{s}{stem}{el[-1]}（{el}{'，' + extra if extra else ''}）主{organs}，逢煞忌引動常見{sym}"
+    stem, el, mech, sym = SHA_HEALTH[s]
+    return f"{s}{stem}{el[-1]}（{el}）主{mech}，常見{sym}"
+
+
+def health_facts(c, cur, year: int, variant: str, *, company: bool = False) -> list:
+    """回傳 ziwei.health.* 事實（group「健康」）；公司盤、沒有觸發時回傳空清單。"""
+    from fortune.chart import Fact
+    from fortune.ziwei import engine as Z
+    if company:
+        return []
+    at = {Z.BRANCHES.index(p.branch): p for p in c.palaces}
+    star_b = {s: Z.BRANCHES.index(p.branch) for p in c.palaces for s in p.major + p.lucky + p.unlucky + p.other}
+    birth_ji = {s for p in c.palaces for s, h in p.hua.items() if h == "化忌"}
+    name_at = lambda life, b: Z.PALACE_NAMES[(life - b) % 12]           # noqa: E731
+    life_b = Z.BRANCHES.index(c.palace("命宮").branch)
+    dl = Z.BRANCHES.index(cur.branch) if cur else None
+    yb = (year - 4) % 12
+    dx_ji = Z.sihua_for(cur.stem, variant)[3] if cur else None
+    yr_ji = Z.sihua_for(Z.STEMS[(year - 4) % 10], variant)[3]
+
+    def judge(b: int, extra_ji: dict[str, str]) -> tuple[str, list[str], list[str], set[str], set[str]] | None:
+        """這一宮（地支 b）：等級、化忌說明、星曜說明、化忌星、煞星。"""
+        p = at[b]
+        stars = set(p.major + p.lucky + p.unlucky + p.other)
+        ji: dict[str, str] = {}
+        for s in stars & birth_ji:
+            ji[s] = "生年化忌"
+        for s, h in (p.self_hua or {}).items():
+            if h == "化忌":
+                ji.setdefault(s, "自化忌")
+        for label, s in extra_ji.items():
+            if s and s in stars:
+                ji.setdefault(s, label)
+        sha = [s for s in p.unlucky if s in SHA_HEALTH]
+        if not ji and not sha:
+            return None
+        level = "重點提醒" if ji and sha else "一般提醒"
+        health_stars = [s for s in p.major if s in STAR_HEALTH] + [s for s in ji if s in STAR_HEALTH and s not in p.major] + sha
+        ji_txt = [f"{s}自化忌" if lab == "自化忌" else f"{lab[:-2]}{s}化忌" for s, lab in ji.items()]
+        return level, ji_txt, health_stars, set(ji), set(sha)
+
+    def fact(fid: str, label: str, b: int, res, cause: str = "") -> Fact:
+        level, ji_txt, hs, ji, sha = res
+        p = at[b]
+        combos = _combos(set(p.major + p.lucky + p.unlucky + p.other), ji, sha, p.branch)
+        trig = "、".join(ji_txt + [f"{s}同宮" for s in sha])
+        value = f"{level}：{'、'.join(p.major) or '空宮'}（{p.stem}{p.branch}）＋{trig}" + (f"；{cause}" if cause else "")
+        lines = [_star_line(s) for s in hs]
+        lines.append(f"人形盤：{p.branch}宮對應{BODY_BY_BRANCH[p.branch]}")
+        lines += [f"組合「{k.name}」：{k.text}" for k in combos]
+        return Fact(id=fid, group="健康", label=label, value=value, note="；".join(lines) + "。" + DISCLAIMER,
+                    how="自訂流派健康表：星曜陰陽五行決定臟腑歸屬與病理屬性；命宮、疾厄宮、父母宮（父疾線）逢化忌或煞星才提醒，"
+                        "化忌加煞星為重點提醒；大限、流年各看自己的命、疾、父三宮，以及化忌飛入本命三宮的引動。")
+
+    out, seen = [], set()
+    # 本命
+    for name in TARGETS:
+        b = Z.BRANCHES.index(c.palace(name).branch)
+        res = judge(b, {})
+        if res:
+            out.append(fact(f"ziwei.health.natal.{name}", f"本命{name}・健康", b, res))
+            seen.add(("natal", b))
+    # 大限、流年：各自的命疾父三宮＋化忌飛入本命三宮
+    layers = []
+    if cur:
+        layers.append(("daxian", f"大限（{cur.daxian[0]}–{cur.daxian[1]} 歲）", dl, {"大限化忌": dx_ji}, dx_ji))
+    layers.append((str(year), f"{year} 流年", yb, {"流年化忌": yr_ji}, yr_ji))
+    for key, title, lb, extra, ji_star in layers:
+        for name in TARGETS:
+            b = (lb - Z.PALACE_NAMES.index(name)) % 12
+            res = judge(b, extra)
+            if res:
+                natal = at[b].name
+                out.append(fact(f"ziwei.health.{key}.{name}", f"{title}{name}・健康（疊本命{natal}）", b, res))
+                seen.add((key, b))
+        if ji_star in star_b:                         # 化忌飛入本命命疾父三宮（引動）
+            b = star_b[ji_star]
+            natal = name_at(life_b, b)
+            if natal in TARGETS and (key, b) not in seen:
+                res = judge(b, extra)
+                if res:
+                    out.append(fact(f"ziwei.health.{key}.引動.{natal}", f"{title}化忌引動本命{natal}・健康", b, res,
+                                    cause=f"{title}{ji_star}化忌飛入本命{natal}"))
+    return out
+
+
+COMBO_IDS = {"武曲化忌＋擎羊": "jk.combo.wuqu_qingyang", "天機化忌＋鈴星": "jk.combo.tianji_lingxing",
+             "太陰化忌＋地劫": "jk.combo.taiyin_dijie", "廉貞貪狼同宮逢化忌": "jk.combo.lianzhen_tanlang"}
+
+
+def card_ids(facts: list) -> list[str]:
+    """健康事實用到的卡：星曜健康卡（jk.star.*）、組合卡（jk.combo.*）與人形盤卡（jk.renxing）。"""
+    ids: list[str] = []
+    for f in facts:
+        if f.group != "健康":
+            continue
+        for line in f.note.split("；"):
+            cid = next((f"jk.star.{sid}" for s, sid in STAR_IDS.items() if line.startswith(s)), None) \
+                or next((v for k, v in COMBO_IDS.items() if line.startswith(f"組合「{k}」")), None)
+            if cid and cid not in ids:
+                ids.append(cid)
+    if ids:
+        ids.append("jk.renxing")
+    return ids
+
+
+# 什麼時候一定要附健康提醒：沒有特定問題（完整解讀）、或問題和健康／流年／整體運勢有關
+import re as _re
+
+HEALTH_ASK = _re.compile(r"健康|身體|身体|疾|病|痛|醫|医|開刀|手術|手术|睡|失眠|體質|体质|流年|大限|今年|明年|後年|后年|\d{4}|運勢|运势|整體|整体|全盤|總論|總體")
+
+
+def wants_health(question: str | None) -> bool:
+    return not question or bool(HEALTH_ASK.search(question))
+
+
+def reminders(facts: list) -> list[dict]:
+    """畫面用的健康提醒：重點提醒排前面；每則附對應的卡。"""
+    out = []
+    for f in facts:
+        if f.group != "健康":
+            continue
+        out.append({"id": f.id, "level": "重點提醒" if f.value.startswith("重點提醒") else "一般提醒", "label": f.label,
+                    "value": f.value.split("：", 1)[-1], "note": f.note, "cards": card_ids([f])})
+    out.sort(key=lambda r: r["level"] != "重點提醒")
+    return out

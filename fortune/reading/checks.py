@@ -268,6 +268,23 @@ def _liuren_issues(s, sent: str, chart: ChartData) -> list[dict[str, Any]]:
     return out
 
 
+def _element_issues(s, raw: str, sent: str) -> list[dict[str, Any]]:
+    """星曜五行要和本站健康表一致（例「廉貞屬土」「七殺辛金」會被抓）；只抓明確寫出天干或陰陽或「屬」的說法。"""
+    from fortune.ziwei.health import SHA_HEALTH, STAR_HEALTH, STEM_YY
+    table = {k: (v[0], v[1]) for k, v in STAR_HEALTH.items()} | {k: (v[0], v[1]) for k, v in SHA_HEALTH.items()}
+    out = []
+    pat = (r"(" + "|".join(table) + r")(?:五行)?[（(]?(?:屬|為|是)?\s*"
+           r"(?:([甲乙丙丁戊己庚辛壬癸])([木火土金水])|([陰陽])([木火土金水])|(?<=屬)([木火土金水]))(?!星)")
+    for m in re.finditer(pat, sent):
+        star, (stem, el) = m.group(1), table[m.group(1)]
+        got_stem, got_yy, got_el = m.group(2), m.group(4), m.group(3) or m.group(5) or m.group(6)
+        wrong = got_el != el[-1] or (got_stem and got_stem != stem) or (got_yy and got_yy != el[0])
+        if wrong:
+            out.append({"section": s.key, "sentence": raw.strip(),
+                        "rule": f"「{star}」的五行依本站健康表是{stem}{el[-1]}（{el}），不是{(got_stem or got_yy or '') + got_el}"})
+    return out
+
+
 def chart_check(reading: "Reading", chart: ChartData) -> dict[str, Any]:
     v = _vocab_in_chart(chart)
     issues = []
@@ -320,6 +337,7 @@ def chart_check(reading: "Reading", chart: ChartData) -> dict[str, Any]:
                 for m in re.finditer(r"([一-鿿]{2})化([祿權科忌])", sent):
                     if m.group(0) not in v["hua"] and m.group(1) in STARS:
                         issues.append({"section": s.key, "sentence": raw.strip(), "rule": f"「{m.group(0)}」不在生年、流年四化或自化裡"})
+                issues += _element_issues(s, raw, sent)
                 for m in re.finditer(r"([一-鿿]{2})自化([祿權科忌])", sent):   # 「巨門自化忌」：要真的是那顆星的離心自化
                     if m.group(1) in STARS and f"{m.group(1)}化{m.group(2)}" not in v["self_hua"]:
                         issues.append({"section": s.key, "sentence": raw.strip(), "rule": f"盤上沒有「{m.group(0)}」"})

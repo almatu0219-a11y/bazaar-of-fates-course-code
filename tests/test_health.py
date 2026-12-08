@@ -1,0 +1,121 @@
+"""紫微健康提醒（自訂健康表）：觸發規則、等級、組合、知識卡、解讀與對話一定附上、五行查核。"""
+
+from datetime import date
+
+import pytest
+from fastapi.testclient import TestClient
+
+from fortune.birth import BirthInput
+from fortune.chart import cast
+from fortune.knowledge.store import load_cards, select_cards
+from fortune.reading.checks import chat_check
+from fortune.reading.persona import load_persona
+from fortune.reading.prompt import system_prompt
+from fortune.ziwei import health as H
+
+TODAY = date(2026, 12, 8)
+MEI = BirthInput(name="小美", birth_date="1990-06-15", birth_time="10:00", gender="female", place="台北")
+CO = BirthInput(kind="company", name="測試公司", birth_date="2015-03-02", birth_time="10:00", gender="male", place="台北")
+
+
+@pytest.fixture(scope="module")
+def zw():
+    return cast("ziwei", MEI, today=TODAY)
+
+
+def _health(chart):
+    return {f.id: f for f in chart.facts if f.group == "健康"}
+
+
+def test_natal_and_timed_triggers(zw):
+    h = _health(zw)
+    # 本命疾厄宮：廉貞＋鈴星（只有煞星）→ 一般提醒
+    natal = h["ziwei.health.natal.疾厄宮"]
+    assert natal.value.startswith("一般提醒") and "廉貞" in natal.value and "鈴星" in natal.value
+    assert "廉貞丁火" in natal.note and "人形盤：申宮" in natal.note and H.DISCLAIMER in natal.note
+    # 大限、2026 流年：廉貞化忌飛入本命疾厄宮，加上鈴星 → 重點提醒
+    for fid in ("ziwei.health.daxian.引動.疾厄宮", "ziwei.health.2026.引動.疾厄宮"):
+        assert h[fid].value.startswith("重點提醒") and "廉貞化忌" in h[fid].value
+
+
+def test_company_has_no_health_facts():
+    assert not _health(cast("ziwei", CO, today=TODAY))
+
+
+def test_combos():
+    assert [c.name for c in H._combos({"武曲", "擎羊"}, {"武曲"}, {"擎羊"}, "申")] == ["武曲化忌＋擎羊"]
+    assert "腿部骨折" in H._combos({"武曲", "擎羊"}, {"武曲"}, {"擎羊"}, "寅")[0].text
+    assert "肺部" in H._combos({"武曲", "擎羊"}, {"武曲"}, {"擎羊"}, "酉")[0].text
+    assert H._combos({"天機", "鈴星"}, {"天機"}, {"鈴星"}, "子")[0].name == "天機化忌＋鈴星"
+    c = H._combos({"太陰", "地劫", "文曲"}, {"太陰", "文曲"}, {"地劫"}, "子")
+    assert c[0].name == "太陰化忌＋地劫" and "睡眠障礙" in c[0].text
+    assert H._combos({"廉貞", "貪狼"}, {"貪狼"}, set(), "巳")[0].name == "廉貞貪狼同宮逢化忌"
+    assert H._combos({"武曲", "擎羊"}, set(), {"擎羊"}, "申") == []          # 沒有化忌不算組合
+
+
+def test_table_fixes():
+    assert H.SHA_HEALTH["地空"][:2] == ("丁", "陰火") and H.SHA_HEALTH["地劫"][:2] == ("丙", "陽火")
+    assert "流派不一" in H.STAR_HEALTH["七殺"][2]
+    assert len(H.STAR_HEALTH) == 14 and len(H.SHA_HEALTH) == 6 and len(H.BODY_BY_BRANCH) == 12
+
+
+def test_cards_exist_and_are_selected(zw):
+    cards = load_cards()
+    for sid in H.STAR_IDS.values():
+        assert f"jk.star.{sid}" in cards and "負面" in cards[f"jk.star.{sid}"].sections
+    for cid in H.COMBO_IDS.values():
+        assert cid in cards
+    assert "jk.renxing" in cards
+    picked = [c.id for c in select_cards(zw)]
+    assert "jk.star.lianzhen" in picked and "jk.star.lingxing" in picked and "jk.renxing" in picked
+    assert not any(i.startswith("jk.") for i in (c.id for c in select_cards(cast("bazi", MEI, today=TODAY))))
+    assert not any(i.startswith("jk.") for i in (c.id for c in select_cards(cast("ziwei", CO, today=TODAY))))
+
+
+def test_prompt_rule_only_for_personal_ziwei():
+    p = load_persona()
+    assert "ziwei.health" in system_prompt(p, "ziwei") and "以醫師檢查為準" in system_prompt(p, "ziwei")
+    assert "ziwei.health" not in system_prompt(p, "bazi") and "ziwei.health" not in system_prompt(p, "ziwei", "company")
+
+
+@pytest.mark.parametrize("focus,shown", [(None, True), ("我的健康如何", True), ("2027 年財運", True), ("我適合什麼工作", False)])
+def test_reading_attaches_health(focus, shown):
+    from fortune.reading.report import make_reading
+    r, _ = make_reading("ziwei", MEI, focus=focus, today=TODAY)
+    assert bool(r.health) is shown
+    if shown:
+        assert r.health[0]["level"] == "重點提醒" and r.health[0]["cards"]
+
+
+def test_bazi_reading_has_no_health_block():
+    from fortune.reading.report import make_reading
+    r, _ = make_reading("bazi", MEI, today=TODAY)
+    assert r.health == []
+
+
+def test_chat_attaches_health_when_asked():
+    from fortune.api import limits
+    from fortune.api.main import app
+    limits._state.update({"day": "", "per_ip": {}, "total": 0, "cost_usd": 0.0})
+    c = TestClient(app)
+    birth = {"name": "小美", "birth_date": "1990-06-15", "birth_time": "10:00", "gender": "female", "place": "台北"}
+    r = c.post("/api/chat", json={"birth": birth, "message": "我的身體要注意什麼"}).json()
+    assert r.get("health") and any(h["level"] == "重點提醒" for h in r["health"])
+    r2 = c.post("/api/chat", json={"session_id": r["session_id"], "message": "我的個性如何"}).json()
+    assert "health" not in r2
+
+
+def test_element_check():
+    ch = {"ziwei": cast("ziwei", MEI, today=TODAY)}
+    rules = lambda t: [i["rule"] for i in chat_check(t, ch)["chart_check"]["issues"]]   # noqa: E731
+    assert rules("廉貞屬丁火，對應血液循環。") == []
+    assert rules("天府（陽土）主胃。") == []
+    assert any("廉貞" in x and "丁火" in x for x in rules("廉貞屬土，主脾胃。"))
+    assert any("七殺" in x for x in rules("七殺辛金主肺。"))
+    assert rules("太陰火星同宮。") == []                     # 「火星」是星，不是太陰的五行
+
+
+def test_liunian_sihua_follows_school_variant():
+    """流年四化（ziwei.liunian.*）照流派四化表：庚年天同化科、天相化忌（站台預設）。"""
+    c = cast("ziwei", MEI, today=date(2030, 6, 1))
+    assert "天相化忌" in c.fact("ziwei.liunian.2030").note and "天同化忌" not in c.fact("ziwei.liunian.2030").note

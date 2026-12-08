@@ -1330,6 +1330,7 @@ function renderReading(reading) {
     offlineBanner(reading),
     renderChecks(reading.checks),
     sectionCards(reading.sections, charts),
+    healthBlock(reading.health),
     reading.disclaimer && el('p', { class: 'disclaimer', text: reading.disclaimer }),
   );
   $('#print-reading').disabled = false;
@@ -1593,6 +1594,7 @@ function chatMessage(role, text, extra = {}) {
     el('div', { class: 'msg-text', text }),
     extra.offline && el('div', { class: 'hint offline-hint', text: '⚠ 離線示範回覆，不是 AI。要 AI 回答請在「AI 設定」貼上金鑰並驗證。' }),
     extra.checks && chatChecks(extra.checks),
+    extra.health && healthBlock(extra.health, { compact: true }),
     (extra.evidence || extra.cards) && evidenceBar(
       (extra.evidence || []).map((id) => ({ key: id, label: factLabel(id, [state.charts.bazi, state.charts.ziwei]), resolve: () => findFact(id, [state.charts.bazi, state.charts.ziwei]) })),
       extra.cards));
@@ -1662,7 +1664,7 @@ async function sendChat(message) {
       chatMessage('sys', `命盤：${txt}`);
       renderSessionLine();                         // 8-3：session 編號＋「刪除我的資料」
     }
-    chatMessage('bot', r.reply, { action: r.action, evidence: r.evidence, cards: r.cards, cost_usd: r.cost_usd, byok: r.byok, offline: r.action !== 'refuse' && !r.backend, checks: r.checks });
+    chatMessage('bot', r.reply, { action: r.action, evidence: r.evidence, cards: r.cards, cost_usd: r.cost_usd, byok: r.byok, offline: r.action !== 'refuse' && !r.backend, checks: r.checks, health: r.health });
   } catch (e) {
     pending.remove();
     if (e instanceof ApiError && e.status === 400 && e.code === 'refused') chatMessage('bot', e.data.reply || e.message, { action: 'refuse' });
