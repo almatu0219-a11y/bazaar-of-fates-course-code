@@ -159,7 +159,7 @@
 | POST | `/api/reading` | `{system, birth, focus?}` → `Reading`（含 `checks`） |
 | POST | `/api/reading/stream` | 同上，SSE：`event: delta`（文字片段）、`event: done`（完整 `Reading` JSON）、`event: error` |
 | POST | `/api/synastry` | `{a: birth, b: birth}` → `Synastry` |
-| POST | `/api/chat` | `{session_id?, birth?, message}` → `{session_id, reply, action, evidence, cards, chart_summary}` |
+| POST | `/api/chat` | `{session_id?, birth?, message}` → `{session_id, reply, action, evidence, cards, chart_summary, checks}` |
 | POST | `/api/check` | `{reading, chart}` → `checks`（獨立查核，教學用） |
 | POST | `/api/consistency` | `{system, birth, runs: 3}` → 同盤問三次的一致性報告 |
 | GET | `/api/geo?place=台北&date=1975-07-01` | 出生地 → 經緯度、時區（台灣日光節約時間依日期套用並附說明）；查不到回 `{name:null,message}` |
@@ -190,6 +190,7 @@
 - 第一次呼叫帶 `birth`，後端排盤並建立 session（命盤只算一次，7-1）；之後只帶 `session_id` 與 `message`。
 - `action` ∈ `answer`（直接回答）、`recast`（重算某年流年）、`lookup`（查知識卡）、`refuse`（越界婉拒）。
 - 離線模式用關鍵字判斷動作；接 Anthropic 時由模型以 tool use 自己決定。
+- `checks`：每則回覆由程式跑「盤面核對」（對話裡的每張盤）與「越界檢查」，規則與解讀相同，不多問 AI。形狀 `{passed, summary, chart_check: {ok, issues: [{system, system_zh, rule, sentence}]}, boundary_check: {ok, issues}, dropped}`；`dropped` 是 AI 引用了但不存在、已略過的 id。婉拒（refuse）與離線的名詞解釋（lookup）沒有 `checks`。
 
 ### SSE 範例
 

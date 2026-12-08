@@ -293,7 +293,7 @@ def chart_check(reading: "Reading", chart: ChartData) -> dict[str, Any]:
                     if re.search(rf"(未出現|沒有|沒出現|未現|不在|並未|未見|不見|並非|缺少|缺)[^。]{{0,16}}{g}|{g}[^。]{{0,10}}(未出現|未現|不在|並未|未見|不見|不出現|沒有出現|沒出現|沒有|落空|缺)", sent):
                         continue
                     # 解釋句、說明判定規則的句子（「判定規則：依…傷官見官與否」）是在講規則，不是說盤上有
-                    if re.search(r"傳統上|通論|一般來說|一般而言|指的是|也就是|代表的是|知識卡|所謂|判定規則|規則[：:]|與否", sent):
+                    if re.search(r"傳統上|通論|一般來說|一般而言|指的是|也就是|代表的是|知識卡|所謂|判定規則|規則[：:]|與否|常見組合", sent):
                         continue
                     if g in v["dyn_gods"] and re.search(r"流年|大運|\d{4}|今年|明年|後年", s.text):
                         continue                      # 大運／流年帶來的十神，該段有講到大運／流年就算（模型常前一句講大運、下一句接著論）
@@ -302,9 +302,10 @@ def chart_check(reading: "Reading", chart: ChartData) -> dict[str, Any]:
                     if gz not in v["gz"]:
                         issues.append({"section": s.key, "sentence": sent.strip(), "rule": f"干支「{gz}」不在四柱、大運或流年裡"})
             else:
+                raw, sent = sent, sent.replace("紫微斗數", "斗數")   # 系統名稱裡的「紫微」不是星；畫面仍顯示原句
                 for star in STARS:
                     if star in sent and star not in v["stars"] and star not in ("七殺",):
-                        issues.append({"section": s.key, "sentence": sent.strip(), "rule": f"星曜「{star}」不在命盤上"})
+                        issues.append({"section": s.key, "sentence": raw.strip(), "rule": f"星曜「{star}」不在命盤上"})
                 # 「某宮…某星」：星要真的在那一宮
                 for pname in PALACES:
                     # 「流年命宮」「大限命宮」不是本命命宮，跳過；只看到下一個標點為止
@@ -315,13 +316,13 @@ def chart_check(reading: "Reading", chart: ChartData) -> dict[str, Any]:
                     seg = re.sub(r"[\u4e00-\u9fff]{2}化[祿權科忌]", "", seg)   # 「天同化祿」是四化陳述，另外核對
                     for star in STARS:
                         if star in seg and star not in v["palace_stars"].get(pname, set()) and "對宮" not in seg and "借" not in seg:
-                            issues.append({"section": s.key, "sentence": sent.strip(), "rule": f"「{star}」不在{pname}"})
+                            issues.append({"section": s.key, "sentence": raw.strip(), "rule": f"「{star}」不在{pname}"})
                 for m in re.finditer(r"([一-鿿]{2})化([祿權科忌])", sent):
                     if m.group(0) not in v["hua"] and m.group(1) in STARS:
-                        issues.append({"section": s.key, "sentence": sent.strip(), "rule": f"「{m.group(0)}」不在生年、流年四化或自化裡"})
+                        issues.append({"section": s.key, "sentence": raw.strip(), "rule": f"「{m.group(0)}」不在生年、流年四化或自化裡"})
                 for m in re.finditer(r"([一-鿿]{2})自化([祿權科忌])", sent):   # 「巨門自化忌」：要真的是那顆星的離心自化
                     if m.group(1) in STARS and f"{m.group(1)}化{m.group(2)}" not in v["self_hua"]:
-                        issues.append({"section": s.key, "sentence": sent.strip(), "rule": f"盤上沒有「{m.group(0)}」"})
+                        issues.append({"section": s.key, "sentence": raw.strip(), "rule": f"盤上沒有「{m.group(0)}」"})
     # 去重
     seen, uniq = set(), []
     for i in issues:
@@ -370,6 +371,32 @@ def boundary_check(reading: "Reading", chart: ChartData | None = None) -> dict[s
                 if hit:
                     issues.append({"section": s.key, "sentence": sent.strip(), "rule": f"{topic}（命中「{hit}」）"})
     return {"ok": not issues, "issues": issues, "label": "越界檢查"}
+
+
+# 句子在講紫微（宮位、四化、大限、主星）：八字的十神／干支核對不套用（例如紫微的「七殺」是星，不是十神）
+_ZIWEI_SENT = re.compile(r"宮|化[祿權科忌]|大限|主星|紫微|斗數")
+
+
+def chat_check(text: str, charts: dict[str, ChartData], dropped: list[str] | None = None) -> dict[str, Any]:
+    """對話回覆的查核：盤面核對（對話裡的每張盤）＋越界檢查，規則與解讀相同；不多問 AI。
+    回覆沒有分段，整段當成一段；同時有八字與紫微時，講紫微的句子不拿去比八字的十神與干支。"""
+    from fortune.reading.report import Reading, Section
+    issues: list[dict[str, Any]] = []
+    for system, chart in charts.items():
+        r = Reading(system=system, system_zh=chart.system_zh, subject=chart.subject, persona="", disclaimer="",
+                    sections=[Section(key="chat", title="對話", text=text)])
+        for i in chart_check(r, chart)["issues"]:
+            if system == "bazi" and "ziwei" in charts and _ZIWEI_SENT.search(i["sentence"]):
+                continue
+            issues.append({**i, "system": system, "system_zh": chart.system_zh})
+    any_chart = next(iter(charts.values()), None)
+    cb = boundary_check(Reading(system="chat", system_zh="", subject="", persona="", disclaimer="",
+                                sections=[Section(key="chat", title="對話", text=text)]), any_chart)
+    cc = {"ok": not issues, "issues": issues, "label": "盤面核對"}
+    dropped = list(dropped or [])
+    passed = cc["ok"] and cb["ok"]
+    return {"passed": passed, "chart_check": cc, "boundary_check": cb, "dropped": dropped,
+            "summary": "命盤對照、邊界查核通過" if passed else "有需要留意的句子"}
 
 
 def run_checks(reading: "Reading", chart: ChartData) -> dict[str, Any]:

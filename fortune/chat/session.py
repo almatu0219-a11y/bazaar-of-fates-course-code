@@ -407,8 +407,13 @@ def chat(session_id: str | None, message: str, birth: BirthInput | None = None, 
         out = _mock_reply(sess, message)
     # 引用核對：回覆引用的 id 要真的存在
     valid_f = {f["id"] for c in sess["charts"].values() for f in c["facts"]}
+    dropped = [e for e in out["evidence"] if e not in valid_f] + [c for c in out["cards"] if not get_card(c)]
     out["evidence"] = [e for e in out["evidence"] if e in valid_f]
     out["cards"] = [c for c in out["cards"] if get_card(c)]
+    card_only = out.get("action") == "lookup" and not out.get("backend")   # 離線的名詞解釋：整段是知識卡原文，不是對本盤的宣稱
+    if out.get("action") != "refuse" and not card_only:  # 盤面核對＋越界檢查（與解讀同一套規則，不多問 AI）
+        from fortune.reading.checks import chat_check
+        out["checks"] = chat_check(out.get("reply", ""), _charts(sess), dropped)
     sess["history"] += [{"role": "user", "content": message}, {"role": "assistant", "content": out["reply"]}]
     _persist(sess["id"])
     charts = _charts(sess)

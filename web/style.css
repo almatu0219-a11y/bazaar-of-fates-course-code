@@ -972,3 +972,11 @@ input:focus, select:focus { outline: none; border-color: var(--gold); box-shadow
 .ask-outcome { width: 100%; resize: vertical; font: inherit; font-size: 0.85rem; }
 .natal-note { margin: 0 0 8px; }
 .natal-note .linkish { background: none; border: 0; padding: 0; color: var(--gold); text-decoration: underline; cursor: pointer; font: inherit; }
+
+/* 對話回覆的查核（命盤對照＋邊界查核） */
+.chat-checks { margin-top: 6px; font-size: 12px; line-height: 1.5; }
+.chat-checks.ok { color: var(--jade); }
+.chat-checks.bad { color: var(--cinnabar); background: var(--cinnabar-soft); border-radius: 6px; padding: 6px 8px; }
+.chat-checks ul { margin: 4px 0 0; padding-left: 18px; }
+.chat-checks .sent { display: block; color: var(--ink-soft); }
+.chat-checks .dropped { margin-top: 2px; opacity: .8; }

@@ -1572,6 +1572,18 @@ function renderSuggestions(list) {
     } })));
 }
 
+/** 對話回覆的查核（命盤對照＋邊界查核，與解讀同一套規則）：通過一行小字，有問題逐句列出 */
+function chatChecks(c) {
+  const issues = [...((c.chart_check || {}).issues || []).map((i) => ({ ...i, kind: `命盤對照${i.system_zh ? '（' + i.system_zh + '）' : ''}` })),
+    ...((c.boundary_check || {}).issues || []).map((i) => ({ ...i, kind: '邊界查核' }))];
+  const dropped = Array.isArray(c.dropped) ? c.dropped : [];
+  return el('div', { class: `chat-checks ${issues.length ? 'bad' : 'ok'}` },
+    issues.length === 0 ? el('div', { text: '✓ 命盤對照、邊界查核通過' })
+      : el('div', {}, el('div', { text: `⚠ 有 ${issues.length} 處需要留意（這幾句可能和命盤不符，請以命盤為準）：` }),
+        el('ul', {}, issues.map((i) => el('li', {}, el('b', { text: `${i.kind}：` }), `${i.rule}`, el('span', { class: 'sent', text: `「${i.sentence}」` }))))),
+    dropped.length > 0 && el('div', { class: 'dropped', text: `AI 引用了 ${dropped.length} 個不存在的依據，已略過。` }));
+}
+
 function chatMessage(role, text, extra = {}) {
   const win = $('#chat-window');
   const node = el('div', { class: `msg ${role}` },
@@ -1580,6 +1592,7 @@ function chatMessage(role, text, extra = {}) {
       Number(extra.cost_usd) > 0 && el('span', { class: 'cost', text: fmtUsd(extra.cost_usd), title: '這則回覆的模型費用' })),
     el('div', { class: 'msg-text', text }),
     extra.offline && el('div', { class: 'hint offline-hint', text: '⚠ 離線示範回覆，不是 AI。要 AI 回答請在「AI 設定」貼上金鑰並驗證。' }),
+    extra.checks && chatChecks(extra.checks),
     (extra.evidence || extra.cards) && evidenceBar(
       (extra.evidence || []).map((id) => ({ key: id, label: factLabel(id, [state.charts.bazi, state.charts.ziwei]), resolve: () => findFact(id, [state.charts.bazi, state.charts.ziwei]) })),
       extra.cards));
@@ -1649,7 +1662,7 @@ async function sendChat(message) {
       chatMessage('sys', `命盤：${txt}`);
       renderSessionLine();                         // 8-3：session 編號＋「刪除我的資料」
     }
-    chatMessage('bot', r.reply, { action: r.action, evidence: r.evidence, cards: r.cards, cost_usd: r.cost_usd, byok: r.byok, offline: r.action !== 'refuse' && !r.backend });
+    chatMessage('bot', r.reply, { action: r.action, evidence: r.evidence, cards: r.cards, cost_usd: r.cost_usd, byok: r.byok, offline: r.action !== 'refuse' && !r.backend, checks: r.checks });
   } catch (e) {
     pending.remove();
     if (e instanceof ApiError && e.status === 400 && e.code === 'refused') chatMessage('bot', e.data.reply || e.message, { action: 'refuse' });
