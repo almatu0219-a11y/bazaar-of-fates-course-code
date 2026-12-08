@@ -55,7 +55,15 @@ def test_combos():
 
 def test_table_fixes():
     assert H.SHA_HEALTH["地空"][:2] == ("丁", "陰火") and H.SHA_HEALTH["地劫"][:2] == ("丙", "陽火")
-    assert "流派不一" in H.STAR_HEALTH["七殺"][2]
+    # 十四主星陰陽五行・標準（使用者 2026-12 指定）
+    assert H.elements("七殺") == [("丁", "陰火"), ("庚", "陽金")]
+    assert H.elements("貪狼") == [("癸", "陰水"), ("甲", "陽木")]
+    assert H.elements("破軍") == [("癸", "陰水"), ("辛", "陰金")]
+    assert H.elements("廉貞") == [("丁", "陰火")] and H.elements("天梁") == [("戊", "陽土")] and H.elements("巨門") == [("癸", "陰水")]
+    assert {k: v[0][1] for k, v in H.STAR_ELEMENTS.items() if len(v) == 1} == {
+        "紫微": "陰土", "天機": "陰木", "太陽": "陽火", "武曲": "陰金", "天同": "陽水", "廉貞": "陰火", "天府": "陽土",
+        "太陰": "陰水", "巨門": "陰水", "天相": "陽水", "天梁": "陽土"}
+    assert all(not H.STAR_HEALTH[s][2] or "眼" in H.STAR_HEALTH[s][2] for s in H.STAR_HEALTH)   # 五行附註都拿掉了，只留左右眼的說明
     assert len(H.STAR_HEALTH) == 14 and len(H.SHA_HEALTH) == 6 and len(H.BODY_BY_BRANCH) == 12
 
 
@@ -113,6 +121,8 @@ def test_element_check():
     assert any("廉貞" in x and "丁火" in x for x in rules("廉貞屬土，主脾胃。"))
     assert any("七殺" in x for x in rules("七殺辛金主肺。"))
     assert rules("太陰火星同宮。") == []                     # 「火星」是星，不是太陰的五行
+    assert rules("七殺屬火，也屬金。") == [] and rules("貪狼甲木主肝。") == [] and rules("破軍辛金主牙齒。") == []   # 雙屬性兩個都對
+    assert any("廉貞" in x for x in rules("廉貞屬木，主肝。"))
 
 
 def test_liunian_sihua_follows_school_variant():

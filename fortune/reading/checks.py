@@ -269,19 +269,21 @@ def _liuren_issues(s, sent: str, chart: ChartData) -> list[dict[str, Any]]:
 
 
 def _element_issues(s, raw: str, sent: str) -> list[dict[str, Any]]:
-    """星曜五行要和本站健康表一致（例「廉貞屬土」「七殺辛金」會被抓）；只抓明確寫出天干或陰陽或「屬」的說法。"""
-    from fortune.ziwei.health import SHA_HEALTH, STAR_HEALTH, STEM_YY
-    table = {k: (v[0], v[1]) for k, v in STAR_HEALTH.items()} | {k: (v[0], v[1]) for k, v in SHA_HEALTH.items()}
+    """星曜五行要和本站標準一致（例「廉貞屬土」「七殺辛金」會被抓）；雙屬性的星（貪狼、七殺、破軍）兩個都算對。
+    只抓明確寫出天干、陰陽或「屬」的說法。"""
+    from fortune.ziwei.health import SHA_HEALTH, STAR_ELEMENTS, element_text, elements
+    names = list(STAR_ELEMENTS) + list(SHA_HEALTH)
     out = []
-    pat = (r"(" + "|".join(table) + r")(?:五行)?[（(]?(?:屬|為|是)?\s*"
+    pat = (r"(" + "|".join(names) + r")(?:五行)?[（(]?(?:屬|為|是)?\s*"
            r"(?:([甲乙丙丁戊己庚辛壬癸])([木火土金水])|([陰陽])([木火土金水])|(?<=屬)([木火土金水]))(?!星)")
     for m in re.finditer(pat, sent):
-        star, (stem, el) = m.group(1), table[m.group(1)]
+        star = m.group(1)
         got_stem, got_yy, got_el = m.group(2), m.group(4), m.group(3) or m.group(5) or m.group(6)
-        wrong = got_el != el[-1] or (got_stem and got_stem != stem) or (got_yy and got_yy != el[0])
-        if wrong:
+        ok = any(got_el == el[-1] and (not got_stem or got_stem == stem) and (not got_yy or got_yy == el[0])
+                 for stem, el in elements(star))
+        if not ok:
             out.append({"section": s.key, "sentence": raw.strip(),
-                        "rule": f"「{star}」的五行依本站健康表是{stem}{el[-1]}（{el}），不是{(got_stem or got_yy or '') + got_el}"})
+                        "rule": f"「{star}」的五行依本站標準是{element_text(star)}，不是{(got_stem or got_yy or '') + got_el}"})
     return out
 
 
