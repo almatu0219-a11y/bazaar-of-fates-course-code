@@ -38,7 +38,7 @@
             <button type="button" class="btn small" data-profile="import">匯入備份</button>
             <input type="file" class="profile-file" accept=".json,application/json" hidden>
           </div>
-          <small class="hint">名單只存在這個瀏覽器，不會上傳；清除瀏覽器資料前請先「匯出備份」。用「稱呼」當名字。</small>
+          <small class="hint">名單只存在這個瀏覽器，不會上傳；清除瀏覽器資料前請先「匯出備份」。</small>
         </div>
         <label class="kind-field">類型
           <select name="kind">
@@ -47,8 +47,7 @@
           </select>
           <small class="hint kind-hint" hidden>公司盤：日期填成立日（登記核准或開幕，固定用同一種），時間填開幕時辰；可排八字與紫微（紫微的宮位用公司的意思解讀）</small>
         </label>
-        <label>稱呼 <input name="name" placeholder="例：小美"></label>
-        <label>姓名 <input name="full_name" maxlength="12" placeholder="例：陳美玲（姓名學用）"><small class="hint">可留空；複姓或冠夫姓加空白：歐陽 娜娜</small></label>
+        <label>姓名 <input name="name" maxlength="20" placeholder="例：陳美玲"><small class="hint name-hint">名字只留在這台電腦：排盤、解讀都不會送出，只有排「姓名學」時才會送出。複姓或冠夫姓加空白：歐陽 娜娜</small></label>
         <label>出生日期 <input name="birth_date" type="date" required min="1900-01-01" max="2100-12-31"></label>
         <label>出生時間 <input name="birth_time" type="time"><small class="hint">不知道可留空</small></label>
         <label>或只知道時辰 <select name="shichen" class="shichen-select"></select><small class="hint">選了就照這個時辰排，不換算真太陽時</small></label>
@@ -215,7 +214,7 @@
               <button type="button" class="btn small" data-profile="delete">刪除</button>
             </div>
           </div>
-          <label>稱呼 <input name="name" placeholder="例：小明"></label>
+          <label>姓名 <input name="name" maxlength="20" placeholder="例：林小明"></label>
           <label>出生日期 <input name="birth_date" type="date" required min="1900-01-01" max="2100-12-31"></label>
           <label>出生時間 <input name="birth_time" type="time"><small class="hint">不知道可留空</small></label>
           <label>或只知道時辰 <select name="shichen" class="shichen-select"></select><small class="hint">選了就照這個時辰排，不換算真太陽時</small></label>

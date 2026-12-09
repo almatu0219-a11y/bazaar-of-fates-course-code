@@ -85,9 +85,13 @@
     'use strict';
     (function () {
       const MOCK = Boolean(window.MOCK_DATA);
-      const API = { castAll: '/api/cast/all', reading: '/api/reading' };
+      const API = { castAll: '/api/cast/all', cast: '/api/cast', reading: '/api/reading' };
       const $ = (sel, root = document) => root.querySelector(sel);
       const q = new URLSearchParams(location.search);
+      // 主頁「一頁式報告」把出生資料（含姓名）放在這台電腦的 localStorage 交過來，網址不帶個資；舊連結仍可用網址參數
+      let handoff = null;
+      try { handoff = JSON.parse(localStorage.getItem('bof.report') || 'null'); } catch { handoff = null; }
+      if (q.get('birth_date')) handoff = null;
       const root = $('#report');
       const status = $('#report-status');
       const setStatus = (t) => { if (status) status.textContent = t || ''; };
@@ -95,6 +99,7 @@
 
       // ---- 出生資料（query string → 契約格式）
       function birthFromQuery() {
+        if (handoff && handoff.birth && handoff.birth.birth_date) return { ...handoff.birth };
         // 真太陽時交給流派設定（網址帶的 school／overrides）；dst＝時區裡的日光節約小時數
         const b = { birth_date: q.get('birth_date') || '', tz_offset_hours: Number(q.get('tz') || q.get('tz_offset_hours') || 8) };
         const dst = Number(q.get('dst') || 0);
@@ -108,6 +113,7 @@
       /** 流派：?school=…&overrides={json} */
       function schoolPayload() {
         const out = {};
+        if (handoff) { if (handoff.school) out.school = handoff.school; if (handoff.overrides) out.overrides = handoff.overrides; return out; }
         const s = (q.get('school') || '').trim();
         if (s) out.school = s;
         try { const ov = JSON.parse(q.get('overrides') || 'null'); if (ov && typeof ov === 'object') out.overrides = ov; } catch { /* 忽略 */ }
@@ -152,6 +158,7 @@
         const hasName = Boolean(body.birth && body.birth.full_name && M.xingming);
         if (path === API.castAll) return { bazi: withSchool(M.bazi), ziwei: hasTime ? withSchool(M.ziwei) : null, ziwei_candidates: hasTime ? null : M.ziwei_candidates, xingming: hasName ? withSchool(M.xingming) : null, xingming_error: null,
           meihua: hasTime && M.meihua ? withSchool(M.meihua) : null, meihua_error: hasTime ? null : '梅花易數需要出生時辰：下卦與動爻都要加上時辰數，沒有時辰不硬猜', astrology: M.astrology ? withSchool(M.astrology) : null, xiaoliuren: M.xiaoliuren ? withSchool(M.xiaoliuren) : null, liuren: hasTime ? withSchool(M.liuren) : null, liuren_error: null };
+        if (path === API.cast && body.system === 'xingming') { if (!hasName) throw new ApiError(422, { error: 'needs_full_name', message: '姓名學需要完整姓名' }); return withSchool(M.xingming); }
         if (path === API.reading && body.system === 'meihua') {
           if (!hasTime) throw new ApiError(422, { error: 'needs_birth_time', system: 'meihua', message: '梅花易數需要出生時辰' });
           const r = M.reading_meihua;
@@ -180,7 +187,13 @@
 
       // ---- 版面
       const h2 = (text, small) => el('h2', {}, text, small && el('small', { text: small }));
-      const describe = (b) => `${b.kind === 'company' ? '🏢 ' : ''}${b.name || '命主'}・${b.birth_date}${b.shichen ? ' ' + b.shichen + '時' : b.birth_time ? ' ' + b.birth_time : '（時辰不明）'}${b.gender ? '・' + ({ male: '男', female: '女' })[b.gender] : ''}`;
+      const describe = (b) => `${b.kind === 'company' ? '🏢 ' : ''}${b.name || '命主'}・${b.birth_date}${b.shichen ? ' ' + b.shichen + '時' : b.birth_time ? ' ' + String(b.birth_time).slice(0, 5) : '（時辰不明）'}${b.gender ? '・' + ({ male: '男', female: '女' })[b.gender] : ''}`;
+      /** 送到伺服器的出生資料不帶姓名；只有姓名學才把姓名當 full_name 送出 */
+      const serverBirth = (b, xm = false) => { const o = { ...b }; const n = o.name || o.full_name; delete o.name; delete o.full_name; if (xm && n && o.kind !== 'company') o.full_name = n; return o; };
+      const displayName = (b) => b.name || b.full_name || '';
+      const localize = (obj, b) => { const n = displayName(b); if (!obj || typeof obj !== 'object' || !n) return obj;
+        if (typeof obj.subject === 'string') obj.subject = obj.subject.replace(/^[^・]*(?=・)/, n);
+        if (obj.birth && typeof obj.birth === 'object') obj.birth.name = n; return obj; };
       const costLine = (r) => !r || !r.backend ? '' : r.backend === 'mock' ? '離線示範' : `${r.byok === true ? '自帶金鑰・' : ''}${r.model || r.backend}`;
 
       function renderHead(birth, charts) {
@@ -243,7 +256,7 @@
 
       /** 姓名學：沒填姓名就整節不出；填了但排不出來（非中文、罕用字）就印原因 */
       function renderXingmingSection(chart, error, birth) {
-        if (!birth.full_name) return [];
+        if (!chart && !error) return [];                     // 沒有姓名（或公司盤）就不印姓名學
         if (!chart) return [h2('姓名學'), el('p', { class: 'err', text: `姓名學排不出來：${error || '沒有姓名學盤面。'}` })];
         return [h2('姓名學', chart.subject), renderXingming(chart, { bare: true })];
       }
@@ -290,7 +303,7 @@
         root.append(box);
         if (!charts[system]) { box.replaceChildren(h2(`${zh}解讀`), el('p', { class: 'err', text: `沒有${zh}命盤，略過解讀。` })); return null; }
         try {
-          const r = await request(API.reading, { system, birth, ...extra });
+          const r = localize(await request(API.reading, { system, birth: serverBirth(birth, system === 'xingming'), ...extra }), birth);
           box.replaceChildren(h2(`${zh}解讀`, [r.persona, costLine(r)].filter(Boolean).join('・')), ...renderReadingSection(r, charts, zh).flat().filter(Boolean));
           return r;
         } catch (e) {
@@ -310,7 +323,13 @@
         setStatus(`排盤中…${extra.llm ? '　AI：自帶金鑰（' + extra.llm.backend + '）' : ''}`);
         let data;
         try {
-          data = await request(API.castAll, { birth, ...schoolPayload() });
+          data = await request(API.castAll, { birth: serverBirth(birth), ...schoolPayload() });
+          for (const k of ['bazi', 'ziwei', 'meihua', 'astrology', 'xiaoliuren', 'liuren']) localize(data[k], birth);
+          const nm = displayName(birth);
+          if (!data.company_only && birth.kind !== 'company' && nm && /[\u4e00-\u9fff]/.test(nm)) {   // 姓名學：只有這一步送出姓名
+            try { data.xingming = localize(await request(API.cast, { system: 'xingming', birth: serverBirth(birth, true), ...schoolPayload() }), birth); }
+            catch (e) { data.xingming = null; data.xingming_error = explain(e); }
+          }
         } catch (e) {
           root.append(renderHead(birth, {}), el('p', { class: 'err', text: `排盤失敗：${explain(e)}` }));
           setStatus('排盤失敗');
@@ -345,7 +364,7 @@
         const r3 = charts.xingming ? await readingBlock('xingming', '姓名學', birth, charts, extra) : null;
         if (charts.meihua) await readingBlock('meihua', '梅花易數', birth, charts, extra);
         if (charts.astrology) await readingBlock('astrology', '西洋占星', birth, charts, extra);   // 12-6
-        if (charts.xiaoliuren && q.get('xiaoliuren') === '1') await readingBlock('xiaoliuren', '小六壬', birth, charts, extra);   // 小六壬解讀要網址帶 xiaoliuren=1（多一次 AI 費用）
+        if (charts.xiaoliuren && (handoff ? handoff.xiaoliuren : q.get('xiaoliuren') === '1')) await readingBlock('xiaoliuren', '小六壬', birth, charts, extra);   // 小六壬解讀要網址帶 xiaoliuren=1（多一次 AI 費用）
         if (charts.liuren) await readingBlock('liuren', '大六壬', birth, charts, extra);   // 大六壬（12-7）
         const disclaimer = (r1 && r1.disclaimer) || (r2 && r2.disclaimer) || (r3 && r3.disclaimer) || '本報告依命盤事實與程式規則產生，僅供參考，不構成醫療、投資、法律建議。';
         root.append(el('div', { class: 'report-foot' }, el('p', { class: 'disclaimer', text: disclaimer }), el('p', { class: 'hint', text: `我的命盤工作室・${new Date().toLocaleString('zh-TW', { hour12: false })} 產生${MOCK ? '・mock 模式（假資料）' : ''}` })));
