@@ -149,6 +149,7 @@
       <button class="tab" role="tab" data-tab="reading">解讀</button>
       <button class="tab" role="tab" data-tab="synastry">合盤</button>
       <button class="tab" role="tab" data-tab="chat">對話</button>
+      <button class="tab" role="tab" data-tab="journal" title="每個個案的大事紀與問事追蹤：記下當時的依據，日後回填有沒有發生">日誌</button>
       <button class="tab" role="tab" data-tab="ask" title="針對一件事起卦：梅花易數、小六壬、大六壬">問事</button>
     </nav>
 
@@ -251,6 +252,11 @@
         <input name="message" autocomplete="off" placeholder="問命理師一個問題…" required>
         <button type="submit" class="btn primary" id="chat-btn">送出</button>
       </form>
+    </section>
+
+    <!-- 驗證日誌：每個個案（名單裡的稱呼）一本，存在這個瀏覽器 -->
+    <section class="tab-panel" id="tab-journal" role="tabpanel">
+      <div id="journal-area" class="journal-area"></div>
     </section>
 
     <!-- 5. 問事：用問事當下的時間起卦（梅花易數、小六壬、大六壬），不動上方的出生資料 -->

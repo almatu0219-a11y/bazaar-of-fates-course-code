@@ -1000,3 +1000,35 @@ input:focus, select:focus { outline: none; border-color: var(--gold); box-shadow
 .health-block.compact h3 { font-size: 14px; }
 .health-block.compact .hint { font-size: 12px; }
 @media print { .health-item { break-inside: avoid; } .health-item ul { display: block; } }
+
+/* ---------------- 驗證日誌 ---------------- */
+.track-line { margin: 6px 0; }
+.journal-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 8px; }
+.journal-bar h3 { margin: 0 8px 0 0; }
+.journal-entry { margin: 10px 0; padding: 12px 14px; }
+.journal-entry.overdue { border-color: var(--cinnabar); }
+.journal-entry-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 0.82rem; }
+.journal-entry-head .linkish { margin-left: auto; }
+.journal-type { padding: 1px 8px; border-radius: 999px; border: 1px solid var(--line); }
+.journal-type.track { color: var(--gold); background: var(--gold-soft); }
+.journal-type.event { color: var(--jade); background: var(--jade-soft); }
+.journal-date { color: var(--ink-soft); }
+.journal-due { color: var(--cinnabar); }
+.journal-result { padding: 1px 8px; border-radius: 999px; background: var(--grey-soft); }
+.journal-result.r-準 { color: var(--jade); background: var(--jade-soft); }
+.journal-result.r-不準, .journal-result.r-沒發生 { color: var(--cinnabar); background: var(--cinnabar-soft); }
+.journal-result.r-部分準 { color: var(--gold); background: var(--gold-soft); }
+.journal-title { margin: 8px 0 4px; font-size: 1rem; }
+.journal-conclusion { margin: 4px 0; color: var(--ink-soft); }
+.journal-basis { margin: 6px 0; padding-left: 18px; font-size: 0.82rem; color: var(--ink-soft); }
+.journal-basis li { margin: 3px 0; }
+.journal-basis .linkish { margin-left: 6px; }
+.journal-fill { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; }
+.journal-fill input { flex: 1; min-width: 160px; }
+.journal-form { display: flex; flex-direction: column; gap: 8px; min-width: min(560px, 86vw); }
+.journal-form label { display: flex; flex-direction: column; gap: 3px; font-size: 0.85rem; }
+.journal-period { display: flex; gap: 10px; flex-wrap: wrap; }
+.journal-basis-head { display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; font-size: 0.85rem; }
+.journal-basis-box { max-height: 40vh; overflow: auto; }
+.journal-actions { display: flex; gap: 8px; }
+.journal-area .linkish, .journal-form .linkish { background: none; border: 0; padding: 0; color: var(--gold); text-decoration: underline; cursor: pointer; font: inherit; font-size: 0.8rem; }

@@ -194,6 +194,12 @@
 - `health`：問題和健康、流年、整體運勢有關時，附上紫微健康提醒（形狀同解讀的 `health`）。
 - `checks`：每則回覆由程式跑「盤面核對」（對話裡的每張盤）與「越界檢查」，規則與解讀相同，不多問 AI。形狀 `{passed, summary, chart_check: {ok, issues: [{system, system_zh, rule, sentence}]}, boundary_check: {ok, issues}, dropped}`；`dropped` 是 AI 引用了但不存在、已略過的 id。婉拒（refuse）與離線的名詞解釋（lookup）沒有 `checks`。
 
+### 驗證日誌 `POST /api/journal/basis`
+
+請求 `{birth, year, school?, overrides?}`，回 `{year, as_of, items: [{system, system_zh, id, label, value, note}], notes}`：以該年 7 月 1 日為「當時」排八字與紫微，挑出那一年的流年（`bazi.liunian.{YYYY}`、`ziwei.liunian.{YYYY}`）、當時的大運與大限（標籤改成「{YYYY} 年當時…」）、紫微流年四化飛入（`ziwei.overlay.{YYYY}.sihua`）與那一年的健康提醒。只排盤、不呼叫 AI；沒有時辰時只有八字，`notes` 會說明。年份早於出生年或不在 1900–2100 回 `400 bad_year`。
+
+日誌本身（大事紀、問事追蹤、回填結果）存在使用者瀏覽器的 `localStorage`（`bof.journal`），伺服器不保存；「匯出備份」的檔案第 2 版起帶 `journal`。對話回覆另帶 `evidence_facts: [{id, label, value}]`（引用依據的內容，給「加入追蹤」存快照）。
+
 ### SSE 範例
 
 ```

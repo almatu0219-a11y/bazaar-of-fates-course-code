@@ -156,6 +156,11 @@ class AllRequest(SchoolMixin):
     birth: BirthInput
 
 
+class JournalBasisRequest(SchoolMixin):
+    birth: BirthInput
+    year: int
+
+
 class ReadingRequest(SchoolMixin):
     system: str = "bazi"
     birth: BirthInput
@@ -301,6 +306,16 @@ def api_cast_all(req: AllRequest):
     except LiurenNeedsHour as e:
         out["liuren"], out["liuren_error"] = None, str(e)
     return out
+
+
+@app.post("/api/journal/basis")
+def api_journal_basis(req: JournalBasisRequest):
+    """驗證日誌：某一年盤上的相關依據（只排盤，不呼叫 AI）。日誌存在使用者的瀏覽器，這裡不保存。"""
+    from fortune.journal import year_basis
+    try:
+        return year_basis(req.birth, req.year, school=_school(req))
+    except ValueError as e:
+        return _err(400, "bad_year", str(e))
 
 
 @app.post("/api/reading")

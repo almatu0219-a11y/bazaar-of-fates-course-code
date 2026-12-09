@@ -18,6 +18,7 @@ const API = {
   persona: '/api/persona',
   consistency: '/api/consistency',
   usage: '/api/usage',
+  journalBasis: '/api/journal/basis',
   schools: '/api/schools',
   llmBackends: '/api/llm/backends',
   llmModels: '/api/llm/models',
@@ -106,6 +107,7 @@ function notice(message, kind = 'info') {
 function switchTab(name) {
   $$('.tab').forEach((t) => { const on = t.dataset.tab === name; t.classList.toggle('active', on); t.setAttribute('aria-selected', on); });
   $$('.tab-panel').forEach((p) => p.classList.toggle('active', p.id === `tab-${name}`));
+  if (name === 'journal') renderJournal();
 }
 
 function setBusy(btn, busy, label) {
@@ -265,6 +267,7 @@ async function mockRequest(path, body) {
     throw new ApiError(404, { error: 'not_found', message: `找不到知識卡 ${id}` });
   }
   if (path === API.cards) return Object.values(M.cards);
+  if (path === API.journalBasis) return { year: body.year, items: [], notes: ['mock 模式沒有後端，不會帶入依據'] };
   throw new ApiError(404, { error: 'not_found', message: `mock 沒有 ${path}` });
 }
 
@@ -588,6 +591,15 @@ function saveProfileFromForm(form, sel) {
   const list = loadProfiles();
   const i = list.findIndex((x) => x.name === p.name);
   if (i >= 0 && !confirm(`名單裡已經有「${p.name}」，要用目前的資料覆蓋嗎？`)) return;
+  // 同一份出生資料、名字不同：可能是改名 → 問一聲，是的話舊名換新名、驗證日誌一起搬
+  const same = ['kind', 'birth_date', 'birth_time', 'shichen', 'gender'];
+  const norm = (o, k) => (k === 'kind' ? (o.kind || 'person') : (o[k] || ''));
+  const old = i < 0 ? list.find((x) => same.every((k) => norm(x, k) === norm(p, k))) : null;
+  if (old && confirm(`「${p.name}」的出生資料跟名單裡的「${old.name}」一樣，這是改名嗎？\n按「確定」：把「${old.name}」改成「${p.name}」，驗證日誌一起搬過去。\n按「取消」：另存一筆新的。`)) {
+    list[list.indexOf(old)] = p;
+    if (saveProfiles(list)) { moveJournal(old.name, p.name); renderProfileSelects(sel, p.name); notice(`已把「${old.name}」改名為「${p.name}」。`, 'ok'); }
+    return;
+  }
   if (i >= 0) list[i] = p; else list.push(p);
   if (saveProfiles(list)) { renderProfileSelects(sel, p.name); notice(`已儲存「${p.name}」。`, 'ok'); }
 }
@@ -596,32 +608,43 @@ function deleteProfile(sel) {
   const name = sel.value;
   if (!name) { notice('請先從「已儲存的命盤」選一個人，再按刪除。', 'error'); return; }
   if (!confirm(`確定要從名單刪除「${name}」嗎？`)) return;
-  if (saveProfiles(loadProfiles().filter((x) => x.name !== name))) { renderProfileSelects(sel, ''); notice(`已從名單刪除「${name}」。`, 'ok'); }
+  const n = loadJournal().filter((e) => e.profile === name).length;
+  const dropLog = n > 0 && confirm(`「${name}」有 ${n} 筆驗證日誌，要一起刪除嗎？\n按「取消」會保留日誌（之後用同樣稱呼存回名單就會再看到）。`);
+  if (saveProfiles(loadProfiles().filter((x) => x.name !== name))) {
+    if (dropLog) saveJournal(loadJournal().filter((e) => e.profile !== name));
+    renderProfileSelects(sel, ''); notice(`已從名單刪除「${name}」${dropLog ? '和它的驗證日誌' : ''}。`, 'ok');
+  }
 }
 
 function exportProfiles() {
   const list = loadProfiles();
   if (!list.length) { notice('名單是空的，沒有東西可以匯出。', 'error'); return; }
-  const data = { type: 'bof-profiles', version: 1, exported_at: new Date().toISOString(), profiles: list };
+  const journal = loadJournal();
+  const data = { type: 'bof-profiles', version: 2, exported_at: new Date().toISOString(), profiles: list, journal };
   const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
   const a = el('a', { href: url, download: `命盤名單-${new Date().toISOString().slice(0, 10)}.json` });
   document.body.append(a);
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
-  notice(`已匯出 ${list.length} 筆命盤。檔案裡有家人朋友的生辰，請妥善保管，不要傳給別人。`, 'ok');
+  notice(`已匯出 ${list.length} 筆命盤、${journal.length} 筆驗證日誌。檔案裡有家人朋友的生辰與個案紀錄，請妥善保管，不要傳給別人。`, 'ok');
 }
 
 function importProfiles(text) {
   let raw;
   try { raw = JSON.parse(text); } catch { notice('這個檔案不是命盤名單的備份檔。', 'error'); return; }
   const incoming = (Array.isArray(raw) ? raw : (raw && Array.isArray(raw.profiles) ? raw.profiles : [])).map(cleanProfile).filter(Boolean);
-  if (!incoming.length) { notice('備份檔裡沒有可用的命盤。', 'error'); return; }
+  const logs = (raw && Array.isArray(raw.journal) ? raw.journal : []).map(cleanEntry).filter(Boolean);   // 第 2 版起有驗證日誌；舊檔沒有
+  if (!incoming.length && !logs.length) { notice('備份檔裡沒有可用的命盤。', 'error'); return; }
   const list = loadProfiles();
   const dup = incoming.filter((p) => list.some((x) => x.name === p.name)).length;
-  if (!confirm(`要匯入 ${incoming.length} 筆命盤嗎？${dup ? `其中 ${dup} 筆跟名單裡的同名，會用備份檔的資料覆蓋。` : ''}`)) return;
+  if (!confirm(`要匯入 ${incoming.length} 筆命盤${logs.length ? `、${logs.length} 筆驗證日誌` : ''}嗎？${dup ? `其中 ${dup} 筆命盤跟名單裡的同名，會用備份檔的資料覆蓋。` : ''}${logs.length ? '同一筆日誌（編號相同）會用備份檔的覆蓋。' : ''}`)) return;
   for (const p of incoming) { const i = list.findIndex((x) => x.name === p.name); if (i >= 0) list[i] = p; else list.push(p); }
-  if (saveProfiles(list)) { renderProfileSelects(); notice(`已匯入 ${incoming.length} 筆命盤。`, 'ok'); }
+  if (saveProfiles(list)) {
+    if (logs.length) { const cur = loadJournal(); for (const e of logs) { const i = cur.findIndex((x) => x.id === e.id); if (i >= 0) cur[i] = e; else cur.push(e); } saveJournal(cur); }
+    renderProfileSelects(); renderJournal();
+    notice(`已匯入 ${incoming.length} 筆命盤${logs.length ? `、${logs.length} 筆驗證日誌` : ''}。`, 'ok');
+  }
 }
 
 /** 接上一個表單的名單區塊（選單、儲存、刪除；第一個表單另有匯出／匯入） */
@@ -1335,6 +1358,8 @@ function renderReading(reading) {
       cost && el('span', { class: 'cost', text: cost, title: reading.usage && reading.usage.cache_read_tokens ? `快取讀取 ${fmtTok(reading.usage.cache_read_tokens)} tok` : null })),
     offlineBanner(reading),
     renderChecks(reading.checks),
+    trackButton(() => ({ question: state.readingFocus || `${reading.system_zh || ''}完整解盤`,
+      basis: resolveBasis((reading.sections || []).flatMap((s) => s.evidence || []), charts), source: '解盤' })),
     sectionCards(reading.sections, charts),
     healthBlock(reading.health),
     reading.disclaimer && el('p', { class: 'disclaimer', text: reading.disclaimer }),
@@ -1367,6 +1392,7 @@ async function requestReading(focus) {
   if (!llmGuard()) return;
   const body = { system: state.readingSystem, birth, ...schoolPayload(), ...llmPayload() };
   if (focus) body.focus = focus;
+  state.readingFocus = focus || '';
   const sentSchool = schoolCurrentInfo();
   setBusy(btn, true, '命理師思考中…');
   notice('');
@@ -1601,6 +1627,8 @@ function chatMessage(role, text, extra = {}) {
     extra.offline && el('div', { class: 'hint offline-hint', text: '⚠ 離線示範回覆，不是 AI。要 AI 回答請在「AI 設定」貼上金鑰並驗證。' }),
     extra.checks && chatChecks(extra.checks),
     extra.health && healthBlock(extra.health, { compact: true }),
+    extra.question && extra.action !== 'refuse' && trackButton(() => ({ question: extra.question,
+      basis: resolveBasis(extra.evidence || [], [{ facts: extra.evidence_facts || [] }, state.charts.bazi, state.charts.ziwei]), source: '對話' })),
     (extra.evidence || extra.cards) && evidenceBar(
       (extra.evidence || []).map((id) => ({ key: id, label: factLabel(id, [state.charts.bazi, state.charts.ziwei]), resolve: () => findFact(id, [state.charts.bazi, state.charts.ziwei]) })),
       extra.cards));
@@ -1670,7 +1698,7 @@ async function sendChat(message) {
       chatMessage('sys', `命盤：${txt}`);
       renderSessionLine();                         // 8-3：session 編號＋「刪除我的資料」
     }
-    chatMessage('bot', r.reply, { action: r.action, evidence: r.evidence, cards: r.cards, cost_usd: r.cost_usd, byok: r.byok, offline: r.action !== 'refuse' && !r.backend, checks: r.checks, health: r.health });
+    chatMessage('bot', r.reply, { action: r.action, evidence: r.evidence, cards: r.cards, cost_usd: r.cost_usd, byok: r.byok, offline: r.action !== 'refuse' && !r.backend, checks: r.checks, health: r.health, question: message, evidence_facts: r.evidence_facts });
   } catch (e) {
     pending.remove();
     if (e instanceof ApiError && e.status === 400 && e.code === 'refused') chatMessage('bot', e.data.reply || e.message, { action: 'refuse' });
@@ -1975,6 +2003,190 @@ async function showUsage() {
   } finally {
     if (link) link.removeAttribute('aria-busy');
   }
+}
+
+// ------------------------------------------------------------------ 驗證日誌（存在這個瀏覽器，不上傳；匯出名單時一起備份）
+// 每個個案（名單裡的稱呼）一本：大事紀（已發生的事）與問事追蹤（問了什麼、當時怎麼推、日後回填）。
+// 依據在記錄當下存一份快照（id＋標籤＋內容），以後規則改了，也看得到當初根據什麼。系統不會自動改規則。
+const JOURNAL_KEY = 'bof.journal';
+const JOURNAL_RESULTS = ['還在觀察', '準', '部分準', '不準', '沒發生'];
+const YM = /^\d{4}-\d{2}$/;
+const thisMonth = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; };
+const str = (v, n) => String(v ?? '').trim().slice(0, n);
+
+function cleanBasis(b) {
+  if (!b || typeof b !== 'object' || !b.id) return null;
+  return { system: str(b.system, 20), system_zh: str(b.system_zh, 20), id: str(b.id, 120), label: str(b.label, 120), value: str(b.value, 600) };
+}
+function cleanEntry(e) {
+  if (!e || typeof e !== 'object' || !['event', 'track'].includes(e.type) || !str(e.profile, 60) || !str(e.title, 300)) return null;
+  return {
+    id: str(e.id, 40) || `j${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`,
+    profile: str(e.profile, 60), type: e.type, created_at: str(e.created_at, 40), source: str(e.source, 10) || '手動',
+    date: YM.test(e.date || '') ? e.date : '', title: str(e.title, 300), conclusion: str(e.conclusion, 300),
+    period_from: YM.test(e.period_from || '') ? e.period_from : '', period_to: YM.test(e.period_to || '') ? e.period_to : '',
+    basis: (Array.isArray(e.basis) ? e.basis : []).map(cleanBasis).filter(Boolean).slice(0, 60),
+    result: JOURNAL_RESULTS.includes(e.result) ? e.result : '', result_note: str(e.result_note, 500), result_at: str(e.result_at, 40),
+  };
+}
+function loadJournal() {
+  try { const raw = JSON.parse(localStorage.getItem(JOURNAL_KEY) || '[]'); return Array.isArray(raw) ? raw.map(cleanEntry).filter(Boolean) : []; }
+  catch { return []; }
+}
+function saveJournal(list) {
+  try { localStorage.setItem(JOURNAL_KEY, JSON.stringify(list)); return true; }
+  catch { notice('無法儲存驗證日誌（瀏覽器可能關閉了網站資料儲存）。', 'error'); return false; }
+}
+function moveJournal(from, to) {
+  const list = loadJournal();
+  if (list.some((e) => e.profile === from)) saveJournal(list.map((e) => (e.profile === from ? { ...e, profile: to } : e)));
+}
+
+/** 目前個案：出生資料的「稱呼」，而且要在名單裡（日誌掛在名單的稱呼底下） */
+function journalOwner() {
+  const name = (($('#birth-form').elements.name || {}).value || '').trim();
+  return { name, saved: Boolean(name) && loadProfiles().some((p) => p.name === name) };
+}
+
+/** 回答引用的事實 id → 依據快照（找得到的才留） */
+function resolveBasis(ids, charts) {
+  const out = [];
+  for (const id of [...new Set(ids || [])]) {
+    const f = findFact(id, charts.filter(Boolean));
+    out.push(cleanBasis(f ? { system: id.split('.')[0], id, label: f.label, value: f.value }
+      : { system: id.split('.')[0], id, label: id, value: '（畫面上的命盤沒有這一條的內容，只記編號）' }));
+  }
+  return out.filter(Boolean);
+}
+
+/** 某一年盤上的相關依據（後端只排盤，不呼叫 AI） */
+async function fetchYearBasis(year) {
+  const birth = readBirth($('#birth-form'));
+  const r = await request(API.journalBasis, { method: 'POST', body: { birth, year: Number(year), ...schoolPayload() } });
+  return { items: (r.items || []).map(cleanBasis).filter(Boolean), notes: r.notes || [] };
+}
+
+function basisView(basis, onRemove) {
+  if (!basis.length) return el('p', { class: 'hint', text: '（沒有依據）' });
+  return el('ul', { class: 'journal-basis' }, basis.map((b, i) => el('li', {},
+    el('b', { text: `${b.system_zh || ({ bazi: '八字', ziwei: '紫微' })[b.system] || b.system}・${b.label}` }), `：${b.value}`,
+    onRemove && el('button', { type: 'button', class: 'linkish', text: '移除', onclick: () => onRemove(i) }))));
+}
+
+/** 「＋加入追蹤」：解盤、對話的回答下方 */
+function trackButton(getPrefill) {
+  return el('div', { class: 'track-line' }, el('button', { type: 'button', class: 'btn small', text: '＋加入驗證日誌追蹤',
+    title: '把這個問題、當時的依據和你的結論記下來，日後回填有沒有發生', onclick: () => openJournalDialog('track', getPrefill()) }));
+}
+
+/** 新增大事紀／追蹤的小視窗 */
+function openJournalDialog(type, prefill = {}) {
+  const owner = journalOwner();
+  if (!owner.saved) { notice(owner.name ? `「${owner.name}」還不在命盤名單裡，請先在出生資料按「儲存目前資料」，日誌才知道要記在誰底下。` : '請先在出生資料填「稱呼」並存進名單，再記驗證日誌。', 'error'); $('#birth-panel').open = true; return; }
+  let basis = [...(prefill.basis || [])];
+  const fromPrefill = basis.length > 0;
+  const box = el('div', { class: 'journal-basis-box' });
+  const status = el('p', { class: 'hint' });
+  const draw = () => clear(box).append(basisView(basis, (i) => { basis.splice(i, 1); draw(); }));
+  const pull = async (ym, replace) => {
+    if (!YM.test(ym || '')) return;
+    status.textContent = `正在帶入 ${ym.slice(0, 4)} 年的依據…`;
+    try {
+      const r = await fetchYearBasis(ym.slice(0, 4));
+      const have = new Set(basis.map((b) => b.id));
+      basis = replace ? r.items : basis.concat(r.items.filter((b) => !have.has(b.id)));
+      status.textContent = r.notes.join('；') || `已帶入 ${ym.slice(0, 4)} 年盤上的依據（流年、當時的大運／大限、紫微流年四化與健康提醒）。`;
+    } catch (e) { status.textContent = explainError(e); }
+    draw();
+  };
+  const isTrack = type === 'track';
+  const form = el('form', { class: 'journal-form' },
+    el('h3', { text: `${isTrack ? '新增問事追蹤' : '新增大事紀'}・${owner.name}` }),
+    isTrack
+      ? el('label', {}, '個案問的事', el('input', { name: 'title', required: true, maxlength: 300, value: prefill.question || '' }))
+      : el('label', {}, '發生年月', el('input', { name: 'date', type: 'month', required: true })),
+    !isTrack && el('label', {}, '發生了什麼', el('input', { name: 'title', required: true, maxlength: 300, placeholder: '例：換工作、搬家、開刀' })),
+    isTrack && el('div', { class: 'journal-period' },
+      el('label', {}, '預計應驗：從', el('input', { name: 'period_from', type: 'month', required: true })),
+      el('label', {}, '到', el('input', { name: 'period_to', type: 'month', required: true }))),
+    isTrack && el('label', {}, '我的結論（一句話）', el('input', { name: 'conclusion', required: true, maxlength: 300, placeholder: '例：2027 下半年資金壓力大，買房宜緩' })),
+    el('div', { class: 'journal-basis-head' }, el('b', { text: '當時盤上的依據（自動帶入，存的是當下的快照）' }),
+      fromPrefill && el('button', { type: 'button', class: 'linkish', text: '再加上預計年份的依據', onclick: () => pull(form.elements.period_from.value, false) })),
+    status, box,
+    el('div', { class: 'journal-actions' },
+      el('button', { type: 'submit', class: 'btn primary', text: '儲存' }),
+      el('button', { type: 'button', class: 'btn', text: '取消', onclick: () => $('#card-dialog').close() })));
+  const dateField = form.elements[isTrack ? 'period_from' : 'date'];
+  dateField.addEventListener('change', () => { if (!fromPrefill || !isTrack) pull(dateField.value, !isTrack || !fromPrefill); });
+  if (isTrack) form.elements.period_from.addEventListener('change', () => { const to = form.elements.period_to; if (!to.value || to.value < form.elements.period_from.value) to.value = form.elements.period_from.value; });
+  form.addEventListener('submit', (ev) => {
+    ev.preventDefault();
+    const fd = new FormData(form);
+    if (isTrack && fd.get('period_to') < fd.get('period_from')) { status.textContent = '「到」不能早於「從」。'; return; }
+    const entry = cleanEntry({ profile: owner.name, type, created_at: new Date().toISOString(), source: prefill.source || '手動',
+      date: isTrack ? thisMonth() : fd.get('date'), title: fd.get('title'), conclusion: fd.get('conclusion') || '',
+      period_from: fd.get('period_from') || '', period_to: fd.get('period_to') || '', basis, result: isTrack ? '還在觀察' : '' });
+    if (!entry) { status.textContent = '資料不完整。'; return; }
+    if (saveJournal(loadJournal().concat(entry))) { $('#card-dialog').close(); renderJournal(); notice(`已記到「${owner.name}」的驗證日誌。`, 'ok'); }
+  });
+  draw();
+  if (fromPrefill) status.textContent = `已帶入這則${prefill.source || ''}回答引用的 ${basis.length} 條依據。`;
+  openDialog(form);
+}
+
+const overdue = (e) => e.type === 'track' && e.period_to && e.period_to < thisMonth() && (!e.result || e.result === '還在觀察');
+
+function journalEntryCard(e) {
+  const isTrack = e.type === 'track';
+  const res = el('select', { name: 'result' }, JOURNAL_RESULTS.map((r) => el('option', { value: r, text: r })));
+  res.value = e.result || '還在觀察';
+  const note = el('input', { name: 'result_note', maxlength: 500, value: e.result_note, placeholder: '實際狀況（一句話）' });
+  const save = () => {
+    const list = loadJournal();
+    const i = list.findIndex((x) => x.id === e.id);
+    if (i < 0) return;
+    list[i] = { ...list[i], result: res.value, result_note: note.value.trim(), result_at: new Date().toISOString() };
+    if (saveJournal(list)) { renderJournal(); notice('已回填結果。', 'ok'); }
+  };
+  const del = () => { if (confirm(`確定刪除這筆${isTrack ? '追蹤' : '大事紀'}「${e.title}」嗎？`) && saveJournal(loadJournal().filter((x) => x.id !== e.id))) renderJournal(); };
+  return el('div', { class: `card journal-entry ${e.type}${overdue(e) ? ' overdue' : ''}` },
+    el('div', { class: 'journal-entry-head' },
+      el('span', { class: `journal-type ${e.type}`, text: isTrack ? '問事追蹤' : '大事紀' }),
+      el('span', { class: 'journal-date', text: isTrack ? `記錄 ${e.created_at.slice(0, 10)}・預計 ${e.period_from}～${e.period_to}` : e.date }),
+      overdue(e) && el('span', { class: 'journal-due', text: '⏰ 已過預計時間，請回填' }),
+      isTrack && e.result && e.result !== '還在觀察' && el('span', { class: `journal-result r-${e.result}`, text: e.result }),
+      el('button', { type: 'button', class: 'linkish', text: '刪除', onclick: del })),
+    el('p', { class: 'journal-title', text: e.title }),
+    e.conclusion && el('p', { class: 'journal-conclusion' }, el('b', { text: '我的結論：' }), e.conclusion),
+    el('details', { class: 'journal-basis-wrap' }, el('summary', { text: `當時的依據（${e.basis.length} 條${e.source && e.source !== '手動' ? `，來自${e.source}` : ''}）` }), basisView(e.basis)),
+    isTrack && el('div', { class: 'journal-fill' }, el('span', { text: '結果：' }), res, note,
+      el('button', { type: 'button', class: 'btn small', text: '儲存結果', onclick: save }),
+      e.result_at && el('span', { class: 'hint', text: `回填於 ${e.result_at.slice(0, 10)}` })));
+}
+
+function renderJournal() {
+  const area = $('#journal-area');
+  if (!area) return;
+  clear(area);
+  const owner = journalOwner();
+  if (!owner.saved) {
+    area.append(el('p', { class: 'empty', text: owner.name
+      ? `「${owner.name}」還不在命盤名單裡。請在上方出生資料按「儲存目前資料」，就能開始記這個人的驗證日誌。`
+      : '請先在上方出生資料選一個名單裡的人（或填好後存進名單），這裡會顯示他的驗證日誌。' }));
+    return;
+  }
+  const mine = loadJournal().filter((e) => e.profile === owner.name)
+    .sort((a, b) => (b.type === 'track' ? b.created_at.slice(0, 7) : b.date).localeCompare(a.type === 'track' ? a.created_at.slice(0, 7) : a.date) || b.created_at.localeCompare(a.created_at));
+  const due = mine.filter(overdue).length;
+  append(area,
+    el('div', { class: 'journal-bar' },
+      el('h3', { text: `${owner.name} 的驗證日誌` }),
+      el('span', { class: 'hint', text: `大事紀 ${mine.filter((e) => e.type === 'event').length} 筆・追蹤 ${mine.filter((e) => e.type === 'track').length} 筆` }),
+      el('button', { type: 'button', class: 'btn small', text: '＋大事紀', onclick: () => openJournalDialog('event') }),
+      el('button', { type: 'button', class: 'btn small', text: '＋問事追蹤', onclick: () => openJournalDialog('track') })),
+    due > 0 && el('p', { class: 'notice error', text: `有 ${due} 筆追蹤已過預計時間，還沒回填結果。` }),
+    el('p', { class: 'hint', text: '日誌只存在這個瀏覽器；換電腦或清除瀏覽器資料前，請在出生資料按「匯出備份」（名單與日誌一起備份）。' }),
+    mine.length ? mine.map(journalEntryCard) : el('p', { class: 'empty', text: '還沒有記錄。可以按上面的按鈕新增，或在解讀、對話的回答下方按「＋加入驗證日誌追蹤」。' }));
 }
 
 function init() {
