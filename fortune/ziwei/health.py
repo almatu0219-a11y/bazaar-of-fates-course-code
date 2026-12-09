@@ -141,7 +141,7 @@ LEVEL_ORDER = ("重點關注", "正式提醒", "觀察", "天生體質", "待確
 RULES_VERSION = "健康提醒引動判定規則 V1.0"
 
 
-def health_facts(c, cur, year: int, variant: str, *, company: bool = False) -> list:
+def health_facts(c, cur, year: int, variant: str, *, company: bool = False, next_year=None) -> list:
     """回傳 ziwei.health.* 事實（group「健康」），依「健康提醒引動判定規則 V1.0」（使用者 2026-12 定版）：
     - 化忌決定是否成立：大限或流年化忌實際飛入本命、大限、流年的命宮、疾厄宮、父母宮 → 正式提醒。
       單純坐守的生年化忌、自化忌不算飛宮引動，只記錄。
@@ -155,7 +155,9 @@ def health_facts(c, cur, year: int, variant: str, *, company: bool = False) -> l
     - 天生體質：本命命疾父三宮獨立呈現（疾厄宮一定列，命宮、父母宮有化忌、煞曜或不利主星才列）。
     - 重複：同一顆化忌被大限、流年同時引動只建一個事件，分列兩個來源；同宮多顆煞曜是同一事件的多項證據；
       不同化忌星落在同一宮，各自保留原始紀錄，合成同一宮位事件。
-    - 資料完整性：性別未填 → 大限待確認；尚未起大限不算缺漏；化忌星不在盤上 → 不推定引動。公司盤不套用。"""
+    - 資料完整性：性別未填 → 大限待確認；尚未起大限不算缺漏；化忌星不在盤上 → 不推定引動。公司盤不套用。
+    - 年份：今年（year、cur）一定判定；next_year＝(明年, 明年的大限宮) 時，明年用同一套規則另外判定（流年四化、羊陀、大限都換成明年的）。
+      事實 id 帶年份：ziwei.health.alert.<年>.<本命宮>、ziwei.health.watch.<年>.<本命宮>；天生體質只列一次。"""
     from fortune.chart import Fact
     from fortune.ziwei import engine as Z
     if company:
@@ -165,9 +167,6 @@ def health_facts(c, cur, year: int, variant: str, *, company: bool = False) -> l
     birth_ji = {s for p in c.palaces for s, h in p.hua.items() if h == "化忌"}
     life_b = Z.BRANCHES.index(c.palace("命宮").branch)
     name_at = lambda life, b: Z.PALACE_NAMES[(life - b) % 12]           # noqa: E731 — 命宮在 life 時，地支 b 是哪一宮
-    ys = Z.STEMS[(year - 4) % 10]
-    yb = (year - 4) % 12
-    yr_title = f"{year} 流年"
     how = (f"{RULES_VERSION}：化忌決定是否成立（大限或流年化忌飛入本命、大限、流年的命宮、疾厄宮、父母宮）；"
            "煞曜決定關注程度（同宮為強加重、對宮為中度、三合為輔助）；只有煞曜列為觀察；本命另列天生體質；"
            "同一顆化忌被大限、流年同時引動只算一件。僅作傳統命理觀察，不是疾病診斷、發病時間或必然災厄。")
@@ -199,90 +198,104 @@ def health_facts(c, cur, year: int, variant: str, *, company: bool = False) -> l
         return lines
 
     out: list = []
-    # ---- 資料完整性
-    pending = []
-    if cur is None and "gender" in (c.missing or []):
-        pending.append("性別未填，大限方向無法判定，大限化忌與大限三宮標示待確認（流年照常判定）")
-    # ---- 指定宮位：本命、大限、流年各自的命疾父三宮（地支 → 角色）
-    roles: dict[int, list[str]] = {}
-    layers = [("本命", life_b)] + ([(f"大限（{cur.daxian[0]}–{cur.daxian[1]} 歲）", Z.BRANCHES.index(cur.branch))] if cur else []) \
-        + [(yr_title, yb)]
-    for title, lb in layers:
-        for name in TARGETS:
-            roles.setdefault((lb - Z.PALACE_NAMES.index(name)) % 12, []).append(f"{title}{name}")
-    # ---- 化忌原始紀錄：每顆化忌星一筆，大限、流年是同一顆就合成一筆、分列來源
-    sources: dict[str, list[str]] = {}
-    if cur:
-        sources.setdefault(Z.sihua_for(cur.stem, variant)[3], []).append("大限")
-    sources.setdefault(Z.sihua_for(ys, variant)[3], []).append(yr_title)
-    for star, src in list(sources.items()):
-        if star not in star_b:
-            pending.append(f"{'、'.join(src)}化忌星「{star}」不在盤上，缺少飛宮資料，不推定引動")
-            del sources[star]
-    # ---- 大限、流年的羊陀（依宮干／年干的祿存起），落在哪一宮
-    flow_sha: dict[int, list[str]] = {}
-    for title, stem in ([("大限", cur.stem)] if cur else []) + [(yr_title, ys)]:
-        lu = Z._LUCUN[stem]
-        flow_sha.setdefault((lu + 1) % 12, []).append(f"{title}擎羊")
-        flow_sha.setdefault((lu - 1) % 12, []).append(f"{title}陀羅")
-    # ---- 正式提醒／重點關注：依飛入宮位合成宮位事件，各化忌保留原始紀錄
-    hit: dict[int, list[tuple[str, list[str]]]] = {}
-    for star, src in sources.items():
-        if star_b[star] in roles:
-            hit.setdefault(star_b[star], []).append((star, src))
-    for b, recs in hit.items():
-        p = at[b]
-        natal = name_at(life_b, b)
-        ji_stars = {s for s, _ in recs}
-        opp, tri = at[(b + 6) % 12], [at[(b + 4) % 12], at[(b + 8) % 12]]
-        layer_roles = [r for r in roles[b] if not r.startswith("本命")]
-        overlap = any(r.startswith("大限") for r in layer_roles) and any(r.startswith(yr_title) for r in layer_roles)
-        same = [f"{s}同宮" for s in sha_in(p)] + [f"{s}同宮" for s in flow_sha.get(b, [])]
-        strong = list(same)
-        if overlap and same:
-            strong.append("大限、流年疊宮且有煞曜同宮")
-        if len(same) + len(bad_in(p)) >= 2:
-            strong.append("多項不利結構集中於此宮")
-        medium = [f"{s}會照（對宮{opp.name}）" for s in sha_in(opp)] + [f"不利主星{s}同宮" for s in bad_in(p)]
-        aux = [f"{s}會照（三合{q.name}）" for q in tri for s in sha_in(q)]
-        aux += [f"組合「{k.name}」" for k in _combos(stars_of(p), ji_stars, set(sha_in(p)), p.branch)]
-        level = "重點關注" if strong else "正式提醒"          # 只有強加重才升級；中度、輔助參考附在正式提醒後面
-        head = level + ("" if strong else ("＋中度參考" if medium else "") + ("＋輔助參考" if aux else ""))
-        ji_txt = "、".join(f"{s}化忌（{'、'.join(src)}）" for s, src in recs)
-        sit = sit_ji(p)
-        structure = [
-            f"提醒層級：{head}",
-            f"引動原因：{ji_txt}飛入此宮" + (f"（另有坐守{'、'.join(sit)}，坐守不算飛宮引動）" if sit else ""),
-            "化忌來源：" + "、".join(f"{s}化忌來自{'與'.join(src)}" for s, src in recs),
-            f"飛入宮位：{p.stem}{p.branch}宮，為{'、'.join(roles[b])}，對應本命{natal}",
-            "煞曜加重證據：" + ("／".join(x for x in (
-                "強加重－" + "、".join(strong) if strong else "", "中度參考－" + "、".join(medium) if medium else "",
-                "輔助參考－" + "、".join(aux) if aux else "") if x) or "無（不加重）"),
-            f"三方四正關係：對宮{opp.name}{('有' + '、'.join(sha_in(opp))) if sha_in(opp) else '無煞曜'}，"
-            f"三合{tri[0].name}{('有' + '、'.join(sha_in(tri[0]))) if sha_in(tri[0]) else '無煞曜'}、"
-            f"三合{tri[1].name}{('有' + '、'.join(sha_in(tri[1]))) if sha_in(tri[1]) else '無煞曜'}",
-            "大限與流年重疊：" + ("是，同一顆化忌由大限與流年同時引動，算同一事件" if any(len(src) > 1 for _, src in recs)
-                              else "是，此宮同時是大限與流年的指定宮位" if overlap else "否"),
-            "判定依據與資料完整性：" + ("本命、大限、流年資料完整" if not pending else "；".join(pending)),
-        ]
-        value = (f"{head}：{'、'.join(p.major) or '空宮'}（{p.stem}{p.branch}）＋{ji_txt}；宮位：{'、'.join(roles[b])}"
-                 + (f"；強加重：{'、'.join(strong)}" if strong else "") + (f"；中度參考：{'、'.join(medium)}" if medium else "")
-                 + (f"；輔助參考：{'、'.join(aux)}" if aux else ""))
-        out.append(Fact(id=f"ziwei.health.alert.{natal}", group="健康", label=f"化忌引動・本命{natal}（{p.branch}）",
-                        value=value, note="；".join(structure + health_lines(p, ji_stars)) + "。" + DISCLAIMER, how=how))
-    # ---- 觀察區：大限、流年的命疾父三宮只有煞曜或不利主星，沒有化忌引動
-    for b, rs in roles.items():
-        time_roles = [r for r in rs if not r.startswith("本命")]
-        if b in hit or not time_roles:
-            continue
-        p = at[b]
-        found = [f"{s}同宮" for s in sha_in(p)] + [f"{s}同宮" for s in flow_sha.get(b, [])] + [f"不利主星{s}" for s in bad_in(p)]
-        if found:
+    pending_all: list[str] = []
+
+    def timed(year: int, cur) -> list:
+        """某一年（流年＋當年的大限）的正式提醒與觀察。"""
+        ys = Z.STEMS[(year - 4) % 10]
+        yb = (year - 4) % 12
+        yr_title = f"{year} 流年"
+        out: list = []
+        # ---- 資料完整性
+        pending = []
+        if cur is None and "gender" in (c.missing or []):
+            pending.append("性別未填，大限方向無法判定，大限化忌與大限三宮標示待確認（流年照常判定）")
+        # ---- 指定宮位：本命、大限、流年各自的命疾父三宮（地支 → 角色）
+        roles: dict[int, list[str]] = {}
+        layers = [("本命", life_b)] + ([(f"大限（{cur.daxian[0]}–{cur.daxian[1]} 歲）", Z.BRANCHES.index(cur.branch))] if cur else []) \
+            + [(yr_title, yb)]
+        for title, lb in layers:
+            for name in TARGETS:
+                roles.setdefault((lb - Z.PALACE_NAMES.index(name)) % 12, []).append(f"{title}{name}")
+        # ---- 化忌原始紀錄：每顆化忌星一筆，大限、流年是同一顆就合成一筆、分列來源
+        sources: dict[str, list[str]] = {}
+        if cur:
+            sources.setdefault(Z.sihua_for(cur.stem, variant)[3], []).append("大限")
+        sources.setdefault(Z.sihua_for(ys, variant)[3], []).append(yr_title)
+        for star, src in list(sources.items()):
+            if star not in star_b:
+                pending.append(f"{'、'.join(src)}化忌星「{star}」不在盤上，缺少飛宮資料，不推定引動")
+                del sources[star]
+        # ---- 大限、流年的羊陀（依宮干／年干的祿存起），落在哪一宮
+        flow_sha: dict[int, list[str]] = {}
+        for title, stem in ([("大限", cur.stem)] if cur else []) + [(yr_title, ys)]:
+            lu = Z._LUCUN[stem]
+            flow_sha.setdefault((lu + 1) % 12, []).append(f"{title}擎羊")
+            flow_sha.setdefault((lu - 1) % 12, []).append(f"{title}陀羅")
+        # ---- 正式提醒／重點關注：依飛入宮位合成宮位事件，各化忌保留原始紀錄
+        hit: dict[int, list[tuple[str, list[str]]]] = {}
+        for star, src in sources.items():
+            if star_b[star] in roles:
+                hit.setdefault(star_b[star], []).append((star, src))
+        for b, recs in hit.items():
+            p = at[b]
             natal = name_at(life_b, b)
-            out.append(Fact(id=f"ziwei.health.watch.{natal}", group="健康", label=f"觀察・本命{natal}（{p.branch}）",
-                            value=f"觀察：{'、'.join(p.major) or '空宮'}（{p.stem}{p.branch}）＋{'、'.join(found)}；"
-                                  f"宮位：{'、'.join(time_roles)}；沒有大限或流年化忌引動，不列入正式提醒",
-                            note="；".join(health_lines(p, set())) + "。" + DISCLAIMER, how=how))
+            ji_stars = {s for s, _ in recs}
+            opp, tri = at[(b + 6) % 12], [at[(b + 4) % 12], at[(b + 8) % 12]]
+            layer_roles = [r for r in roles[b] if not r.startswith("本命")]
+            overlap = any(r.startswith("大限") for r in layer_roles) and any(r.startswith(yr_title) for r in layer_roles)
+            same = [f"{s}同宮" for s in sha_in(p)] + [f"{s}同宮" for s in flow_sha.get(b, [])]
+            strong = list(same)
+            if overlap and same:
+                strong.append("大限、流年疊宮且有煞曜同宮")
+            if len(same) + len(bad_in(p)) >= 2:
+                strong.append("多項不利結構集中於此宮")
+            medium = [f"{s}會照（對宮{opp.name}）" for s in sha_in(opp)] + [f"不利主星{s}同宮" for s in bad_in(p)]
+            aux = [f"{s}會照（三合{q.name}）" for q in tri for s in sha_in(q)]
+            aux += [f"組合「{k.name}」" for k in _combos(stars_of(p), ji_stars, set(sha_in(p)), p.branch)]
+            level = "重點關注" if strong else "正式提醒"          # 只有強加重才升級；中度、輔助參考附在正式提醒後面
+            head = level + ("" if strong else ("＋中度參考" if medium else "") + ("＋輔助參考" if aux else ""))
+            ji_txt = "、".join(f"{s}化忌（{'、'.join(src)}）" for s, src in recs)
+            sit = sit_ji(p)
+            structure = [
+                f"提醒層級：{head}",
+                f"引動原因：{ji_txt}飛入此宮" + (f"（另有坐守{'、'.join(sit)}，坐守不算飛宮引動）" if sit else ""),
+                "化忌來源：" + "、".join(f"{s}化忌來自{'與'.join(src)}" for s, src in recs),
+                f"飛入宮位：{p.stem}{p.branch}宮，為{'、'.join(roles[b])}，對應本命{natal}",
+                "煞曜加重證據：" + ("／".join(x for x in (
+                    "強加重－" + "、".join(strong) if strong else "", "中度參考－" + "、".join(medium) if medium else "",
+                    "輔助參考－" + "、".join(aux) if aux else "") if x) or "無（不加重）"),
+                f"三方四正關係：對宮{opp.name}{('有' + '、'.join(sha_in(opp))) if sha_in(opp) else '無煞曜'}，"
+                f"三合{tri[0].name}{('有' + '、'.join(sha_in(tri[0]))) if sha_in(tri[0]) else '無煞曜'}、"
+                f"三合{tri[1].name}{('有' + '、'.join(sha_in(tri[1]))) if sha_in(tri[1]) else '無煞曜'}",
+                "大限與流年重疊：" + ("是，同一顆化忌由大限與流年同時引動，算同一事件" if any(len(src) > 1 for _, src in recs)
+                                  else "是，此宮同時是大限與流年的指定宮位" if overlap else "否"),
+                "判定依據與資料完整性：" + ("本命、大限、流年資料完整" if not pending else "；".join(pending)),
+            ]
+            value = (f"{head}：{'、'.join(p.major) or '空宮'}（{p.stem}{p.branch}）＋{ji_txt}；宮位：{'、'.join(roles[b])}"
+                     + (f"；強加重：{'、'.join(strong)}" if strong else "") + (f"；中度參考：{'、'.join(medium)}" if medium else "")
+                     + (f"；輔助參考：{'、'.join(aux)}" if aux else ""))
+            out.append(Fact(id=f"ziwei.health.alert.{year}.{natal}", group="健康", label=f"{year} 年・化忌引動・本命{natal}（{p.branch}）",
+                            value=value, note="；".join(structure + health_lines(p, ji_stars)) + "。" + DISCLAIMER, how=how))
+        # ---- 觀察區：大限、流年的命疾父三宮只有煞曜或不利主星，沒有化忌引動
+        for b, rs in roles.items():
+            time_roles = [r for r in rs if not r.startswith("本命")]
+            if b in hit or not time_roles:
+                continue
+            p = at[b]
+            found = [f"{s}同宮" for s in sha_in(p)] + [f"{s}同宮" for s in flow_sha.get(b, [])] + [f"不利主星{s}" for s in bad_in(p)]
+            if found:
+                natal = name_at(life_b, b)
+                out.append(Fact(id=f"ziwei.health.watch.{year}.{natal}", group="健康", label=f"{year} 年・觀察・本命{natal}（{p.branch}）",
+                                value=f"觀察：{'、'.join(p.major) or '空宮'}（{p.stem}{p.branch}）＋{'、'.join(found)}；"
+                                      f"宮位：{'、'.join(time_roles)}；沒有大限或流年化忌引動，不列入正式提醒",
+                                note="；".join(health_lines(p, set())) + "。" + DISCLAIMER, how=how))
+        pending_all.extend(x for x in pending if x not in pending_all)
+        return out
+
+    out += timed(year, cur)
+    if next_year:
+        out += timed(*next_year)
     # ---- 天生體質：本命疾厄宮一定列，命宮、父母宮有坐守化忌、煞曜或不利主星才列
     for name in TARGETS:
         p = c.palace(name)
@@ -293,8 +306,8 @@ def health_facts(c, cur, year: int, variant: str, *, company: bool = False) -> l
         out.append(Fact(id=f"ziwei.health.natal.{name}", group="健康", label=f"天生體質・本命{name}（{p.branch}）",
                         value=f"天生體質：{'、'.join(p.major) or '空宮'}（{p.stem}{p.branch}）" + (f"＋{'、'.join(trig)}" if trig else ""),
                         note="；".join(health_lines(p, ji)) + "。" + DISCLAIMER, how=how))
-    if pending:
-        out.append(Fact(id="ziwei.health.pending", group="健康", label="健康判定・待確認", value="待確認：" + "；".join(pending),
+    if pending_all:
+        out.append(Fact(id="ziwei.health.pending", group="健康", label="健康判定・待確認", value="待確認：" + "；".join(pending_all),
                         note="資料不完整的部分不做正式判定，也不自行推論或補盤。", how=how))
     return out
 
@@ -330,14 +343,16 @@ def wants_health(question: str | None) -> bool:
 
 
 def reminders(facts: list) -> list[dict]:
-    """畫面用的健康提醒：重點關注 → 正式提醒 → 觀察 → 天生體質 → 待確認；每則附對應的卡。"""
+    """畫面用的健康提醒：正式清單（今年、明年各自重點關注在前）→ 觀察 → 天生體質 → 待確認；每則附年份與對應的卡。"""
     out = []
     for f in facts:
         if f.group != "健康":
             continue
         head = f.value.split("：", 1)[0]                      # 例「正式提醒＋中度參考」
         level = head.split("＋")[0]
+        y = _re.search(r"\.(\d{4})\.", f.id)
         out.append({"id": f.id, "level": level if level in LEVEL_ORDER else "正式提醒", "level_text": head, "label": f.label,
-                    "value": f.value.split("：", 1)[-1], "note": f.note, "cards": card_ids([f])})
-    out.sort(key=lambda r: LEVEL_ORDER.index(r["level"]))
+                    "year": int(y.group(1)) if y else None, "value": f.value.split("：", 1)[-1], "note": f.note, "cards": card_ids([f])})
+    group = lambda r: 0 if r["level"] in ("重點關注", "正式提醒") else LEVEL_ORDER.index(r["level"])   # noqa: E731
+    out.sort(key=lambda r: (group(r), r["year"] or 0, LEVEL_ORDER.index(r["level"])))   # 正式清單先今年後明年
     return out

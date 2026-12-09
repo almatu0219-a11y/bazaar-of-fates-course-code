@@ -43,7 +43,7 @@ def _put(c, branch, *stars, major=False):
 
 def test_1_ji_only_is_formal():
     c, sc = _clean()
-    a = _run(c, sc)["ziwei.health.alert.疾厄宮"]
+    a = _run(c, sc)["ziwei.health.alert.2026.疾厄宮"]
     assert a.value.startswith("正式提醒：") and "提醒層級：正式提醒；" in a.note
     assert "煞曜加重證據：無（不加重）" in a.note
 
@@ -51,14 +51,14 @@ def test_1_ji_only_is_formal():
 def test_2_ji_with_lingxing_same_palace_is_focus():
     c, sc = _clean()
     _put(c, "申", "鈴星")
-    a = _run(c, sc)["ziwei.health.alert.疾厄宮"]
+    a = _run(c, sc)["ziwei.health.alert.2026.疾厄宮"]
     assert a.value.startswith("重點關注：") and "強加重－鈴星同宮" in a.note
 
 
 def test_3_sha_in_opposite_is_formal_plus_medium():
     c, sc = _clean()
     _put(c, "寅", "火星")
-    a = _run(c, sc)["ziwei.health.alert.疾厄宮"]
+    a = _run(c, sc)["ziwei.health.alert.2026.疾厄宮"]
     assert a.value.startswith("正式提醒＋中度參考：") and "中度參考－火星會照（對宮父母宮）" in a.note
     assert "重點關注" not in a.value
 
@@ -66,7 +66,7 @@ def test_3_sha_in_opposite_is_formal_plus_medium():
 def test_4_sha_in_sanhe_is_formal_plus_aux():
     c, sc = _clean()
     _put(c, "子", "地空")
-    a = _run(c, sc)["ziwei.health.alert.疾厄宮"]
+    a = _run(c, sc)["ziwei.health.alert.2026.疾厄宮"]
     assert a.value.startswith("正式提醒＋輔助參考：") and "輔助參考－地空會照（三合兄弟宮）" in a.note
     assert "中度參考" not in a.value
 
@@ -76,9 +76,9 @@ def test_5_liunian_qisha_huoxing_dikong_without_ji_is_watch():
     _put(c, "午", "七殺", major=True)
     _put(c, "午", "火星", "地空")
     h = _run(c, sc)
-    w = h["ziwei.health.watch.交友宮"]
+    w = h["ziwei.health.watch.2026.交友宮"]
     assert w.value.startswith("觀察：") and "不利主星七殺" in w.value and "火星同宮" in w.value and "地空同宮" in w.value
-    assert "2026 流年命宮" in w.value and "ziwei.health.alert.交友宮" not in h
+    assert "2026 流年命宮" in w.value and "ziwei.health.alert.2026.交友宮" not in h
 
 
 def test_6_same_ji_from_daxian_and_liunian_is_one_event_two_sources():
@@ -99,13 +99,13 @@ def test_7_natal_sha_without_timed_ji_is_not_formal():
     h = _run(c, sc)
     assert not [i for i in h if i.startswith("ziwei.health.alert.")]
     assert h["ziwei.health.natal.命宮"].value.startswith("天生體質：") and "擎羊同宮" in h["ziwei.health.natal.命宮"].value
-    assert h["ziwei.health.watch.命宮"].value.startswith("觀察：")            # 丑也是流年疾厄宮 → 觀察，仍不是正式提醒
+    assert h["ziwei.health.watch.2026.命宮"].value.startswith("觀察：")            # 丑也是流年疾厄宮 → 觀察，仍不是正式提醒
 
 
 def test_8_gender_missing_daxian_pending_liunian_judged():
     c, sc = _clean(gender=None)
     h = _run(c, sc)
     assert h["ziwei.health.pending"].value.startswith("待確認：") and "性別未填" in h["ziwei.health.pending"].value
-    a = h["ziwei.health.alert.疾厄宮"]
+    a = h["ziwei.health.alert.2026.疾厄宮"]
     assert "廉貞化忌（2026 流年）" in a.value and "大限" not in a.value.split("；")[0]
     assert "判定依據與資料完整性：性別未填" in a.note

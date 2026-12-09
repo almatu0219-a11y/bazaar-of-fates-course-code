@@ -30,8 +30,8 @@ def _health(chart):
 def test_formal_reminder_needs_daxian_or_liunian_ji(zw):
     """規則 1、4：大限與 2026 流年的廉貞化忌都飛入本命疾厄宮 → 合成一件，分別記來源。"""
     h = _health(zw)
-    alerts = [f for f in h.values() if f.id.startswith("ziwei.health.alert.")]
-    assert [f.id for f in alerts] == ["ziwei.health.alert.疾厄宮"]
+    alerts = [f for f in h.values() if f.id.startswith("ziwei.health.alert.2026.")]
+    assert [f.id for f in alerts] == ["ziwei.health.alert.2026.疾厄宮"]
     v = alerts[0].value
     assert "廉貞化忌（大限、2026 流年）" in v and v.count("廉貞化忌") == 1
     # 規則 3：鈴星同宮、地劫會照 → 重點關注
@@ -46,8 +46,8 @@ def test_formal_reminder_needs_daxian_or_liunian_ji(zw):
 def test_sha_only_is_watch_not_formal(zw):
     """規則 2、3：只有煞曜（含七殺、流年羊陀疊加）＝觀察，不是正式提醒。"""
     watch = {f.id: f for f in _health(zw).values() if f.id.startswith("ziwei.health.watch.")}
-    assert "ziwei.health.watch.交友宮" in watch
-    v = watch["ziwei.health.watch.交友宮"].value
+    assert "ziwei.health.watch.2026.交友宮" in watch
+    v = watch["ziwei.health.watch.2026.交友宮"].value
     assert v.startswith("觀察") and "不利主星七殺" in v and "七殺同宮" not in v and "流年擎羊同宮" in v and "化忌" not in v.split("；")[0]
 
 
@@ -65,7 +65,7 @@ def test_pending_when_gender_missing():
     """規則 5：性別未填 → 大限部分待確認；流年照常判定。尚未起大限不算資料不足。"""
     h = _health(cast("ziwei", BirthInput(name="無", birth_date="1990-06-15", birth_time="10:00", place="台北"), today=TODAY))
     assert h["ziwei.health.pending"].value.startswith("待確認") and "性別未填" in h["ziwei.health.pending"].value
-    assert "大限" not in h["ziwei.health.alert.疾厄宮"].value.split("；")[0]
+    assert "大限" not in h["ziwei.health.alert.2026.疾厄宮"].value.split("；")[0]
     kid = _health(cast("ziwei", BirthInput(name="小孩", birth_date="2024-03-01", birth_time="10:00", gender="male", place="台北"), today=TODAY))
     assert "ziwei.health.pending" not in kid
 
@@ -166,3 +166,32 @@ def test_liunian_sihua_follows_school_variant():
     """流年四化（ziwei.liunian.*）照流派四化表：庚年天同化科、天相化忌（站台預設）。"""
     c = cast("ziwei", MEI, today=date(2030, 6, 1))
     assert "天相化忌" in c.fact("ziwei.liunian.2030").note and "天同化忌" not in c.fact("ziwei.liunian.2030").note
+
+
+def test_next_year_is_judged_separately(zw):
+    """健康提醒也看明年：明年用明年的流年四化與羊陀、明年歲數的大限，同一套規則另外判定。"""
+    h = _health(zw)
+    nxt = h["ziwei.health.alert.2027.疾厄宮"]
+    # 2027 丁未年：流年化忌是巨門（不在指定宮位），只剩大限廉貞化忌 → 來源只有大限
+    assert nxt.label.startswith("2027 年") and "廉貞化忌（大限）" in nxt.value and "2027 流年" in nxt.value
+    assert "ziwei.health.watch.2027.遷移宮" in h and "2027 流年命宮" in h["ziwei.health.watch.2027.遷移宮"].value
+    assert sum(1 for i in h if i.startswith("ziwei.health.natal.")) == 1          # 天生體質只列一次
+
+
+def test_next_year_uses_next_daxian_when_it_changes():
+    """明年跨進下一個大限時，明年改用新大限的宮干四化。"""
+    from fortune.ziwei import engine as Z
+    sc_c = Z.cast(MEI, school=__import__("fortune.school", fromlist=["resolve"]).resolve())
+    first_next = min((p for p in sc_c.palaces if p.daxian and p.daxian[0] > 37), key=lambda p: p.daxian[0])
+    age = first_next.daxian[0] - 1                   # 今年是舊大限最後一年，明年進新大限
+    cur, nxt = sc_c.current_daxian(age), sc_c.current_daxian(age + 1)
+    assert cur.name != nxt.name
+    facts = H.health_facts(sc_c, cur, 2026, "tongke_xiangji", next_year=(2027, nxt))
+    labels = " ".join(f.value for f in facts if f.id.startswith("ziwei.health.alert.2027."))
+    dx_ji = Z.sihua_for(nxt.stem, "tongke_xiangji")[3]
+    assert not labels or "大限" not in labels or f"{dx_ji}化忌" in labels
+
+
+def test_reminders_sorted_this_year_first(zw):
+    rs = [r for r in H.reminders(zw.facts) if r["level"] in ("重點關注", "正式提醒")]
+    assert [r["year"] for r in rs] == sorted(r["year"] for r in rs) and rs[0]["year"] == 2026
