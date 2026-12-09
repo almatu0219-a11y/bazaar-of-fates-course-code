@@ -145,6 +145,11 @@ def system_prompt(persona: Persona, system: str = "bazi", kind: str | None = Non
 {output_format(system, kind)}"""
 
 
+def ai_subject(chart: ChartData) -> str:
+    """送給 AI 的「命主」：不帶稱呼、姓名、出生地（個資不外送；畫面上的 subject 照舊顯示）。姓名學的字本身是排盤資料，另當別論。"""
+    return {"company": "本公司", "question": "問事人"}.get(chart_kind(chart), "命主")
+
+
 def user_prompt(chart: ChartData, cards: list[Card], dirs: list[Direction], focus: str | None = None) -> str:
     dir_lines = "\n".join(f"- {t}（{d.key}）：{d.direction}　理由：{d.reason}　相關事實：{', '.join(d.evidence)}"
                           for (k, t), d in zip(sections_for(chart.system, chart_kind(chart)), dirs))
@@ -153,7 +158,7 @@ def user_prompt(chart: ChartData, cards: list[Card], dirs: list[Direction], focu
         focus_line = f"\n\n所問之事：{focus}（六段都圍繞這件事回答，仍只用上面的事實與卡）"
     else:
         focus_line = f"\n\n命主特別想問：{focus}（請在相關段落多著墨，但仍只用上面的事實與卡）" if focus else ""
-    return f"""命主：{chart.subject}
+    return f"""命主：{ai_subject(chart)}
 系統：{chart.system_zh}
 流派：{chart.school.get('summary', '課程預設')}
 

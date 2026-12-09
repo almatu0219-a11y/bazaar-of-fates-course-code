@@ -51,3 +51,26 @@ def test_chat_allows_400_chars_and_20_cards():
     assert "400 字內" in fixed and "200 字內" not in fixed
     assert session.CHAT_CARD_LIMIT == 20
     assert context.count("【") > 20                      # 八字＋紫微各最多 20 張，另加健康卡
+
+
+def test_ai_prompt_has_no_name_or_place():
+    """送給 AI 的 prompt 不帶稱呼、姓名、出生地（姓名學除外：字本身是排盤資料）。"""
+    from datetime import date as _d
+    from fortune.birth import BirthInput as _B
+    from fortune.chart import cast as _cast
+    from fortune.knowledge.store import select_cards as _sel
+    from fortune.reading import hecan as _H
+    from fortune.reading.prompt import user_prompt as _up
+    from fortune.reading.sections import directions as _dirs
+    b = _B(name="阿美姐", full_name="王小美", birth_date="1990-06-15", birth_time="10:00", gender="female", place="台中")
+    for sys in ("bazi", "ziwei", "meihua", "astrology"):
+        c = _cast(sys, b, today=_d(2026, 12, 9))
+        up = _up(c, _sel(c), _dirs(c), "明年財運")
+        assert "阿美姐" not in up and "王小美" not in up and "命主：命主" in up
+        assert sys == "astrology" or "台中" not in up                 # 占星要出生地的經緯度排上升與宮位，是排盤資料
+        assert c.subject.startswith("阿美姐")                       # 畫面上照舊顯示稱呼
+    bz, zw = _cast("bazi", b, today=_d(2026, 12, 9)), _cast("ziwei", b, today=_d(2026, 12, 9))
+    hp = _H.user_prompt(bz, zw, [], _dirs(bz), _dirs(zw), None)
+    assert "阿美姐" not in hp and "台中" not in hp
+    co = _B(name="耀盛", kind="company", birth_date="2020-10-15", birth_time="09:00", gender="male")
+    assert "命主：本公司" in _up(_cast("bazi", co), [], _dirs(_cast("bazi", co)))

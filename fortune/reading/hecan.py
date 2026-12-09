@@ -116,7 +116,7 @@ def user_prompt(bz: ChartData, zw: ChartData, cards: list[Card], db: list[Direct
                      f"合參：{agreement(b.direction, z.direction)}")
     cards_text = "\n\n".join(c.brief() for c in cards) or "（無）"
     focus_line = f"\n\n命主特別想問：{focus}（請在相關段落多著墨，但仍只用上面的事實與卡）" if focus else ""
-    return f"""命主：{bz.subject}
+    return f"""命主：{P.ai_subject(bz)}
 系統：八字＋紫微斗數合參
 流派：八字 {bz.school.get('summary', '課程預設')}；紫微 {zw.school.get('summary', '課程預設')}
 
