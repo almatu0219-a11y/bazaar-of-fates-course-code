@@ -122,7 +122,7 @@ def _combos(stars: set[str], ji: set[str], sha: set[str], branch: str) -> list[C
                          f"荷爾蒙提早衰退、更年期症候群提前或嚴重貧血{extra}"))
     if {"廉貞", "貪狼"} <= stars and ({"廉貞", "貪狼"} & ji):
         out.append(Combo("jk.combo.lianzhen_tanlang", "廉貞貪狼同宮逢化忌",
-                         "廉貞木火相生、貪狼帶癸水，同宮逢化忌時往往不是單一器官問題，而是肝（木）火過旺燒灼腎水，"
+                         "廉貞屬陰火，貪狼兼具陽木與陰水；同宮逢化忌時，貪狼的木生廉貞的火、火旺又耗貪狼的水，往往不是單一器官問題，而是肝（木）火過旺燒灼腎水，"
                          "常見於長期熬夜引發的肝炎、免疫系統紊亂或荷爾蒙失調"))
     return out
 
