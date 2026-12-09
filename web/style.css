@@ -1047,3 +1047,22 @@ input:focus, select:focus { outline: none; border-color: var(--gold); box-shadow
 #reading-system-seg, #chart-system-seg { max-width: 100%; overflow-x: auto; }
 #reading-system-seg .seg-btn, #chart-system-seg .seg-btn { white-space: nowrap; padding: 6px 12px; flex: 0 0 auto; }
 .journal-form, .journal-form * { text-align: left; }
+
+/* ---------------- 驗證日誌統計 ---------------- */
+.journal-cat { padding: 1px 8px; border-radius: 999px; font-size: 0.78rem; background: var(--fx-soft); color: var(--fx); margin-left: 4px; }
+.stat-filters { display: flex; flex-wrap: wrap; gap: 12px; margin: 6px 0 10px; font-size: 0.85rem; }
+.stat-summary { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
+.stat-box { display: flex; flex-direction: column; align-items: center; min-width: 84px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; }
+.stat-box b { font-size: 1.15rem; color: var(--gold); }
+.stat-box span { font-size: 0.78rem; color: var(--ink-soft); }
+.stat-table-wrap { overflow-x: auto; }
+.stat-table { border-collapse: collapse; width: 100%; font-size: 0.82rem; }
+.stat-table th, .stat-table td { border-bottom: 1px solid var(--line-soft); padding: 5px 6px; text-align: center; white-space: nowrap; }
+.stat-table td.sig, .stat-table td.cats { text-align: left; white-space: normal; }
+.stat-table tbody tr { cursor: pointer; }
+.stat-table tr.few td { color: var(--ink-mute); }
+.stat-table td.good { color: var(--jade); font-weight: 600; }
+.stat-table td.bad { color: var(--cinnabar); font-weight: 600; }
+.stat-table tr.stat-detail { cursor: default; }
+.stat-items { margin: 4px 0; padding-left: 18px; text-align: left; font-size: 0.8rem; }
+.stat-table td.sig { min-width: 11em; }

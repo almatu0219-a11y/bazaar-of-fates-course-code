@@ -45,6 +45,7 @@ def test_chat_returns_evidence_contents():
     facts = {f["id"]: f for f in r["evidence_facts"]}
     assert [f["id"] for f in r["evidence_facts"]] == r["evidence"]
     assert all(f["label"] and f["value"] for f in facts.values())
+    assert all("note" in f for f in facts.values())                      # 說明也回傳（大運十神、大限四化在這裡，統計要用）
 
 
 def test_born_late_in_year_and_no_this_year_tag():

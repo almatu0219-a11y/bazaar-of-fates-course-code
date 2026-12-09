@@ -419,7 +419,8 @@ def chat(session_id: str | None, message: str, birth: BirthInput | None = None, 
     out["cards"] = [c for c in out["cards"] if get_card(c)]
     # 依據的內容（驗證日誌「加入追蹤」存快照用；重算年份的事實不在畫面上的命盤裡，所以一併回傳）
     by_id = {f["id"]: f for c in sess["charts"].values() for f in c["facts"]}
-    out["evidence_facts"] = [{"id": e, "label": by_id[e].get("label", ""), "value": by_id[e].get("value", "")} for e in out["evidence"]]
+    out["evidence_facts"] = [{"id": e, "label": by_id[e].get("label", ""), "value": by_id[e].get("value", ""), "note": by_id[e].get("note") or ""}
+                             for e in out["evidence"]]
     card_only = out.get("action") == "lookup" and not out.get("backend")   # 離線的名詞解釋：整段是知識卡原文，不是對本盤的宣稱
     if out.get("action") != "refuse" and not card_only:  # 盤面核對＋越界檢查（與解讀同一套規則，不多問 AI）
         from fortune.reading.checks import chat_check

@@ -208,7 +208,7 @@
 
 請求 `{birth, year, school?, overrides?}`，回 `{year, as_of, items: [{system, system_zh, id, label, value, note}], notes}`：以該年 7 月 1 日（出生或成立日在下半年就用那一天）為「當時」排八字與紫微，挑出那一年的流年（`bazi.liunian.{YYYY}`、`ziwei.liunian.{YYYY}`）、當時的大運與大限（標籤改成「{YYYY} 年當時…」）、紫微流年四化飛入（`ziwei.overlay.{YYYY}.sihua`）與那一年的健康提醒。只排盤、不呼叫 AI；沒有時辰時只有八字，`notes` 會說明。年份早於出生年或不在 1900–2100 回 `400 bad_year`。
 
-日誌本身（大事紀、問事追蹤、回填結果）存在使用者瀏覽器的 `localStorage`（`bof.journal`），伺服器不保存；「匯出備份」的檔案第 2 版起帶 `journal`。對話回覆另帶 `evidence_facts: [{id, label, value}]`（引用依據的內容，給「加入追蹤」存快照）。
+日誌本身（大事紀、問事追蹤、回填結果）存在使用者瀏覽器的 `localStorage`（`bof.journal`），伺服器不保存；「匯出備份」的檔案第 2 版起帶 `journal`。對話回覆另帶 `evidence_facts: [{id, label, value, note}]`（引用依據的內容，給「加入追蹤」存快照）。日誌分頁另有「統計（所有個案）」：前端從快照歸納引動類型（流年命宮、流年四化入本命某宮、大限與大限四化、健康提醒、八字流年與大運十神），數大事紀次數與追蹤回填的準／部分準／不準／沒發生，可依個人／公司、類別、系統篩選並匯出 CSV；只統計、不改規則。
 
 ### SSE 範例
 
