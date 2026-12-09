@@ -150,7 +150,7 @@ def health_facts(c, cur, year: int, variant: str, *, company: bool = False) -> l
       B 中度參考：對宮煞曜會照；被引動宮位有不利主星（七殺）。
       C 輔助參考：三合宮煞曜會照；相關的健康組合。
       D 不加重：與被引動宮位無直接關聯的煞曜。
-      有 A 或 B ＝重點關注；只有 C 或沒有＝正式提醒（C 只列為參考）。
+      有 A ＝重點關注；沒有 A 時是正式提醒，有 B、C 就標「正式提醒＋中度參考」「正式提醒＋輔助參考」。
     - 觀察：大限、流年的命疾父三宮只有煞曜或不利主星，沒有化忌引動，不列入正式提醒。
     - 天生體質：本命命疾父三宮獨立呈現（疾厄宮一定列，命宮、父母宮有化忌、煞曜或不利主星才列）。
     - 重複：同一顆化忌被大限、流年同時引動只建一個事件，分列兩個來源；同宮多顆煞曜是同一事件的多項證據；
@@ -246,11 +246,12 @@ def health_facts(c, cur, year: int, variant: str, *, company: bool = False) -> l
         medium = [f"{s}會照（對宮{opp.name}）" for s in sha_in(opp)] + [f"不利主星{s}同宮" for s in bad_in(p)]
         aux = [f"{s}會照（三合{q.name}）" for q in tri for s in sha_in(q)]
         aux += [f"組合「{k.name}」" for k in _combos(stars_of(p), ji_stars, set(sha_in(p)), p.branch)]
-        level = "重點關注" if strong or medium else "正式提醒"
+        level = "重點關注" if strong else "正式提醒"          # 只有強加重才升級；中度、輔助參考附在正式提醒後面
+        head = level + ("" if strong else ("＋中度參考" if medium else "") + ("＋輔助參考" if aux else ""))
         ji_txt = "、".join(f"{s}化忌（{'、'.join(src)}）" for s, src in recs)
         sit = sit_ji(p)
         structure = [
-            f"提醒層級：{level}",
+            f"提醒層級：{head}",
             f"引動原因：{ji_txt}飛入此宮" + (f"（另有坐守{'、'.join(sit)}，坐守不算飛宮引動）" if sit else ""),
             "化忌來源：" + "、".join(f"{s}化忌來自{'與'.join(src)}" for s, src in recs),
             f"飛入宮位：{p.stem}{p.branch}宮，為{'、'.join(roles[b])}，對應本命{natal}",
@@ -264,8 +265,9 @@ def health_facts(c, cur, year: int, variant: str, *, company: bool = False) -> l
                               else "是，此宮同時是大限與流年的指定宮位" if overlap else "否"),
             "判定依據與資料完整性：" + ("本命、大限、流年資料完整" if not pending else "；".join(pending)),
         ]
-        value = (f"{level}：{'、'.join(p.major) or '空宮'}（{p.stem}{p.branch}）＋{ji_txt}；宮位：{'、'.join(roles[b])}"
-                 + (f"；加重：{'、'.join(strong + medium)}" if strong or medium else ""))
+        value = (f"{head}：{'、'.join(p.major) or '空宮'}（{p.stem}{p.branch}）＋{ji_txt}；宮位：{'、'.join(roles[b])}"
+                 + (f"；強加重：{'、'.join(strong)}" if strong else "") + (f"；中度參考：{'、'.join(medium)}" if medium else "")
+                 + (f"；輔助參考：{'、'.join(aux)}" if aux else ""))
         out.append(Fact(id=f"ziwei.health.alert.{natal}", group="健康", label=f"化忌引動・本命{natal}（{p.branch}）",
                         value=value, note="；".join(structure + health_lines(p, ji_stars)) + "。" + DISCLAIMER, how=how))
     # ---- 觀察區：大限、流年的命疾父三宮只有煞曜或不利主星，沒有化忌引動
@@ -333,8 +335,9 @@ def reminders(facts: list) -> list[dict]:
     for f in facts:
         if f.group != "健康":
             continue
-        level = f.value.split("：", 1)[0]
-        out.append({"id": f.id, "level": level if level in LEVEL_ORDER else "正式提醒", "label": f.label,
+        head = f.value.split("：", 1)[0]                      # 例「正式提醒＋中度參考」
+        level = head.split("＋")[0]
+        out.append({"id": f.id, "level": level if level in LEVEL_ORDER else "正式提醒", "level_text": head, "label": f.label,
                     "value": f.value.split("：", 1)[-1], "note": f.note, "cards": card_ids([f])})
     out.sort(key=lambda r: LEVEL_ORDER.index(r["level"]))
     return out

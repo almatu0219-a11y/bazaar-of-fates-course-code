@@ -95,7 +95,7 @@ function healthBlock(list, { compact = false, openAll = false } = {}) {
   const item = (h, open) => {
     const lv = HEALTH_LEVELS[h.level] || HEALTH_LEVELS.正式提醒;
     return el('details', { class: `health-item ${lv.cls}`, open: openAll || open },
-      el('summary', {}, el('span', { class: 'lvl', text: `${lv.icon} ${h.level}` }), el('b', { text: h.label }), el('span', { class: 'val', text: h.value })),
+      el('summary', {}, el('span', { class: 'lvl', text: `${lv.icon} ${h.level_text || h.level}` }), el('b', { text: h.label }), el('span', { class: 'val', text: h.value })),
       el('ul', {}, String(h.note || '').split(/[；。]/).map((t) => t.trim()).filter(Boolean).map((t) => el('li', { text: t }))));
   };
   const formal = list.filter((h) => h.level === '重點關注' || h.level === '正式提醒');
@@ -107,7 +107,7 @@ function healthBlock(list, { compact = false, openAll = false } = {}) {
   };
   return el('div', { class: `card health-block${compact ? ' compact' : ''}` },
     el('h3', { text: `健康提醒（紫微・自訂健康表）${formal.length ? `・${formal.length} 項化忌引動` : '・目前沒有化忌引動'}` }),
-    el('p', { class: 'hint', text: '由程式依「健康提醒引動判定規則 V1.0」固定判定：大限或流年化忌飛入本命、大限、流年的命宮、疾厄宮、父母宮才是正式提醒；化忌落宮有煞曜同宮（強加重）或對宮會照、七殺同宮（中度）為重點關注，三合會照只作輔助參考。這是傳統命理的觀察，不是疾病診斷、發病時間或必然災厄，身體有狀況請以醫師檢查為準。' }),
+    el('p', { class: 'hint', text: '由程式依「健康提醒引動判定規則 V1.0」固定判定：大限或流年化忌飛入本命、大限、流年的命宮、疾厄宮、父母宮才是正式提醒；化忌落宮有煞曜同宮等強加重才是重點關注；對宮會照、七殺同宮標「中度參考」，三合會照標「輔助參考」。這是傳統命理的觀察，不是疾病診斷、發病時間或必然災厄，身體有狀況請以醫師檢查為準。' }),
     formal.map((h) => item(h, !compact)),
     group('觀察', '觀察：只有煞曜或不利主星，沒有化忌引動', '煞曜（羊陀火鈴空劫）與不利主星（七殺）不算引動，不列入正式提醒，可以多觀察。'),
     group('天生體質', '天生體質（本命）', '本命命宮、疾厄宮、父母宮的體質傾向，是天生的，不是提醒。'),
