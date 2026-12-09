@@ -35,7 +35,11 @@ def test_formal_reminder_needs_daxian_or_liunian_ji(zw):
     v = alerts[0].value
     assert "廉貞化忌（大限、2026 流年）" in v and v.count("廉貞化忌") == 1
     # 規則 3：鈴星同宮、地劫會照 → 重點關注
-    assert v.startswith("重點關注") and "鈴星同宮" in v and "會照" in v
+    assert v.startswith("重點關注") and "鈴星同宮" in v
+    note = alerts[0].note
+    for k in ("提醒層級：", "引動原因：", "化忌來源：", "飛入宮位：", "煞曜加重證據：", "三方四正關係：", "大限與流年重疊：", "判定依據與資料完整性："):
+        assert k in note                                     # V1.0 輸出格式八項
+    assert "強加重－鈴星同宮" in note and "輔助參考－地劫會照（三合田宅宮）" in note   # 三合只列輔助，不等同同宮
     assert "人形盤：申宮" in alerts[0].note and H.DISCLAIMER in alerts[0].note
 
 
@@ -44,7 +48,12 @@ def test_sha_only_is_watch_not_formal(zw):
     watch = {f.id: f for f in _health(zw).values() if f.id.startswith("ziwei.health.watch.")}
     assert "ziwei.health.watch.交友宮" in watch
     v = watch["ziwei.health.watch.交友宮"].value
-    assert v.startswith("觀察") and "七殺同宮" in v and "流年擎羊疊加" in v and "化忌" not in v.split("；")[0]
+    assert v.startswith("觀察") and "不利主星七殺" in v and "七殺同宮" not in v and "流年擎羊同宮" in v and "化忌" not in v.split("；")[0]
+
+
+def test_aggravation_grades():
+    """V1.0：三合會照只是輔助參考，不會讓正式提醒升成重點關注；七殺不等同四煞空劫。"""
+    assert "七殺" not in H.SHA_YAO and H.BAD_MAJOR == ("七殺",)
 
 
 def test_natal_is_constitution(zw):
