@@ -184,15 +184,17 @@
           <button type="button" class="seg-btn" data-system="xiaoliuren">小六壬</button>
           <button type="button" class="seg-btn" data-system="liuren">六壬</button>
         </div>
-        <div class="period-row" id="period-row" title="八字、紫微可以專門解讀國曆某個月或某一天">
+        <div class="period-row" id="period-row" title="八字、紫微可以專門解讀國曆某個月或某一天；紫微還可以看某個大限（十年）">
           <label>時段
             <select name="period_mode" id="period-mode">
               <option value="">整體（一生＋今年）</option>
               <option value="month">指定月份（國曆）</option>
               <option value="day">指定日期（國曆）</option>
+              <option value="daxian" id="period-daxian-opt">指定大限（紫微）</option>
             </select>
           </label>
           <input name="period" id="period-input" autocomplete="off" hidden>
+          <select name="period_daxian" id="period-daxian" hidden title="紫微大限只疊本命、大限、小限三層"></select>
         </div>
         <input name="focus" autocomplete="off" placeholder="想問的重點（可留空），例：今年換工作合適嗎？">
         <button type="submit" class="btn primary" id="reading-btn">請命理師解讀</button>

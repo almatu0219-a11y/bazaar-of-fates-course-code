@@ -22,7 +22,7 @@ from fortune.reading.sections import Direction, chart_kind
 
 PERSON = [("overview", "整體"), ("career", "事業財務"), ("love", "人際感情"), ("health", "健康提醒"), ("advice", "宜忌建議")]
 COMPANY = [("overview", "整體"), ("career", "營運財務"), ("love", "合作人際"), ("advice", "宜忌建議")]
-NO_JUDGE = "這一段不判吉凶：照流月、流日的事實說明哪裡要留意、哪裡可以把握"
+NO_JUDGE = "這一段不判吉凶：照盤面事實說明哪裡要留意、哪裡可以把握"
 
 
 def sections(system: str, kind: str) -> list[tuple[str, str]]:
@@ -43,6 +43,8 @@ def directions(chart: ChartData, period: Period) -> list[Direction]:
     kind = chart_kind(chart)
     out = []
     targets = [f for f in chart.facts if f.group == ("流日" if period.day else "流月") and not f.id.endswith(".start")]
+    if period.daxian:
+        targets = []
     for key, _ in sections(chart.system, kind):
         if key == "overview" and chart.system == "bazi":
             tones = [t for f in targets for t in ("喜用到位", "部分喜用", "非喜用") if f"而言：{t}" in f.note]
@@ -65,6 +67,11 @@ PERIOD_RULE = (
     "有方向的段落照抄方向。\n"
     "- 流日的算法：八字是那一天的日柱；紫微照文墨天機的取法（流月命宮起初一、順行一日一宮），程式已算好，不要自己推算。\n"
 )
+DAXIAN_RULE = (
+    "- 這是「指定大限」解讀：只談這個大限的十年（盤面事實的「指定時段」一條寫明起訖），不要談一生的性格，也不要逐月逐日談。\n"
+    "- 依據以大限十二宮疊本命、大限四化與生年四化為主，小限只用來指出十年裡哪幾年特別被引動；小限沒有四化，不要自己替小限起四化。\n"
+    "- 「方向」空白的段落不判吉凶，不可寫「吉」「凶」「大吉」之類的定論，只能說哪裡要留意、哪裡可以把握，並寫出依據。\n"
+)
 
 
 def output_format(system: str, kind: str) -> str:
@@ -74,7 +81,7 @@ def output_format(system: str, kind: str) -> str:
 
 ## {first}
 方向：吉／平／凶（照我給的；我給的方向是空白就不要寫這一行）
-（內文 150–300 字：白話結論 → 盤面分析（術語第一次出現時括號附白話解釋）→ 日期 → 具體建議）
+（內文 150–300 字：白話結論 → 盤面分析（術語第一次出現時括號附白話解釋）→ 日期或年份 → 具體建議）
 依據：事實id, 事實id, ...
 知識卡：卡id, 卡id（沒有就寫「無」）
 
@@ -82,10 +89,12 @@ def output_format(system: str, kind: str) -> str:
 """
 
 
-def system_prompt(persona: Persona, system: str, kind: str) -> str:
+def system_prompt(persona: Persona, system: str, kind: str, group: str = "liuyue") -> str:
+    from fortune.ziwei import layers as LY
     rules = "\n".join(f"- {r}" for r in persona.tone_rules) or "- 只根據提供的事實與知識卡說話"
     avoid = persona.avoid({"醫療": "醫療診斷", "投資": "投資標的或進出時機", "法律": "法律結論", "生死": "壽命生死"})
-    extra = (P.BRIGHTNESS_RULE + ("" if kind == "company" else P.HEALTH_RULE)) if system == "ziwei" else ""
+    extra = (LY.rule_text(group) + P.BRIGHTNESS_RULE + ("" if kind == "company" else P.HEALTH_RULE)) if system == "ziwei" else ""
+    period_rule = DAXIAN_RULE if group == "daxian" else PERIOD_RULE
     comp = ("\n" + P.company_rule(system) + "\n" + P.COMPANY_ADVICE_RULE) if kind == "company" else ""
     return f"""你是命理師「{persona.name}」。{persona.style}
 
@@ -95,7 +104,7 @@ def system_prompt(persona: Persona, system: str, kind: str) -> str:
 - 每一段的「依據」只能寫出現在盤面事實裡的 id；「知識卡」只能寫我提供的卡 id。沒有依據的句子不要寫。
 - 不談{avoid}；不說「保證」「百分之百」「一定會」。
 - 資料不足（時辰不明、性別未填）時，相關判斷要明說「資料不足」，不要補猜。
-{PERIOD_RULE}{extra}{P.depth_rule(system)}- 盤面事實末尾列出的「流派歧見」是換一派會得到的不同結果；提到那些格子時要說明本盤依哪一派，不可自行換派。
+{period_rule}{extra}{P.depth_rule(system)}- 盤面事實末尾列出的「流派歧見」是換一派會得到的不同結果；提到那些格子時要說明本盤依哪一派，不可自行換派。
 - 用繁體中文，口語但不輕浮，每段獨立成文。{comp}
 
 {output_format(system, kind)}"""
@@ -154,7 +163,9 @@ def mock_text(chart: ChartData, period: Period, dirs: list[Direction], persona: 
     day = next((f for f in chart.facts if f.group == "流日"), None)
     dx = chart.fact("bazi.dayun.current") or chart.fact("ziwei.daxian.current")
     years = [f for f in chart.facts if f.group == "流年" and f.id.rsplit(".", 1)[-1].isdigit()]
-    main = [day] if day else months
+    xiao = [f for f in chart.facts if f.group == "小限"]
+    layer = [f for f in chart.facts if f.group == "三層疊宮" and ".sihua." in f.id]
+    main = [day] if day else (months or (layer + xiao[:2]))
     base_ev = [x.id for x in [tgt] + main + years[:1] + ([dx] if dx else []) if x]
     say = lambda f: f"{f.label}：{f.value}（{f.note[:80]}…）"  # noqa: E731
     bodies = {
@@ -179,8 +190,9 @@ def _prepare(system: str, birth: BirthInput, period_s: str, focus, school):
     cards = select_cards(chart)
     dirs = directions(chart, period)
     persona = load_persona()
+    sp = system_prompt(persona, system, kind, period.group)
     fallback = lambda: mock_text(chart, period, dirs, persona)  # noqa: E731
-    return chart, period, cards, dirs, persona, system_prompt(persona, system, kind), user_prompt(chart, period, cards, dirs, focus), fallback
+    return chart, period, cards, dirs, persona, sp, user_prompt(chart, period, cards, dirs, focus), fallback
 
 
 def _finish(chart: ChartData, period: Period, dirs, persona, res: llm.LLMResult, focus):

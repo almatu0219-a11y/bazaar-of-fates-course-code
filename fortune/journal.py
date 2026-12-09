@@ -63,6 +63,7 @@ def _period_items(birth: BirthInput, period, school, notes: list[str]) -> list[d
         except NeedsBirthTime:
             continue                                   # 上面已經提醒過紫微要時辰
         for f in chart.facts:
-            if f.group in ("流月", "流日") and not f.id.endswith(".start"):
+            layer_hua = f.group == "三層疊宮" and ".sihua." in f.id      # 紫微三層的四化落點（十二宮疊法太長，不存）
+            if (f.group in ("流月", "流日") and not f.id.endswith(".start")) or layer_hua:
                 out.append({"system": system, "system_zh": chart.system_zh, "id": f.id, "label": f.label, "value": f.value, "note": f.note or ""})
     return out

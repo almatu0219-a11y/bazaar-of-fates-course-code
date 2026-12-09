@@ -650,8 +650,8 @@ def _ziwei_liuyue_facts(c, cur, year: int, rules, today: date) -> list[Fact]:
     natal_at = {Z.BRANCHES.index(p.branch): p for p in c.palaces}
     star_branch = {s: Z.BRANCHES.index(p.branch) for p in c.palaces for s in p.major + p.lucky + p.unlucky + p.other}
 
-    def where(b: int) -> str:
-        return f"流年{name_at(yb, b)}" + (f"＝大限{name_at(dl, b)}" if dl is not None else "") + f"＝本命{natal_at[b].name}"
+    def where(b: int) -> str:                      # 流月組只疊三層：流月、流年、大限（不接本命）
+        return f"流年{name_at(yb, b)}" + (f"＝大限{name_at(dl, b)}" if dl is not None else "")
 
     doujun = _ziwei_doujun(c, year, rules)
     if rules.liuyue_method == "doujun":
@@ -724,7 +724,7 @@ def _bazi_liuyue_facts(c, birth: BirthInput, year: int, favourable: list[str], t
     return out
 
 
-_HOW_ZW_LIURI = ("流日（文墨天機的取法）：以當月的流月命宮為農曆初一，之後順行一日一宮（初二下一宮…），得到流日命宮；"
+_HOW_ZW_LIURI = ("流日（文墨天機的取法；只疊流日、流月、流年三層）：以當月的流月命宮為農曆初一，之後順行一日一宮（初二下一宮…），得到流日命宮；"
                  "流日天干照萬年曆的日干支，流日四化依流日天干。閏月依紫微的閏月設定先決定歸哪一個流月，日數照農曆的日。")
 _LUNAR_DAY = ["初一", "初二", "初三", "初四", "初五", "初六", "初七", "初八", "初九", "初十",
               "十一", "十二", "十三", "十四", "十五", "十六", "十七", "十八", "十九", "二十",
@@ -759,7 +759,6 @@ def ziwei_liuri_facts(birth: BirthInput, day: date, school=None) -> list[Fact]:
     school = school or _resolve_school()
     rules = school.ziwei
     c = Z.cast(birth, school=school)
-    cur = c.current_daxian(_age_on(birth.birth_date, day, school.bazi.xusui_boundary))
     ly, n = ziwei_month_of(day, rules.leap_month)
     lday = LunarDate.from_solar_date(day.year, day.month, day.day).day
     yb = (ly - 4) % 12
@@ -767,13 +766,11 @@ def ziwei_liuri_facts(birth: BirthInput, day: date, school=None) -> list[Fact]:
     db = (mb + lday - 1) % 12                                  # 流日命宮：流月命宮起初一，順行一日一宮
     dp = E.day_pillar_of(datetime.combine(day, datetime.min.time()))
     name_at = lambda life, b: Z.PALACE_NAMES[(life - b) % 12]   # noqa: E731
-    dl = Z.BRANCHES.index(cur.branch) if cur else None
     natal_at = {Z.BRANCHES.index(p.branch): p for p in c.palaces}
     star_branch = {s: Z.BRANCHES.index(p.branch) for p in c.palaces for s in p.major + p.lucky + p.unlucky + p.other}
 
-    def where(b: int) -> str:
-        return (f"流月{name_at(mb, b)}＝流年{name_at(yb, b)}" + (f"＝大限{name_at(dl, b)}" if dl is not None else "")
-                + f"＝本命{natal_at[b].name}")
+    def where(b: int) -> str:                      # 流日組只疊三層：流日、流月、流年
+        return f"流月{name_at(mb, b)}＝流年{name_at(yb, b)}"
 
     fly = "、".join(f"{s}{h}入{where(star_branch[s])}" if s in star_branch else f"{s}{h}（盤上找不到這顆星）"
                    for s, h in zip(Z.sihua_for(dp.stem, rules.sihua_variant), Z.HUA_NAMES))
@@ -784,7 +781,7 @@ def ziwei_liuri_facts(birth: BirthInput, day: date, school=None) -> list[Fact]:
         label=f"{day:%Y/%m/%d} 流日（{lunar_text(day)}・{dp.gz}日）",
         value=f"流日命宮在{Z.BRANCHES[db]}＝{where(db)}",
         note=(f"屬 {ly} 流年農曆{_LUNAR_MONTH[n - 1]}，流月命宮在{Z.BRANCHES[mb]}，初一起算順行到{_LUNAR_DAY[lday - 1]}；"
-              f"宮內 {stars}；流日四化（{dp.stem}干）：{fly}" + ("" if cur else "（大限資料不足，不疊大限）")),
+              f"宮內 {stars}；流日四化（{dp.stem}干）：{fly}"),
         how=_HOW_ZW_LIURI)]
 
 

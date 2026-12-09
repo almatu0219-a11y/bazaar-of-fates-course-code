@@ -1267,6 +1267,7 @@ async function castAll(birth) {
     state.companyOnly = data.company_only || null;   // 公司盤：只有八字與紫微，其他系統顯示這句說明
     state.charts.bazi = data.bazi || null;
     state.charts.ziwei = data.ziwei || null;
+    if ($('#period-mode').value === 'daxian') updatePeriodRow();   // 換了盤，大限選單跟著換
     state.charts.meihua = data.meihua || null;    // 梅花易數：沒時辰時是 null，原因在 meihua_error
     state.meihuaError = data.meihua_error || null;
     state.charts.liuren = data.liuren || null;    // 大六壬（12-7）
@@ -1446,12 +1447,38 @@ function resetReadingFor(birth) {
 
 // 指定時段（國曆某月或某天）：只有八字、紫微；選了才出現輸入框
 const PERIOD_SYSTEMS = ['bazi', 'ziwei'];
+/** 紫微大限選單：從排好的紫微盤取十二個大限（年份、歲數），預設目前的大限 */
+function fillDaxianSelect() {
+  const sel = $('#period-daxian');
+  const list = ((state.charts.ziwei && state.charts.ziwei.payload && state.charts.ziwei.payload.luck) || {}).daxian || [];
+  const key = list.map((d) => (d.years || [])[0]).join(',');
+  if (sel.dataset.key === key) return list.length > 0;
+  sel.dataset.key = key;
+  clear(sel);
+  for (const d of list) {
+    if (!Array.isArray(d.years) || !d.years.length) continue;
+    sel.append(el('option', { value: `daxian:${d.years[0]}`, text: `${d.years[0]}–${d.years[1]} 年（${(d.ages || []).join('–')} 歲）${d.palace || ''}${d.current ? '・目前' : ''}` }));
+  }
+  const cur = list.find((d) => d.current);
+  if (cur && cur.years) sel.value = `daxian:${cur.years[0]}`;
+  return sel.options.length > 0;
+}
 function updatePeriodRow() {
-  const row = $('#period-row'), mode = $('#period-mode'), input = $('#period-input');
+  const row = $('#period-row'), mode = $('#period-mode'), input = $('#period-input'), dxSel = $('#period-daxian');
   const ok = PERIOD_SYSTEMS.includes(state.readingSystem);
   row.hidden = !ok;
+  const dxOk = state.readingSystem === 'ziwei';            // 大限三層（本命、大限、小限）只有紫微
+  $('#period-daxian-opt').hidden = !dxOk;
+  $('#period-daxian-opt').disabled = !dxOk;
+  if (!dxOk && mode.value === 'daxian') mode.value = '';
   const m = ok ? mode.value : '';
-  input.hidden = !m;
+  dxSel.hidden = m !== 'daxian';
+  input.hidden = !m || m === 'daxian';
+  if (m === 'daxian') {
+    fillDaxianSelect();
+    $('#reading-form').elements.focus.placeholder = '想問的重點（可留空），例：這十年適合創業嗎？';
+    return;
+  }
   if (!m) return;
   const type = m === 'day' ? 'date' : 'month';
   if (input.type !== type) { input.value = ''; input.type = type; }
@@ -1463,6 +1490,11 @@ function readPeriod() {
   if (!PERIOD_SYSTEMS.includes(state.readingSystem)) return '';
   const m = $('#period-mode').value, raw = $('#period-input').value;
   if (!m) return '';
+  if (m === 'daxian') {
+    if (state.readingSystem !== 'ziwei') return '';
+    if (!fillDaxianSelect()) throw new Error('要先排出紫微盤（需要出生時辰與性別）才能選大限。');
+    return $('#period-daxian').value;
+  }
   if (!String(raw).trim()) throw new Error(m === 'day' ? '請填要看的國曆日期，例：2027-03-15。' : '請填要看的國曆月份，例：2027-03。');
   const v = m === 'day' ? toYMD(raw) : toYM(raw);
   if (!v) throw new Error(m === 'day' ? '日期看不懂，請寫成像 2027-03-15 這樣。' : '月份看不懂，請寫成像 2027-03 這樣。');
@@ -2251,7 +2283,7 @@ function openJournalDialog(type, prefill = {}) {
   const pullEvent = () => { const w = eventWhen(); if (w) pull(form.elements.date.value, true, w); };
   if (isTrack) dateField.addEventListener('change', () => { if (!fromPrefill) pull(dateField.value, true); });
   else { dateField.addEventListener('change', pullEvent); form.elements.day.addEventListener('change', pullEvent); }
-  if (isTrack && prefill.period) { form.elements.period_from.value = prefill.period.slice(0, 7); form.elements.period_to.value = prefill.period.slice(0, 7); }
+  if (isTrack && /^\d{4}-\d{2}/.test(prefill.period || '')) { form.elements.period_from.value = prefill.period.slice(0, 7); form.elements.period_to.value = prefill.period.slice(0, 7); }
   if (isTrack) form.elements.period_from.addEventListener('change', () => { const to = form.elements.period_to; if (!to.value || to.value < form.elements.period_from.value) to.value = form.elements.period_from.value; });
   form.addEventListener('submit', (ev) => {
     ev.preventDefault();

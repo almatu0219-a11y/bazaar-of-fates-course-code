@@ -20,7 +20,7 @@ def test_doujun_default(mei):
     assert list(ly) == ["ziwei.liuyue.2026.start"] + [f"ziwei.liuyue.2026.{n:02d}" for n in range(1, 13)]
     # 小美生於農曆五月未時；2026 流年命宮在午 → 午起正月逆數到五月是寅，寅起子時順數到未時是酉
     assert ly["ziwei.liuyue.2026.start"].value == "斗君法・正月流月命宮在酉"
-    assert ly["ziwei.liuyue.2026.01"].value.startswith("流月命宮在酉＝流年田宅宮＝大限父母宮＝本命夫妻宮")
+    assert ly["ziwei.liuyue.2026.01"].value.startswith("流月命宮在酉＝流年田宅宮＝大限父母宮")
     assert ly["ziwei.liuyue.2026.02"].value.startswith("流月命宮在戌")                    # 每月順行一宮
     assert ly["ziwei.liuyue.2026.01"].note.startswith("國曆 2026/02/17–03/18")            # 2026 年農曆正月初一＝2/17
     assert "（庚寅）" in ly["ziwei.liuyue.2026.01"].label and "太陽化祿入" in ly["ziwei.liuyue.2026.01"].note   # 丙年正月庚寅，庚干太陽化祿
@@ -44,6 +44,6 @@ def test_leap_month_rules():
 
 
 def test_prompt_and_reading(mei):
-    assert "不要自己推算斗君" in system_prompt(load_persona(), "ziwei")
+    assert "只疊三層：本命、大限、流年" in system_prompt(load_persona(), "ziwei")
     r, _ = make_reading("ziwei", mei, today=TODAY)
     assert r.checks["passed"], r.checks

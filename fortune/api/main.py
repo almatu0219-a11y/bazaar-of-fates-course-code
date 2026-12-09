@@ -95,9 +95,11 @@ def _period_guard(req: "ReadingRequest") -> JSONResponse | None:
         return _err(422, "period_unsupported", "指定時段目前只支援八字、紫微斗數（八字＋紫微合參請分別解讀）")
     from fortune.period import parse_period
     try:
-        parse_period(req.period, req.birth)
+        period = parse_period(req.period, req.birth)
     except ValueError as e:
         return _err(400, "bad_period", str(e))
+    if period.daxian and req.system != "ziwei":
+        return _err(422, "period_unsupported", "指定大限只支援紫微斗數（本命、大限、小限三層）")
     return None
 
 

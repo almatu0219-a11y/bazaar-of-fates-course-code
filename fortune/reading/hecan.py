@@ -20,6 +20,7 @@ from fortune.reading import llm
 from fortune.reading import prompt as P
 from fortune.reading.persona import Persona, load_persona
 from fortune.reading.sections import Direction, chart_kind, directions, sections_for
+from fortune.ziwei.layers import filter_chart
 
 SYSTEM = "hecan"
 SYSTEM_ZH = "八字＋紫微合參"
@@ -216,7 +217,7 @@ def _prepare(birth: BirthInput, focus, today, school):
     from fortune.ziwei.engine import NeedsBirthTime
     bz = cast("bazi", birth, today=today, school=school)
     try:
-        zw = cast("ziwei", birth, today=today, school=school)
+        zw = filter_chart(cast("ziwei", birth, today=today, school=school), "liunian")   # 紫微只疊本命、大限、流年
     except NeedsBirthTime as e:
         raise HecanNeedsTime(e.candidates) from e
     cards_b, cards_z = select_cards(bz), select_cards(zw)

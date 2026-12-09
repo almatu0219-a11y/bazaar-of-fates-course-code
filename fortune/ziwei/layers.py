@@ -1,0 +1,230 @@
+"""紫微三層疊宮：每次看盤只疊三層，依問題的時間範圍四組選一（使用者的流派口徑，2026-12）。
+
+| 問到   | 三層               |
+|--------|--------------------|
+| 大限   | 本命、大限、小限   |
+| 流年   | 本命、大限、流年   |（流年組沿用 chart.py 的疊宮 ziwei.overlay.*）
+| 流月   | 大限、流年、流月   |
+| 流日   | 流年、流月、流日   |
+
+- 星曜位置都是本命盤排好的；「疊宮」只是同一個地支在三層各叫哪一宮。
+- 四化：本命用生年四化、大限用大限宮干、流年用年干、流月用流月干（五虎遁）、流日用萬年曆日干；小限不另起四化。
+- 給 AI 的盤面只放那三層：不在這三層的宮位名稱與四化都不給，AI 也就不能引用。
+- 小限（通行起法）：生年地支三合定起點——寅午戌年生辰宮起、申子辰戌宮、巳酉丑未宮、亥卯未丑宮，虛歲一歲一宮，男順女逆。
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import date, datetime
+
+from fortune.chart import Fact
+
+GROUPS: dict[str, tuple[str, str, str]] = {
+    "daxian": ("本命", "大限", "小限"),
+    "liunian": ("本命", "大限", "流年"),
+    "liuyue": ("大限", "流年", "流月"),
+    "liuri": ("流年", "流月", "流日"),
+}
+GROUP_ZH = {"daxian": "大限（十年）", "liunian": "流年", "liuyue": "流月", "liuri": "流日"}
+
+_XIAOXIAN_START = {"寅": 4, "午": 4, "戌": 4, "申": 10, "子": 10, "辰": 10, "巳": 7, "酉": 7, "丑": 7, "亥": 1, "卯": 1, "未": 1}   # 辰、戌、未、丑
+
+HOW_LAYERS = ("三層疊宮：每次看盤只疊三層，依問題的時間範圍選一組——問大限看本命、大限、小限；問流年看本命、大限、流年；"
+              "問流月看大限、流年、流月；問流日看流年、流月、流日。每一層從自己的命宮起排十二宮，同一個地支在三層各是哪一宮就是疊宮。"
+              "四化：生年四化依生年干、大限依大限宮干、流年依年干、流月依流月干、流日依當天日干；小限不另起四化。")
+HOW_XIAOXIAN = ("小限（通行起法）：依生年地支的三合定起點——寅午戌年生從辰宮起、申子辰從戌宮、巳酉丑從未宮、亥卯未從丑宮，"
+                "虛歲一歲走一宮，男命順行、女命逆行。")
+
+
+@dataclass
+class Layer:
+    name: str                 # 本命／大限／小限／流年／流月／流日
+    life: int                 # 這一層命宮的地支 index
+    stem: str | None          # 起四化的天干（小限 None）
+    note: str = ""
+
+
+def xiaoxian_branch(year_branch: str, xusui: int, male: bool) -> int:
+    start = _XIAOXIAN_START[year_branch]
+    step = (xusui - 1) % 12
+    return (start + step) % 12 if male else (start - step) % 12
+
+
+def _palace_name(life: int, b: int) -> str:
+    from fortune.ziwei.engine import PALACE_NAMES
+    return PALACE_NAMES[(life - b) % 12]
+
+
+def chain(layers: list[Layer], b: int) -> str:
+    """地支 b 在三層各叫哪一宮：「流月疾厄宮＝流年子女宮＝大限遷移宮」。"""
+    return "＝".join(f"{ly.name}{_palace_name(ly.life, b)}" for ly in layers)
+
+
+def layer_facts(c, layers: list[Layer], key: str, variant: str, flow_stars: dict[str, str] | None = None) -> list[Fact]:
+    """第一層（最細的那層）的十二宮各疊到另外兩層哪一宮、宮內星曜帶這三層的四化；再列每層四化飛入的三層宮位。"""
+    from fortune.ziwei import engine as Z
+    natal_at = {Z.BRANCHES.index(p.branch): p for p in c.palaces}
+    star_branch = {s: Z.BRANCHES.index(p.branch) for p in c.palaces for s in p.major + p.lucky + p.unlucky + p.other}
+    tag = {"本命": "生年"}
+    hua_by_star: dict[str, list[str]] = {}
+    for ly in layers:
+        if ly.stem:
+            for s, h in zip(Z.sihua_for(ly.stem, variant), Z.HUA_NAMES):
+                hua_by_star.setdefault(s, []).append(f"{tag.get(ly.name, ly.name)}{h}")
+    flow_at: dict[int, list[str]] = {}
+    for name, br in (flow_stars or {}).items():
+        flow_at.setdefault(Z.BRANCHES.index(br), []).append(name)
+    focus, rest = layers[0], layers[1:]
+    group = "、".join(ly.name for ly in layers)
+    out = []
+    for k, pname in enumerate(Z.PALACE_NAMES):
+        b = (focus.life - k) % 12
+        p = natal_at[b]
+        stars = "、".join(f"{s}（{'、'.join(hua_by_star[s])}）" if s in hua_by_star else s for s in p.major + p.lucky + p.unlucky) or "空宮"
+        extra = f"；流曜：{'、'.join(flow_at[b])}" if b in flow_at else ""
+        out.append(Fact(id=f"ziwei.layer.{key}.{pname}", group="三層疊宮", label=f"{focus.name}{pname}（{p.stem}{p.branch}）",
+                        value="疊" + "、".join(f"{ly.name}{_palace_name(ly.life, b)}" for ly in rest),
+                        note=f"宮內：{stars}{extra}（本次只疊{group}三層）", how=HOW_LAYERS))
+    for ly in layers:
+        if not ly.stem:
+            continue
+        fly = "；".join(f"{s}{h}入{chain(layers, star_branch[s])}" if s in star_branch else f"{s}{h}（盤上找不到這顆星）"
+                       for s, h in zip(Z.sihua_for(ly.stem, variant), Z.HUA_NAMES))
+        out.append(Fact(id=f"ziwei.layer.{key}.sihua.{ly.name}", group="三層疊宮",
+                        label=f"{tag.get(ly.name, ly.name)}四化（{ly.stem}干）飛入", value=fly, note=ly.note, how=HOW_LAYERS))
+    return out
+
+
+# ---------------------------------------------------------------- 依時間範圍組出三層
+def _setup(birth, when: date, school):
+    from fortune.chart import _age_on
+    from fortune.ziwei import engine as Z
+    c = Z.cast(birth, school=school)
+    age = _age_on(birth.birth_date, when, school.bazi.xusui_boundary)
+    cur = c.current_daxian(age)
+    return c, age, cur
+
+
+def _natal(c) -> Layer:
+    from fortune.ziwei import engine as Z
+    return Layer("本命", Z.BRANCHES.index(c.palace("命宮").branch), c.lunar["year_gz"][0])
+
+
+def _daxian(cur) -> Layer | None:
+    from fortune.ziwei import engine as Z
+    return Layer("大限", Z.BRANCHES.index(cur.branch), cur.stem, f"大限 {cur.daxian[0]}–{cur.daxian[1]} 歲，大限命宮在本命{cur.name}") if cur else None
+
+
+def _liunian(year: int) -> Layer:
+    from fortune.ziwei import engine as Z
+    return Layer("流年", (year - 4) % 12, Z.STEMS[(year - 4) % 10], f"{year} 年")
+
+
+def _liuyue(c, year: int, n: int, rules) -> Layer:
+    from fortune.chart import _LUNAR_MONTH, _ziwei_doujun
+    from fortune.ziwei import engine as Z
+    yin_stem = (2 + 2 * ((year - 4) % 10 % 5)) % 10
+    return Layer("流月", (_ziwei_doujun(c, year, rules) + n - 1) % 12, Z.STEMS[(yin_stem + n - 1) % 10], f"{year} 流年農曆{_LUNAR_MONTH[n - 1]}")
+
+
+def _flow_stars(year: int) -> dict[str, str]:
+    from fortune.ziwei import luck as L
+    from fortune.ziwei.engine import BRANCHES
+    lys = (year - 4) % 10
+    lu = L._LUCUN[lys]
+    return {"流祿": BRANCHES[lu], "流羊": BRANCHES[(lu + 1) % 12], "流陀": BRANCHES[(lu - 1) % 12]}
+
+
+def month_layers(birth, year: int, n: int, when: date, school) -> tuple[list[Fact], list[str]]:
+    """流月組（大限、流年、流月）。"""
+    c, age, cur = _setup(birth, when, school)
+    dx = _daxian(cur)
+    layers = [_liuyue(c, year, n, school.ziwei), _liunian(year)] + ([dx] if dx else [])
+    notes = [] if dx else ["大限資料不足，只疊流月與流年"]
+    return layer_facts(c, layers, f"{year}.{n:02d}", school.ziwei.sihua_variant, _flow_stars(year)), notes
+
+
+def day_layers(birth, day: date, school) -> tuple[list[Fact], list[str]]:
+    """流日組（流年、流月、流日）。"""
+    from lunardate import LunarDate
+    from fortune.bazi import engine as E
+    from fortune.chart import ziwei_month_of
+    c, age, cur = _setup(birth, day, school)
+    ly, n = ziwei_month_of(day, school.ziwei.leap_month)
+    m = _liuyue(c, ly, n, school.ziwei)
+    lday = LunarDate.from_solar_date(day.year, day.month, day.day).day
+    dp = E.day_pillar_of(datetime.combine(day, datetime.min.time()))
+    d = Layer("流日", (m.life + lday - 1) % 12, dp.stem, f"{day:%Y/%m/%d}（{dp.gz}日）")
+    return layer_facts(c, [d, m, _liunian(ly)], day.isoformat(), school.ziwei.sihua_variant, _flow_stars(ly)), []
+
+
+def daxian_layers(birth, when: date, school) -> tuple[list[Fact], list[str], tuple[int, int] | None]:
+    """大限組（本命、大限、小限）：大限十二宮疊本命，大限與生年四化；這個大限十年每一年的小限疊大限、本命。
+    回 (事實, 提醒, 大限的公曆起訖年)。"""
+    from fortune.ziwei import engine as Z
+    c, age, cur = _setup(birth, when, school)
+    if not cur:
+        return [], ["大限資料不足（性別未填或尚未起大限），無法看大限"], None
+    nat, dx = _natal(c), _daxian(cur)
+    facts = layer_facts(c, [dx, nat], f"daxian.{cur.daxian[0]}", school.ziwei.sihua_variant)
+    male = {"male": True, "female": False}.get(birth.gender or "")
+    y0 = int(c.lunar["year"]) + cur.daxian[0] - 1               # 虛歲 a 歲那年＝出生農曆年＋a－1
+    years = (y0, y0 + cur.daxian[1] - cur.daxian[0])
+    notes = []
+    if male is None:
+        notes.append("性別未填，小限方向無法判定，不列小限")
+    else:
+        natal_at = {Z.BRANCHES.index(p.branch): p for p in c.palaces}
+        yb = c.lunar["year_gz"][1]
+        for a in range(cur.daxian[0], cur.daxian[1] + 1):
+            b = xiaoxian_branch(yb, a, male)
+            y = years[0] + a - cur.daxian[0]
+            p = natal_at[b]
+            facts.append(Fact(id=f"ziwei.xiaoxian.{y}", group="小限", label=f"{y} 小限（虛歲 {a}）",
+                              value=f"小限命宮在{Z.BRANCHES[b]}＝{chain([dx, nat], b)}",
+                              note=f"宮內：{'、'.join(p.major + p.lucky + p.unlucky) or '空宮'}", how=HOW_XIAOXIAN))
+    return facts, notes, years
+
+
+# ---------------------------------------------------------------- 給 AI 的盤：只留這一組三層
+_NATAL_PREFIX = ("ziwei.palace.", "ziwei.hua.", "ziwei.zihua.", "ziwei.xiangxin.", "ziwei.geju.")
+_NATAL_IDS = {"ziwei.life_palace", "ziwei.body_palace", "ziwei.laiyin_palace"}
+
+
+def _layer_group(fid: str) -> str:
+    """ziwei.layer.{key}.… 的 key 判斷是哪一組：daxian.N＝大限、YYYY.MM＝流月、YYYY-MM-DD＝流日。"""
+    key = fid.split(".")[2]
+    return "daxian" if key == "daxian" else ("liuri" if "-" in key else "liuyue")
+
+
+def keep_for(group: str, fid: str) -> bool:
+    """這條紫微事實在這一組三層裡能不能給 AI。基本資料、日月亮度、健康提醒、指定時段一律保留。"""
+    layers = GROUPS[group]
+    if fid.startswith("ziwei.layer."):
+        return _layer_group(fid) == group
+    if fid.startswith("ziwei.xiaoxian."):
+        return group == "daxian"
+    if fid.startswith("ziwei.liuyue."):
+        return group == "liuyue"                       # 流月事實寫成 流月＝流年＝大限
+    if fid.startswith("ziwei.liuri."):
+        return group == "liuri"                        # 流日事實寫成 流日＝流月＝流年
+    if fid.startswith(("ziwei.liunian.", "ziwei.overlay.")):
+        return group == "liunian"
+    if fid == "ziwei.daxian.current":
+        return "本命" in layers and "大限" in layers   # 這條用本命宮名寫大限位置；流月組的大限改看三層疊宮
+    if fid.startswith(_NATAL_PREFIX) or fid in _NATAL_IDS:
+        return "本命" in layers
+    return True
+
+
+def filter_chart(chart, group: str):
+    """紫微盤只留 group 那三層的事實（八字或其他系統原樣回傳）。"""
+    if chart.system != "ziwei":
+        return chart
+    return chart.model_copy(update={"facts": [f for f in chart.facts if keep_for(group, f.id)]})
+
+
+def rule_text(group: str) -> str:
+    a, b, c = GROUPS[group]
+    return (f"- 紫微這次只疊三層：{a}、{b}、{c}（問到{GROUP_ZH[group]}）。宮位只能用這三層的名稱說，"
+            f"不可提其他層的宮位或四化；盤面沒給的層不要自己推算。\n")

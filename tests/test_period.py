@@ -59,7 +59,7 @@ def test_leap_month_follows_setting():
 def test_month_crossing_new_year_keeps_both_years():
     c = period_chart("ziwei", MEI, parse_period("2027-02"))
     ids = c.fact_ids()
-    assert {"ziwei.liuyue.2026.12", "ziwei.liuyue.2027.01", "ziwei.liunian.2026", "ziwei.liunian.2027"} <= ids
+    assert {"ziwei.liuyue.2026.12", "ziwei.liuyue.2027.01", "ziwei.layer.2026.12.命宮", "ziwei.layer.2027.01.命宮"} <= ids
     assert not any(i.startswith("ziwei.liuyue.2027.0") and i not in ("ziwei.liuyue.2027.01",) for i in ids)
     b = period_chart("bazi", MEI, parse_period("2027-02"))
     assert {"bazi.liuyue.2026.12", "bazi.liuyue.2027.01"} <= b.fact_ids()
@@ -119,8 +119,70 @@ def test_chat_recasts_a_date(client):
 def test_journal_basis_with_day():
     ids = [i["id"] for i in year_basis(MEI, 2020, when="2020-10-15")["items"]]
     assert "bazi.liuri.2020-10-15" in ids and "ziwei.liuri.2020-10-15" in ids
-    assert any(i.startswith("ziwei.liuyue.2020.") for i in ids)
+    assert "ziwei.layer.2020-10-15.sihua.流日" in ids and not any(i.startswith("ziwei.liuyue.") for i in ids)   # 流日組：流年、流月、流日
     ids_m = [i["id"] for i in year_basis(MEI, 2020, when="2020-10")["items"]]
     assert any(i.startswith("bazi.liuyue.2020.") for i in ids_m) and not any(".liuri." in i for i in ids_m)
     with pytest.raises(ValueError):
         year_basis(MEI, 2021, when="2020-10")
+
+
+# ---------------------------------------------------------------- 紫微三層疊宮（2026-12 使用者口徑）
+def test_xiaoxian_start_and_direction():
+    from fortune.ziwei.layers import xiaoxian_branch
+    from fortune.ziwei.engine import BRANCHES
+    assert BRANCHES[xiaoxian_branch("午", 1, True)] == "辰" and BRANCHES[xiaoxian_branch("午", 2, True)] == "巳"
+    assert BRANCHES[xiaoxian_branch("午", 2, False)] == "卯"                 # 女命逆行
+    assert BRANCHES[xiaoxian_branch("子", 1, True)] == "戌" and BRANCHES[xiaoxian_branch("酉", 1, False)] == "未"
+    assert BRANCHES[xiaoxian_branch("卯", 13, True)] == "丑"                 # 十二年一輪
+
+
+def test_keep_for_groups():
+    from fortune.ziwei.layers import keep_for
+    assert keep_for("liunian", "ziwei.overlay.2027.命宮") and not keep_for("liunian", "ziwei.liuyue.2027.01")
+    assert not keep_for("liuyue", "ziwei.palace.命宮") and keep_for("liuyue", "ziwei.layer.2027.01.命宮")
+    assert not keep_for("liuri", "ziwei.layer.2027.01.命宮") and keep_for("liuri", "ziwei.layer.2027-03-15.命宮")
+    assert keep_for("daxian", "ziwei.xiaoxian.2027") and not keep_for("liunian", "ziwei.xiaoxian.2027")
+    assert keep_for("daxian", "ziwei.palace.命宮") and not keep_for("daxian", "ziwei.overlay.2027.命宮")
+    assert all(keep_for(g, "ziwei.health.肝") for g in ("daxian", "liunian", "liuyue", "liuri"))   # 健康提醒照舊
+
+
+def test_daxian_period_chart():
+    c = period_chart("ziwei", MEI, parse_period("daxian:2027"))
+    ids = c.fact_ids()
+    assert "ziwei.period.target" in ids and "ziwei.palace.命宮" in ids
+    assert any(i.startswith("ziwei.xiaoxian.") for i in ids) and any(i.startswith("ziwei.layer.daxian.") for i in ids)
+    assert not any(i.startswith(("ziwei.liunian.", "ziwei.overlay.", "ziwei.liuyue.")) for i in ids)
+    assert len([i for i in ids if i.startswith("ziwei.xiaoxian.")]) == 10
+    with pytest.raises(ValueError):
+        period_chart("bazi", MEI, parse_period("daxian:2027"))
+
+
+def test_month_and_day_only_three_layers():
+    m = period_chart("ziwei", MEI, parse_period("2027-03"))
+    assert not any(i.startswith(("ziwei.palace.", "ziwei.overlay.", "ziwei.xiaoxian.")) for i in m.fact_ids())   # 流月組沒有本命
+    d = period_chart("ziwei", MEI, parse_period("2027-03-15"))
+    assert not any(i.startswith(("ziwei.palace.", "ziwei.liuyue.", "ziwei.daxian.")) for i in d.fact_ids())    # 流日組沒有本命、大限
+    assert "ziwei.layer.2027-03-15.sihua.流日" in d.fact_ids()
+
+
+def test_normal_reading_drops_month_layers():
+    from fortune.reading.report import make_reading
+    r, chart = make_reading("ziwei", MEI)
+    assert not any(i.startswith(("ziwei.liuyue.", "ziwei.layer.")) for i in chart.fact_ids())
+    assert r.checks["passed"], r.checks
+
+
+def test_daxian_period_api(client):
+    r = client.post("/api/reading", json={"system": "bazi", "birth": B, "period": "daxian:2027"})
+    assert r.status_code == 422 and r.json()["error"] == "period_unsupported"
+    r = client.post("/api/reading", json={"system": "ziwei", "birth": B, "period": "daxian:2027"})
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["period"] == "daxian:2027" and "大限" in body["period_text"]
+    assert all(s["direction"] == "" for s in body["sections"])
+
+
+def test_chat_recasts_daxian(client):
+    r = client.post("/api/chat", json={"birth": B, "message": "2027年的大限怎麼看"}).json()
+    ids = [e["id"] for e in r["evidence_facts"]]
+    assert any(i.startswith("ziwei.xiaoxian.") for i in ids) and any(i.startswith("ziwei.layer.daxian.") for i in ids)

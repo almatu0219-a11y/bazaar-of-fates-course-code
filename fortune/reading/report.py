@@ -376,7 +376,8 @@ def _mock_xiaoliuren(chart: ChartData, cmap: dict[str, Card], dirs: list[Directi
 
 # ---------------------------------------------------------------- 主流程
 def _prepare(system: str, birth: BirthInput, focus: str | None, today: date | None, school=None):
-    chart = cast(system, birth, today=today, school=school)
+    from fortune.ziwei.layers import filter_chart
+    chart = filter_chart(cast(system, birth, today=today, school=school), "liunian")   # 紫微只疊本命、大限、流年
     cards = select_cards(chart)
     dirs = directions(chart)
     persona = load_persona()

@@ -25,11 +25,14 @@ from fortune.ziwei.engine import NeedsBirthTime
 _SESSIONS: dict[str, dict[str, Any]] = {}
 
 TOOLS = [
-    {"name": "recast_year", "description": "重算某一年的流年（八字流年干支與十神、那一年的十二個流月，紫微流年命宮、四化、流年十二宮疊大限與本命、那一年的十二個流月）。使用者問到特定年份、明年、後年時用。",
+    {"name": "recast_year", "description": "重算某一年的流年（八字流年干支與十神、那一年的十二個流月；紫微流年命宮、四化、流年十二宮疊大限與本命——紫微只疊本命、大限、流年三層）。使用者問到特定年份、明年、後年時用。",
      "input_schema": {"type": "object", "properties": {"year": {"type": "integer", "description": "公曆年"}}, "required": ["year"], "additionalProperties": False},
      "strict": True},
-    {"name": "recast_date", "description": "重算國曆某個月或某一天（八字：那段時間的流月、流日日柱與合沖；紫微：流月命宮與流月四化、流日命宮與流日四化（文墨天機取法），都疊到流年、大限、本命）。使用者問到某月、某天、下週幾、這個月時用；日期一律換成國曆再呼叫。",
+    {"name": "recast_date", "description": "重算國曆某個月或某一天（八字：那段時間的流月、流日日柱與合沖；紫微只疊三層：問某月疊大限、流年、流月，問某天疊流年、流月、流日（流日照文墨天機取法））。使用者問到某月、某天、下週幾、這個月時用；日期一律換成國曆再呼叫。",
      "input_schema": {"type": "object", "properties": {"date": {"type": "string", "description": "國曆，整個月寫 2027-03，某一天寫 2027-03-15"}}, "required": ["date"], "additionalProperties": False},
+     "strict": True},
+    {"name": "recast_daxian", "description": "紫微：重算某一年所在的大限（十年），只疊本命、大限、小限三層：大限十二宮疊本命、大限四化與生年四化，以及這十年每一年的小限。使用者問到大限、這十年、某個十年運時用（八字的大運不用這個工具）。",
+     "input_schema": {"type": "object", "properties": {"year": {"type": "integer", "description": "那個大限裡的任一個公曆年"}}, "required": ["year"], "additionalProperties": False},
      "strict": True},
     {"name": "lookup_card", "description": "查一張知識卡的完整內容（十神、宮位、主星、四化）。使用者問某個名詞是什麼意思時用。",
      "input_schema": {"type": "object", "properties": {"card_id": {"type": "string", "description": "知識卡 id，例如 shishen.zhengguan、star.ziwei"}}, "required": ["card_id"], "additionalProperties": False},
@@ -137,7 +140,8 @@ def tool_recast_year(sess: dict[str, Any], year: int) -> tuple[str, list[str]]:
     for system in sess["charts"]:
         c = cast(system, birth, today=date(year, 6, 1), years_ahead=0, school=_session_school(sess), with_alternatives=False)
         for f in c.facts:
-            if f.id == f"{system}.liunian.{year}" or f.id.startswith((f"{system}.liuyue.{year}.", f"{system}.overlay.{year}.")):   # 流年＋那一年的流月、疊宮
+            month = f.id.startswith(f"{system}.liuyue.{year}.") and system == "bazi"      # 紫微流年只疊三層，不帶流月
+            if f.id == f"{system}.liunian.{year}" or month or f.id.startswith(f"{system}.overlay.{year}."):   # 流年＋疊宮（八字加流月）
                 lines.append(f"[{f.id}] {f.label}：{f.value}（{f.note.replace('・今年', '')}）")
                 ev.append(f.id)
                 # 把新事實加進 session 的盤，之後引用核對才找得到
@@ -160,12 +164,33 @@ def tool_recast_date(sess: dict[str, Any], when: str) -> tuple[str, list[str]]:
             continue
         c = period_chart(system, birth, period, school=_session_school(sess))
         for f in c.facts:
-            if f.group in ("流年", "流月", "流日") and not f.id.endswith(".current"):
+            if f.group in ("流年", "流月", "流日", "三層疊宮") and not f.id.endswith(".current"):
                 lines.append(f"[{f.id}] {f.label}：{f.value}（{f.note}）")
                 ev.append(f.id)
                 if f.id not in {x["id"] for x in sess["charts"][system]["facts"]}:
                     sess["charts"][system]["facts"].append(f.model_dump())
     return "\n".join(lines) if ev else f"{period.text}：這張盤沒有可算流月、流日的系統（只支援八字、紫微）", ev
+
+
+def tool_recast_daxian(sess: dict[str, Any], year: int) -> tuple[str, list[str]]:
+    """紫微：某一年所在的大限，只疊本命、大限、小限。"""
+    from fortune.period import parse_period, period_chart
+    if "ziwei" not in sess["charts"]:
+        return "這張盤沒有紫微（缺出生時辰），無法看大限", []
+    birth = BirthInput.model_validate(sess["birth"])
+    try:
+        period = parse_period(f"daxian:{year}", birth)
+        c = period_chart("ziwei", birth, period, school=_session_school(sess))
+    except ValueError as e:
+        return str(e), []
+    lines, ev = [f"指定大限：{period.text}"] + [f"（提醒）{w}" for w in c.warnings if "小限" in w or "大限" in w], []
+    for f in c.facts:
+        if f.group in ("三層疊宮", "小限") or f.id == "ziwei.daxian.current":
+            lines.append(f"[{f.id}] {f.label}：{f.value}（{f.note}）")
+            ev.append(f.id)
+            if f.id not in {x["id"] for x in sess["charts"]["ziwei"]["facts"]}:
+                sess["charts"]["ziwei"]["facts"].append(f.model_dump())
+    return "\n".join(lines), ev
 
 
 def tool_lookup_card(card_id: str) -> tuple[str, list[str]]:
@@ -177,7 +202,13 @@ def tool_lookup_card(card_id: str) -> tuple[str, list[str]]:
 
 # ---------------------------------------------------------------- 主流程
 def _facts_block(sess: dict[str, Any]) -> str:
-    return "\n\n".join(f"=== {c.system_zh} ===\n{c.facts_text()}" for c in _charts(sess).values())
+    from fortune.ziwei.layers import keep_for
+    out = []
+    for c in _charts(sess).values():
+        if c.system == "ziwei":          # 一開始給 AI 的紫微盤只疊本命、大限、流年；其他三層要用工具另算
+            c = c.model_copy(update={"facts": [f for f in c.facts if keep_for("liunian", f.id)]})
+        out.append(f"=== {c.system_zh} ===\n{c.facts_text()}")
+    return "\n\n".join(out)
 
 
 def _card_prose(c) -> str:
@@ -220,6 +251,11 @@ def _mock_reply(sess: dict[str, Any], message: str) -> dict[str, Any]:
     persona = load_persona()
     today = date.today()
     md = re.search(r"((?:19|20)\d\d)\s*[-/.年]\s*(\d{1,2})\s*月?(?:\s*[-/.]?\s*(\d{1,2})\s*[日號]?)?", message)
+    dxm = re.search(r"((?:19|20)\d\d)?\s*年?.{0,6}(大限|這十年|十年運)", message)
+    if dxm and "ziwei" in sess["charts"]:
+        y = int(dxm.group(1)) if dxm.group(1) else today.year
+        text, ev = tool_recast_daxian(sess, y)
+        return {"action": "recast", "reply": f"（離線示範）{y} 年所在的大限我重新算了一次：\n{text}\n\n{persona.closing}", "evidence": ev, "cards": []}
     if md:
         when = f"{md.group(1)}-{int(md.group(2)):02d}" + (f"-{int(md.group(3)):02d}" if md.group(3) else "")
         text, ev = tool_recast_date(sess, when)
@@ -263,6 +299,9 @@ def _run_tool(sess: dict[str, Any], name: str, args: dict[str, Any]) -> tuple[st
     if name == "recast_date":
         text, ev = tool_recast_date(sess, str(args.get("date", "")))
         return "recast", text, ev, []
+    if name == "recast_daxian":
+        text, ev = tool_recast_daxian(sess, int(args.get("year", date.today().year)))
+        return "recast", text, ev, []
     if name == "recast_year":
         text, ev = tool_recast_year(sess, int(args.get("year", date.today().year)))
         return "recast", text, ev, []
@@ -278,12 +317,16 @@ def _chat_system(sess: dict[str, Any], persona) -> tuple[str, str]:
         cards += select_cards(c, limit=CHAT_CARD_LIMIT)
     rules = "\n".join(f"- {r}" for r in persona.tone_rules)
     fixed = (f"你是命理師「{persona.name}」。{persona.style}\n硬規則：\n{rules}\n"
-             "- 只根據盤面事實與知識卡回答；程式算得出來的不要自己算，需要某年流年就呼叫 recast_year，問到某個月或某一天就把日期換成國曆再呼叫 recast_date（流月、流日不要自己算），需要名詞解釋就呼叫 lookup_card。\n"
+             "- 只根據盤面事實與知識卡回答；程式算得出來的不要自己算，需要某年流年就呼叫 recast_year，問到某個月或某一天就把日期換成國曆再呼叫 recast_date（流月、流日不要自己算），問到紫微大限、這十年就呼叫 recast_daxian，需要名詞解釋就呼叫 lookup_card。\n"
              f"- 不談{persona.avoid({'醫療': '醫療', '投資': '投資標的', '法律': '法律結論', '生死': '生死'})}；不用「保證」「一定」。資料不足就說資料不足。\n"
              "- 內文不要夾帶任何 id；只在回答末尾用一行「依據：id, id」列出用到的事實 id，再一行「知識卡：id」列出用到的卡，沒有就寫無。繁體中文，400 字內。")
     for name, c in _charts(sess).items():                 # 公司盤：八字、紫微各加一條公司規則
         if (c.birth or {}).get("kind") == "company" and company_rule(name):
             fixed += "\n" + company_rule(name)
+    if "ziwei" in sess["charts"]:                         # 紫微三層疊宮：依問題時間範圍四組選一
+        fixed += ("\n- 紫微每次只疊三層，依問題的時間範圍選一組：問大限（十年）看本命、大限、小限（recast_daxian）；問流年看本命、大限、流年"
+                  "（盤面事實與 recast_year）；問某月看大限、流年、流月；問某天看流年、流月、流日（recast_date）。"
+                  "回答時只用那一組三層的宮位名稱與四化，不可混用其他層；小限沒有四化。")
     if any(f.group == "亮度" for c in _charts(sess).values() for f in c.facts):   # 紫微：只論日月亮度
         from fortune.reading.prompt import BRIGHTNESS_RULE
         fixed += "\n" + BRIGHTNESS_RULE.rstrip("\n")

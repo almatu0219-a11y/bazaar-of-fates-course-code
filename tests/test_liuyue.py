@@ -46,5 +46,5 @@ def test_chat_recast_year_includes_months(mei):
     sess = start_session(mei, today=TODAY)
     text, ev = tool_recast_year(sess, 2028)
     assert "bazi.liunian.2028" in ev and "bazi.liuyue.2028.01" in ev and len([e for e in ev if e.startswith("bazi.liuyue.")]) == 12
-    assert len([e for e in ev if e.startswith("ziwei.liuyue.2028.")]) == 13                   # 紫微流月：起點＋十二個月
+    assert not [e for e in ev if e.startswith("ziwei.liuyue.")]   # 紫微流年只疊本命、大限、流年三層，不帶流月  #                   # 紫微流月：起點＋十二個月
     assert "甲寅" in text                                                           # 戊申年：戊癸之年起甲寅

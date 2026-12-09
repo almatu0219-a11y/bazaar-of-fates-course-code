@@ -21,27 +21,49 @@ YEAR_MIN, YEAR_MAX = 1900, 2100
 _PAT = re.compile(r"^\s*(\d{4})\s*[-/.年]\s*(\d{1,2})\s*(?:月)?\s*(?:[-/.]?\s*(\d{1,2})\s*(?:日)?)?\s*$")
 
 
+_DAXIAN = re.compile(r"^\s*(?:daxian|大限)\s*[:：]?\s*(\d{4})\s*$", re.I)
+
+
 @dataclass
 class Period:
     start: date
     end: date
     day: date | None              # 指定日期才有
+    daxian: bool = False          # 指定大限（紫微）：start 是指定年份的年中，排盤時再換成那個大限的起訖
+    label: str = ""               # 大限排完盤後填：「大限（2025–2034 年，虛歲 36–45）」
 
     @property
     def key(self) -> str:
-        """2027-03 或 2027-03-15。"""
+        """2027-03、2027-03-15，或 daxian:2027。"""
+        if self.daxian:
+            return f"daxian:{self.start.year}"
         return self.day.isoformat() if self.day else f"{self.start:%Y-%m}"
 
     @property
+    def group(self) -> str:
+        """紫微要疊的三層組：大限／流月／流日（fortune.ziwei.layers.GROUPS）。"""
+        return "daxian" if self.daxian else ("liuri" if self.day else "liuyue")
+
+    @property
     def text(self) -> str:
+        if self.daxian:
+            return self.label or f"{self.start.year} 年所在的大限"
         return f"國曆 {self.day:%Y/%m/%d}" if self.day else f"國曆 {self.start:%Y/%m/%d}–{self.end:%m/%d}（{self.start.year} 年 {self.start.month} 月）"
 
 
 def parse_period(s: str, birth: BirthInput | None = None) -> Period:
     """「2027-03」「2027/3」「2027年3月」→ 整個月；「2027-03-15」「2027/3/15」「2027年3月15日」→ 那一天。看不懂丟 ValueError。"""
+    dx = _DAXIAN.match(s or "")
+    if dx:
+        y = int(dx.group(1))
+        if not YEAR_MIN <= y <= YEAR_MAX:
+            raise ValueError(f"年份要在 {YEAR_MIN}–{YEAR_MAX} 之間")
+        if birth and y < birth.birth_date.year:
+            raise ValueError("時段早於出生（成立）日期")
+        return Period(date(y, 7, 1), date(y, 7, 1), None, daxian=True)
     m = _PAT.match(s or "")
     if not m:
-        raise ValueError("時段請寫成國曆「2027-03」（整個月）或「2027-03-15」（某一天）")
+        raise ValueError("時段請寫成國曆「2027-03」（整個月）、「2027-03-15」（某一天），或「daxian:2027」（2027 年所在的大限）")
     y, mo = int(m.group(1)), int(m.group(2))
     if not YEAR_MIN <= y <= YEAR_MAX:
         raise ValueError(f"年份要在 {YEAR_MIN}–{YEAR_MAX} 之間")
@@ -105,6 +127,10 @@ def period_chart(system: str, birth: BirthInput, period: Period, school=None) ->
     if system not in ("bazi", "ziwei"):
         raise ValueError("指定時段只支援八字、紫微斗數")
     school = school or _resolve_school()
+    if period.daxian:
+        if system != "ziwei":
+            raise ValueError("指定大限只支援紫微斗數（本命、大限、小限三層）")
+        return _daxian_chart(birth, period, school)
     when = max(period.start, birth.birth_date)
     months = _bazi_months(period, birth.tz) if system == "bazi" else _ziwei_months(period, school.ziwei.leap_month)
     base = cast(system, birth, today=when, school=school, years_ahead=0)
@@ -126,11 +152,42 @@ def period_chart(system: str, birth: BirthInput, period: Period, school=None) ->
     if period.day:
         facts += (bazi_liuri_facts if system == "bazi" else ziwei_liuri_facts)(birth, period.day, school)
     covered = "、".join(f.label for f in facts if f.group == "流月" and not f.id.endswith(".start"))
+    warnings: list[str] = []
+    if system == "ziwei":                                      # 紫微只疊三層：流月組（大限、流年、流月）或流日組（流年、流月、流日）
+        from fortune.ziwei import layers as LY
+        if period.day:
+            add, warn = LY.day_layers(birth, period.day, school)
+            facts += add; warnings += warn
+        else:
+            for y, ns in months.items():
+                for n in ns:
+                    mid = max(_first_day_in(period, "ziwei", y), birth.birth_date)
+                    add, warn = LY.month_layers(birth, y, n, mid, school)
+                    facts += add; warnings += warn
+        facts = [f for f in facts if LY.keep_for(period.group, f.id)]
     target = Fact(id=f"{system}.period.target", group="指定時段", label="指定時段",
                   value=period.text + (f"（{lunar_text(period.day)}）" if period.day else ""),
                   note=f"涵蓋流月：{covered or '無'}" + ("；另有流日一條" if period.day else ""),
                   how="使用者以國曆指定的時段；流月依節氣（八字）或農曆月（紫微）換算，程式只留下和這段日期重疊的月份。")
-    return base.model_copy(update={"facts": [target] + facts})
+    return base.model_copy(update={"facts": [target] + facts, "warnings": list(dict.fromkeys(base.warnings + warnings))})
+
+
+def _daxian_chart(birth: BirthInput, period: Period, school) -> ChartData:
+    """指定大限（紫微）：本命、大限、小限三層。以指定年份年中為「當時」找出所在的大限。"""
+    from fortune.ziwei import layers as LY
+    when = max(period.start, birth.birth_date)
+    base = cast("ziwei", birth, today=when, school=school, years_ahead=0)
+    add, warnings, years = LY.daxian_layers(birth, when, school)
+    if not years:
+        raise ValueError("；".join(warnings) or "這一年沒有大限可看")
+    dx = base.fact("ziwei.daxian.current")
+    ages = dx.value.split("（", 1)[-1].rstrip("）") if dx else ""
+    period.label = f"大限（{years[0]}–{years[1]} 年，{ages}）"
+    facts = [_clean(f, f"{period.start.year} 年") for f in base.facts if LY.keep_for("daxian", f.id)] + add
+    target = Fact(id="ziwei.period.target", group="指定時段", label="指定時段", value=period.label,
+                  note=f"只疊本命、大限、小限三層；小限列出這個大限十年每一年的位置",
+                  how="使用者指定某一年，程式找出那一年所在的大限（虛歲依流派設定），看本命、大限、小限三層。")
+    return base.model_copy(update={"facts": [target] + facts, "warnings": list(dict.fromkeys(base.warnings + warnings))})
 
 
 def _drop(system: str, fid: str, years: list[int], months: dict[int, list[int]]) -> bool:
