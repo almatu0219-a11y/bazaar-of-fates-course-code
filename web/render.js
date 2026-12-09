@@ -463,7 +463,7 @@ function renderPalace(p, lifeBranch, chart, { compact = false } = {}) {
   const zi = { self: p.self_hua, inward: p.inward_hua, from: opp ? `${opp.name}（${opp.stem || ''}干）` : '' };
   const star = (s) => starWithHua(s, p.hua, huaAlts, bright, zi);
   const adj = Array.isArray(p.adjective_stars) ? p.adjective_stars.filter(Boolean) : [];
-  const shown = adj.slice(0, 4), rest = adj.slice(4);
+  const shown = adj, rest = [];          // 雜曜全部列出（使用者要求照文墨天機都填入），小字排在吉煞星下面
   return el('div', { class: `palace${isLife ? ' life' : ''}`, style: `grid-row:${row};grid-column:${col}` },
     el('div', { class: 'p-head' },
       el('span', { class: 'p-name', text: p.name }, schoolMark(chart, isLife ? ['ziwei.life_palace', `ziwei.palace.${p.name}`] : `ziwei.palace.${p.name}`)),
@@ -472,7 +472,7 @@ function renderPalace(p, lifeBranch, chart, { compact = false } = {}) {
     Array.isArray(p.lucky) && p.lucky.length > 0 && el('div', { class: 'star-row lucky' }, p.lucky.map(star)),
     Array.isArray(p.unlucky) && p.unlucky.length > 0 && el('div', { class: 'star-row unlucky' }, p.unlucky.map(star)),
     Array.isArray(p.other) && p.other.length > 0 && el('div', { class: 'star-row other' }, p.other.map(star)),
-    !compact && shown.length > 0 && el('div', { class: 'p-adj', title: adj.join('、') },
+    !compact && shown.length > 0 && el('div', { class: 'p-adj', title: `雜曜：${adj.join('、')}` },
       shown.map((s) => el('span', { text: s })), rest.length > 0 && el('span', { class: 'more', text: `+${rest.length}` })),
     (p.changsheng || p.boshi) && el('div', { class: 'p-tags' },
       p.changsheng && el('span', { class: 'ptag cs', text: p.changsheng, title: '十二長生' }),

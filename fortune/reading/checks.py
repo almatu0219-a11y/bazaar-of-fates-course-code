@@ -20,7 +20,8 @@ if TYPE_CHECKING:
 
 TEN_GODS = ["比肩", "劫財", "食神", "傷官", "偏財", "正財", "七殺", "正官", "偏印", "正印"]
 STARS = ["紫微", "天機", "太陽", "武曲", "天同", "廉貞", "天府", "太陰", "貪狼", "巨門", "天相", "天梁", "七殺", "破軍",
-         "左輔", "右弼", "文昌", "文曲", "天魁", "天鉞", "擎羊", "陀羅", "火星", "鈴星", "地空", "地劫", "祿存", "天馬", "紅鸞", "天喜"]
+         "左輔", "右弼", "文昌", "文曲", "天魁", "天鉞", "擎羊", "陀羅", "火星", "鈴星", "地空", "地劫", "祿存", "天馬", "紅鸞", "天喜",
+         "天官", "天福", "孤辰", "寡宿", "蜚廉", "華蓋", "咸池", "天姚", "陰煞", "解神", "天刑"]   # 後 11 顆：有知識卡、會給 AI 的雜曜
 PALACES = ["命宮", "兄弟宮", "夫妻宮", "子女宮", "財帛宮", "疾厄宮", "遷移宮", "交友宮", "官祿宮", "田宅宮", "福德宮", "父母宮"]
 _GZ = re.compile(r"[甲乙丙丁戊己庚辛壬癸][子丑寅卯辰巳午未申酉戌亥]")
 _SENT = re.compile(r"[^。！？!?\n]+[。！？!?]?")
@@ -47,7 +48,7 @@ def _vocab_in_chart(chart: ChartData) -> dict[str, set[str]]:
     v = {"gods": {g for g in TEN_GODS if g in natal}, "dyn_gods": {g for g in TEN_GODS if g in dyn},
          "gz": set(_GZ.findall(text)), "stars": {s for s in STARS if s in text}}
     if chart.system == "ziwei":
-        v["palace_stars"] = {p["name"]: set(p["major"] + p["lucky"] + p["unlucky"] + p["other"]) for p in chart.payload["palaces"]}
+        v["palace_stars"] = {p["name"]: set(p["major"] + p["lucky"] + p["unlucky"] + p["other"] + p.get("minor", [])) for p in chart.payload["palaces"]}
         hua, self_hua = set(), set()
         for p in chart.payload["palaces"]:
             hua |= {f"{s}{h}" for s, h in p["hua"].items()}

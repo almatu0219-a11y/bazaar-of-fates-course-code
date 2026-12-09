@@ -6,7 +6,7 @@
   python -m fortune.tools.oracle_check 1990-06-15 14:30 女   # 單一命例
 需要：pip install -e ".[oracles]"（lunar-python、x-iztro，皆 MIT）。不裝不影響排盤。
 比對項目：四柱（含晚子時換日）、節氣時刻、胎元、命宮、大運序、大運起始年與交運時刻；紫微命宮、身宮、五行局、
-十四主星與十八輔煞星的宮位、大限起迄。差異會逐格列出，由你判斷是誰錯（也可能是流派不同）。
+十四主星與十八輔煞星的宮位、三十六顆雜曜的宮位、大限起迄。差異會逐格列出，由你判斷是誰錯（也可能是流派不同）。
 """
 
 from __future__ import annotations
@@ -14,6 +14,8 @@ from __future__ import annotations
 import random
 import sys
 from datetime import date, datetime, time, timedelta
+
+from fortune.ziwei.minor import ORDER as _MINOR
 
 
 def compare_bazi(birth) -> list[str]:
@@ -110,6 +112,9 @@ def compare_ziwei(birth) -> list[str]:
         th = theirs[p.branch][1] & _IZTRO_STARS
         if ours != th:
             diffs.append(f"紫微 {p.branch}宮（{p.name}）：本引擎 {sorted(ours)} ≠ x-iztro {sorted(th)}")
+        mo, mt = set(p.minor), theirs[p.branch][1] & set(_MINOR)          # 雜曜（fortune/ziwei/minor.py）
+        if mo != mt:
+            diffs.append(f"紫微雜曜 {p.branch}宮（{p.name}）：本引擎 {sorted(mo)} ≠ x-iztro {sorted(mt)}")
     return diffs
 
 

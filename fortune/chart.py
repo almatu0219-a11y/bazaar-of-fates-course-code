@@ -366,8 +366,7 @@ def ziwei_chart(birth: BirthInput, *, today: date | None = None, years_ahead: in
         d = p.as_dict()
         d["changsheng"] = getattr(p, "changsheng", None)
         d["boshi"] = getattr(p, "boshi", None)
-        if enrich and p.branch in enrich["palaces"]:
-            d["adjective_stars"] = enrich["palaces"][p.branch]["adjective_stars"]
+        d["adjective_stars"] = list(p.minor)          # 雜曜：本引擎自己排（x-iztro 只拿來互證）
         d["brightness"] = _B.palace_brightness(p.branch, p.major)   # 只畫太陽、太陰的亮度，其他星不論
         pal_payload.append(d)
     payload = {
@@ -490,6 +489,10 @@ def _stars_text(p) -> str:
         parts.append("煞星 " + "、".join(p.unlucky))
     if p.other:
         parts.append("、".join(p.other))
+    from fortune.ziwei.minor import CARD_STARS
+    card_minor = [s for s in p.minor if s in CARD_STARS]          # 只給有知識卡的雜曜；其他雜曜只畫在盤上
+    if card_minor:
+        parts.append("雜曜 " + "、".join(card_minor))
     return "；".join(parts) or "無星"
 
 

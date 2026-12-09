@@ -71,6 +71,7 @@ class Palace:
     lucky: list[str] = field(default_factory=list)
     unlucky: list[str] = field(default_factory=list)
     other: list[str] = field(default_factory=list)
+    minor: list[str] = field(default_factory=list)        # 雜曜（fortune/ziwei/minor.py）：只畫在盤上，有知識卡的才給 AI；不進健康判定
     hua: dict[str, str] = field(default_factory=dict)     # 星 → 化祿/權/科/忌
     is_body: bool = False
     is_laiyin: bool = False                               # 來因宮：宮干＝生年天干（子、丑不算）
@@ -81,7 +82,7 @@ class Palace:
     def as_dict(self) -> dict:
         return {
             "name": self.name, "branch": self.branch, "stem": self.stem, "gz": self.stem + self.branch,
-            "major": self.major, "lucky": self.lucky, "unlucky": self.unlucky, "other": self.other,
+            "major": self.major, "lucky": self.lucky, "unlucky": self.unlucky, "other": self.other, "minor": self.minor,
             "hua": self.hua, "is_body": self.is_body, "is_laiyin": self.is_laiyin,
             "self_hua": self.self_hua, "inward_hua": self.inward_hua,
             "daxian": list(self.daxian) if self.daxian else None,
@@ -238,6 +239,10 @@ def cast(birth: BirthInput, *, leap_rule: str | None = None, today: date | None 
             warnings.append(f"{year_stem}干四化採「{'、'.join(s + h for s, h in zip(sihua_row, HUA_NAMES))}」；另一派：" +
                             "；".join("、".join(s + h for s, h in zip(row, HUA_NAMES)) for row in alt.values()) + "（流派可切換）")
 
+    from fortune.ziwei import minor as _M
+    minor_pos = _M.positions(year_stem=year_stem, year_branch=yb, month=m, day=d, hour=hb, life=life_b, body=body_b,
+                             zuofu=pos["左輔"], youbi=pos["右弼"], wenchang=pos["文昌"], wenqu=pos["文曲"])
+
     palaces: list[Palace] = []
     for b in range(12):
         name = PALACE_NAMES[(life_b - b) % 12]
@@ -256,6 +261,7 @@ def cast(birth: BirthInput, *, leap_rule: str | None = None, today: date | None 
             if s in hua:
                 p.hua[s] = hua[s]
         p.major.sort(key=MAJOR_STARS.index)
+        p.minor = [s for s in _M.ORDER if minor_pos[s] == b]
         palaces.append(p)
 
     # 自化（飛星派）：每一宮的宮干也照四化表化出祿權科忌（庚、壬干跟著流派的四化表）。

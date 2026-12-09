@@ -28,7 +28,7 @@ class Card:
     def brief(self) -> str:
         """給 AI 讀的精簡版：意義＋正面＋負面。"""
         parts = [f"【{self.id}】{self.name}（{self.type}）"]
-        for k in ("意義", "正面", "負面", "常見組合"):
+        for k in ("意義", "正面", "負面", "常見組合", "實務提醒"):
             if k in self.sections:
                 parts.append(f"{k}：{self.sections[k].strip()}")
         return "\n".join(parts)
@@ -113,6 +113,9 @@ def select_cards(chart: ChartData, limit: int = 30) -> list[Card]:
         health_ids = card_ids(chart.facts)
     cards = [c for c in cards if not c.id.startswith("jk.")]
     hits: list[tuple[int, Card]] = []
+    # 雜曜卡（zaiyao.）另加名額、排在最後：盤面事實寫了「雜曜 某星」才挑，不擠掉原本的卡
+    zaiyao = [c for c in cards if c.id.startswith("zaiyao.") and any(f"雜曜 {k}" in text or f"、{k}" in text for k in c.keywords)]
+    cards = [c for c in cards if not c.id.startswith("zaiyao.")]
     for c in cards:
         n = sum(text.count(k) for k in c.keywords if k)
         if n:
@@ -129,4 +132,4 @@ def select_cards(chart: ChartData, limit: int = 30) -> list[Card]:
     limit += sum(1 for _, c in hits if extra(c))
     hits.sort(key=lambda x: -x[0])
     allc = load_cards()
-    return [c for _, c in hits[:limit]] + [allc[i] for i in health_ids if i in allc]
+    return [c for _, c in hits[:limit]] + zaiyao + [allc[i] for i in health_ids if i in allc]

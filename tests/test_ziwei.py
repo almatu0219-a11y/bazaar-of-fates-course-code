@@ -98,7 +98,7 @@ def test_laiyin_card_is_loaded_and_selected(mei):
     assert card.system == "ziwei" and "來因宮" in card.keywords
     assert {"意義", "正面", "負面", "常見組合", "出處"} <= set(card.sections) and "子、丑" in card.sections["意義"]
     # 投影片 2-3、5-1 講的張數是示範庫本體；擴充包（tiaohou./geju./zwgeju.）另計，見 tests/test_addon_cards.py；公司卡（qiye.）另計，見 tests/test_company.py；疊宮卡（gong.diegong）另計，見 tests/test_overlay.py；健康卡（jk.）另計，見 tests/test_health.py
-    assert sum(c.system in ("bazi", "ziwei") and not c.id.startswith(("tiaohou.", "geju.", "zwgeju.", "qiye.", "gong.diegong", "jk.")) for c in cards.values()) == 87
+    assert sum(c.system in ("bazi", "ziwei") and not c.id.startswith(("tiaohou.", "geju.", "zwgeju.", "qiye.", "gong.diegong", "jk.", "zaiyao.")) for c in cards.values()) == 87   # 雜曜卡另計（9 張）
     picked = [c.id for c in select_cards(ziwei_chart(mei))]
     assert "gong.laiyin" in picked and "gong.jiaoyou" in picked            # 小美的來因宮在交友宮，交友宮的卡也一起挑
 

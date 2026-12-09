@@ -6,7 +6,7 @@
 | 專案 | 授權 | 怎麼用 |
 |---|---|---|
 | [6tail/lunar-python](https://github.com/6tail/lunar-python) | MIT | **互證**：`python -m fortune.tools.oracle_check` 與 `tests/test_oracles.py` 拿它驗四柱（含晚子時）、節氣時刻、胎元、命宮、大運；400 個隨機生辰全部一致。**加值（可選）**：八字頁的黃曆區塊（二十八宿、建除、彭祖百忌、吉神凶煞、宜忌、方位、胎息；原始文字為簡體，以靜態對照表 `fortune/bazi/almanac_zh_tw.py`（OpenCC s2twp 產生＋命理詞彙修正）轉為繁體）。 |
-| [SylarLong/iztro](https://github.com/SylarLong/iztro) via [x-haose/x-iztro](https://pypi.org/project/x-iztro/)（Rust 移植） | MIT | **互證**：驗紫微命宮、身宮、五行局、十四主星與十八輔煞星的宮位；400 個隨機生辰全部一致。**加值（可選）**：星曜廟旺利陷、雜曜、格局。 |
+| [SylarLong/iztro](https://github.com/SylarLong/iztro) via [x-haose/x-iztro](https://pypi.org/project/x-iztro/)（Rust 移植） | MIT | **互證**：驗紫微命宮、身宮、五行局、十四主星與十八輔煞星、三十六顆雜曜的宮位；隨機生辰全部一致。**加值（可選）**：格局。 |
 | [ephem (PyEphem)](https://rhodesmill.org/pyephem/) | MIT | **執行期**：太陽視黃經 → 二十四節氣精確時刻（對照官方年曆與 ephem 內建分至點到秒）。 |
 | [lunardate](https://pypi.org/project/lunardate/) | GPL-3.0（函式庫） | **執行期**：公曆↔農曆（1900–2100），含閏月旗標。 |
 | [ChiShengChen/bazaar-of-fates](https://github.com/ChiShengChen/bazaar-of-fates)（主專案） | — | 旺衰 v2 的規則與加權、城市／台灣日光節約時間表、紫微大限流年的流曜與歲前將前十二神，由主專案移植；主專案另以 kinliuren、kinqimen、Swiss Ephemeris 互證其他系統。 |
