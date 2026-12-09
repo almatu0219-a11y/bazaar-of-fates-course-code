@@ -114,8 +114,9 @@ def select_cards(chart: ChartData, limit: int = 30) -> list[Card]:
     cards = [c for c in cards if not c.id.startswith("jk.")]
     hits: list[tuple[int, Card]] = []
     # 雜曜卡（zaiyao.）另加名額、排在最後：盤面事實寫了「雜曜 某星」才挑，不擠掉原本的卡
-    zaiyao = [c for c in cards if c.id.startswith("zaiyao.") and any(f"雜曜 {k}" in text or f"、{k}" in text for k in c.keywords)]
-    cards = [c for c in cards if not c.id.startswith("zaiyao.")]
+    # 祿存、天馬卡（fuxing.）同樣另加名額
+    zaiyao = [c for c in cards if c.id.startswith(("zaiyao.", "fuxing.")) and any(k in text for k in c.keywords)]
+    cards = [c for c in cards if not c.id.startswith(("zaiyao.", "fuxing."))]
     for c in cards:
         n = sum(text.count(k) for k in c.keywords if k)
         if n:

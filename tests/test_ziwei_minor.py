@@ -1,4 +1,6 @@
 """紫微雜曜（fortune/ziwei/minor.py）：位置對照 x-iztro 的輸出寫死；只有有知識卡的雜曜交給 AI；不影響健康判定。"""
+from pathlib import Path
+
 from fortune.birth import BirthInput
 from fortune.chart import cast
 from fortune.knowledge.store import load_cards, select_cards
@@ -23,13 +25,16 @@ def test_only_card_stars_go_to_ai_and_cards_exist():
     chart = cast("ziwei", MEI)
     text = chart.facts_text()
     assert "雜曜 天刑" in chart.fact("ziwei.palace.命宮").note
-    assert not any(s in text for s in ("恩光", "天廚", "台輔", "封誥", "截路"))   # 沒有知識卡的只畫在盤上
+    assert not any(s in text for s in ("恩光", "天廚", "天巫", "三台", "截路"))   # 沒有知識卡的只畫在盤上
+    assert "台輔" in chart.fact("ziwei.palace.夫妻宮").note                     # 第二批有卡的雜曜會給 AI
     pal = {p["branch"]: p for p in chart.payload["palaces"]}
     assert set(pal["午"]["adjective_stars"]) == WANT["午"]
     cards = load_cards()
     for s in CARD_STARS:
         assert any(c.id.startswith("zaiyao.") and s in c.keywords for c in cards.values()), s
-    assert "zaiyao.tianxing" in {c.id for c in select_cards(chart)}            # 命宮有天刑 → 挑到天刑卡
+    picked = {c.id for c in select_cards(chart)}
+    assert {"zaiyao.tianxing", "zaiyao.taifeng"} <= picked and "fuxing.lucun" not in picked   # 命宮天刑、夫妻宮台輔；祿存在疾厄宮（不在挑卡的六宮）
+    assert "## 實務提醒" in (Path(__file__).parents[1] / "fortune/knowledge/cards/star.wenchang.md").read_text(encoding="utf-8")
 
 
 def test_health_ignores_minor_stars():
