@@ -23,7 +23,7 @@ class Settings(BaseSettings):
     anthropic_api_key: str = ""                   # 舊名，等同 LLM_API_KEY（只對 anthropic）
     anthropic_model: str = "claude-opus-5-5"      # 舊名，等同 LLM_MODEL（只對 anthropic）
     llm_thinking: str = "default"                 # default | off | low | high — 思考型模型的推理深度（各家對應不同參數）
-    reading_max_tokens: int = 8000               # 含思考型模型的 reasoning token；被截斷會自動加倍重試一次
+    reading_max_tokens: int = 16000              # 含思考型模型的 reasoning token；六段各 300–500 字加上思考，8000 常不夠。被截斷會自動加倍重試一次
 
     rate_limit_per_ip_per_day: int = 20
     daily_reading_cap: int = 500

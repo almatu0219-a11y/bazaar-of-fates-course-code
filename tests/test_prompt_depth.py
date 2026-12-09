@@ -29,3 +29,25 @@ def test_personal_persona_allows_terms_with_explanation():
     p = load_persona("persona/personal.yaml")
     assert "一段最多一兩個術語" not in p.style
     assert "白話解釋" in p.style
+
+
+def test_reading_token_budget_default_is_16000():
+    from fortune.config import Settings
+    assert Settings.model_fields["reading_max_tokens"].default == 16000
+
+
+def test_render_blueprint_uses_personal_persona():
+    """Render 重新套用 render.yaml 時，不會悄悄換回網站版人設。"""
+    from pathlib import Path
+    text = Path("render.yaml").read_text(encoding="utf-8")
+    assert "- key: PERSONA\n        value: personal" in text
+
+
+def test_chat_allows_400_chars_and_20_cards():
+    from fortune.birth import BirthInput
+    from fortune.chat import session
+    sess = session.start_session(BirthInput(name="小美", birth_date="1990-06-15", birth_time="10:00", gender="female", place="台北"))
+    fixed, context = session._chat_system(sess, load_persona())
+    assert "400 字內" in fixed and "200 字內" not in fixed
+    assert session.CHAT_CARD_LIMIT == 20
+    assert context.count("【") > 20                      # 八字＋紫微各最多 20 張，另加健康卡

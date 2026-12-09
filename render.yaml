@@ -28,4 +28,4 @@ services:
       - key: SCHOOL
         value: default
       - key: PERSONA
-        value: master
+        value: personal        # 自用版（可談健康、理財、官非傾向）；網站版改回 master
