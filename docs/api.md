@@ -93,6 +93,7 @@
 | `ziwei.palace.{命宮…父母宮}` | 十二宮主星 |
 | `ziwei.hua.{化祿,化權,化科,化忌}` | 生年四化 |
 | `ziwei.daxian.current` `ziwei.liunian.{YYYY}` | 大限、流年 |
+| `ziwei.bright.{太陽,太陰}` `ziwei.geju.{日月並明,日月反背}` | 廟旺利陷：本流派只論太陽、太陰（本站亮度表，`fortune/ziwei/brightness.py`），其他星不論；命宮三方四正見日月皆廟旺＝日月並明、皆陷＝日月反背。畫面 `palaces[].brightness` 也只有日月 |
 | `xingming.name` `xingming.char.{n}` | 姓名、每個字的筆畫（`how` 寫部首還原與 Unihan 出處） |
 | `xingming.ge.{tian,ren,di,wai,zong}` | 五格：天格、人格、地格、外格、總格 |
 | `xingming.sancai` `xingming.yun.{success,base,social}` | 三才配置；成功運、基礎運、社交運 |

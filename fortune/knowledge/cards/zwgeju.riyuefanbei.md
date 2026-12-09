@@ -4,7 +4,7 @@ name: 日月反背
 type: 紫微格局
 system: ziwei
 keywords: [日月反背]
-source: x-iztro 判定；成格條件改寫自 x-iztro 內建知識包（源自 iztro-docs，MIT）；釋義為課程編寫
+source: 本站太陽太陰亮度表判定；成格條件改寫自 x-iztro 內建知識包（源自 iztro-docs，MIT）；釋義為課程編寫
 ---
 
 ## 意義
@@ -26,7 +26,7 @@ source: x-iztro 判定；成格條件改寫自 x-iztro 內建知識包（源自 
 - 「石中隱玉」：巨門在午宮坐命時，正好日月反背。
 
 ## 出處
-- 格局判定：x-iztro 0.6.1（MIT，iztro 的 Rust 移植）的 `ri_yue_fan_bei`，盤上事實 `ziwei.geju.日月反背`；可選加值層，沒裝 x-iztro 就沒有這條事實
+- 格局判定：本站太陽太陰亮度表（使用者提供，2026-12），命宮三方四正見太陽、太陰且都落陷；盤上事實 `ziwei.geju.日月反背`
 - 成格條件：改寫自 x-iztro 內建知識包（源自 iztro-docs，Sylar Long，MIT）：https://github.com/SylarLong/iztro-docs
 - x-iztro 知識包註記：《紫微斗數全書》等資料有日月反背不吉的說法（課程未逐字核對原書）
 - 釋義與常見組合：課程編寫

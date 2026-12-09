@@ -50,6 +50,10 @@ _ZW_LIUYUE_RULE = ("- 盤面事實的「流月」是程式算好的今年農曆�
                    "「流年」段可點出 2～3 個最值得留意的月份，寫出國曆日期（照事實寫，不要自己換算），並在「依據」列出該流月的事實 id。"
                    "沒有列出的年份或月份不要編造，也不要自己推算斗君或流月宮位。\n")
 
+# 紫微廟旺利陷：本流派只論太陽、太陰（fortune/ziwei/brightness.py 本站亮度表）
+BRIGHTNESS_RULE = ("- 廟旺利陷只論太陽、太陰：亮度照盤面事實「亮度」組（ziwei.bright.太陽／ziwei.bright.太陰）寫，引用該 id；"
+                   "其他星曜一律不談廟旺利陷，也不要自己判斷亮度。日月並明、日月反背只有盤面事實有列（ziwei.geju.*）才可以說。\n")
+
 # 紫微健康提醒（自訂流派健康表，fortune/ziwei/health.py）：程式判定，AI 照事實說明
 HEALTH_RULE = ("- " + "盤面事實的「健康」組（ziwei.health.*）是程式依自訂健康表與引動規則判定的："
                "「重點關注」「正式提醒」是大限或流年化忌飛入命宮、疾厄宮、父母宮（只有強加重才是重點關注；「正式提醒＋中度參考」「正式提醒＋輔助參考」仍是正式提醒，"
@@ -135,7 +139,7 @@ def system_prompt(persona: Persona, system: str = "bazi", kind: str | None = Non
 - 每段的「方向」我已經先判定好，照抄，不可改。你可以在內文裡用措辭表達程度，但結論方向必須一致。
 - 不談{avoid}；不說「保證」「百分之百」「一定會」。
 - 資料不足（時辰不明、性別未填）時，相關判斷要明說「資料不足」，不要補猜。
-{_LIUYUE_RULE if system == "bazi" else ""}{_OVERLAY_RULE + _ZW_LIUYUE_RULE if system == "ziwei" else ""}{HEALTH_RULE if system == "ziwei" and kind != "company" else ""}{depth_rule(system)}- 盤面事實末尾列出的「流派歧見」是換一派會得到的不同結果；提到那些格子時要說明本盤依哪一派，不可自行換派。
+{_LIUYUE_RULE if system == "bazi" else ""}{_OVERLAY_RULE + _ZW_LIUYUE_RULE + BRIGHTNESS_RULE if system == "ziwei" else ""}{HEALTH_RULE if system == "ziwei" and kind != "company" else ""}{depth_rule(system)}- 盤面事實末尾列出的「流派歧見」是換一派會得到的不同結果；提到那些格子時要說明本盤依哪一派，不可自行換派。
 - 用繁體中文，口語但不輕浮，每段獨立成文。{chr(10) + company_rule(system) + chr(10) + COMPANY_ADVICE_RULE if kind == "company" and company_rule(system) else ""}{chr(10) + QUESTION_RULE if kind == "question" else ""}
 
 {output_format(system, kind)}"""

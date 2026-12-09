@@ -4398,7 +4398,7 @@ window.MOCK_DATA = {
       pl.changsheng = src.changsheng; pl.boshi = src.boshi;
       // 廟旺只標本宮真的有的星（合盤乙方的宮被改過星）
       const stars = new Set([...(pl.major || []), ...(pl.lucky || []), ...(pl.unlucky || []), ...(pl.other || [])]);
-      pl.brightness = Object.fromEntries(Object.entries(src.brightness || {}).filter(([s, b]) => b && stars.has(s)));
+      pl.brightness = Object.fromEntries(Object.entries(src.brightness || {}).filter(([s, b]) => b && stars.has(s) && (s === '太陽' || s === '太陰')));   // 本流派只論日月亮度
       pl.adjective_stars = keepStars ? [] : clone(src.adjective_stars || []);
     }
     chart.payload.luck = clone(LUCK);

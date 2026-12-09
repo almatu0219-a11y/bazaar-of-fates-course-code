@@ -443,11 +443,11 @@ function huaAltTitles(chart) {
 function starWithHua(star, hua, huaAlts, brightness, zi = null) {
   const h = hua && hua[star];
   const alt = h && huaAlts && huaAlts[h];
-  const b = brightness && brightness[star];
+  const b = (star === '太陽' || star === '太陰') && brightness && brightness[star];   // 本流派只論太陽、太陰的廟旺利陷
   const sh = zi && zi.self && zi.self[star];
   const ih = zi && zi.inward && zi.inward[star];
   return el('span', {}, star,
-    b && el('sup', { class: `bri ${BRIGHT_CLASS[b] || 'mid'}`, text: b, title: `廟旺：${b}` }),
+    b && el('sup', { class: `bri ${BRIGHT_CLASS[b] || 'mid'}`, text: b, title: `${star}亮度：${b}（本站日月亮度表）` }),
     h && el('span', { class: `hua hua-${h.replace('化', '')}${alt ? ' alt' : ''}`, text: h.replace('化', ''), title: alt || null }),
     sh && el('span', { class: `zihua zh-${sh.replace('化', '')}`, text: `自${sh.replace('化', '')}`, title: `${star}自${sh}：本宮宮干化出、落在本宮（離心自化，飛星派）` }),
     ih && el('span', { class: `zihua in zh-${ih.replace('化', '')}`, text: `入${ih.replace('化', '')}`, title: `${star}${ih}：對宮${zi.from || ''}的宮干化入（向心自化，飛星派）` }));

@@ -340,6 +340,9 @@ def ziwei_chart(birth: BirthInput, *, today: date | None = None, years_ahead: in
     facts += _H.health_facts(c, cur, lunar_this, school.ziwei.sihua_variant, company=birth.is_company,
                              next_year=(lunar_this + 1, c.current_daxian(age + 1)))   # 明年也判定（大限依明年的歲數）
 
+    from fortune.ziwei import brightness as _B     # 廟旺利陷：本流派只論太陽、太陰（本站亮度表）
+    facts += _B.brightness_facts(c)
+
     enrich = L.iztro_enrich(birth.birth_date, Z.BRANCHES.index(c.hour_branch), bool(male), school.ziwei.late_zi == "next_day") if male is not None else None
     # 擴充包・知識卡（紫微格局）：x-iztro 判定的格局變成事實 ziwei.geju.<格局名>，才挑得到 zwgeju.* 卡、能被引用與查核。
     # 可選：沒裝 x-iztro 就沒有這幾條；紫微的閏月、四化表、天馬開關跟 x-iztro 預設不同時也不列，免得格局和畫面星位對不上。
@@ -350,7 +353,7 @@ def ziwei_chart(birth: BirthInput, *, today: date | None = None, years_ahead: in
                     "多半是命宮；「破格」是 x-iztro 標記的破格／加殺平常條件成立，格照報、只作標記。可選加值層：沒裝 x-iztro 就沒有這幾條事實；"
                     "x-iztro 用它自己的預設排盤（只有時辰與晚子時跟著本盤），所以本盤改了紫微的閏月、四化或天馬開關時不列格局。")
         geju_pal = lambda n: "交友宮" if n in ("僕役", "交友") else (n if not n or n.endswith("宮") else n + "宮")  # noqa: E731 — x-iztro 的宮名除命宮外不帶「宮」
-        for gname in dict.fromkeys(pt["name"] for pt in enrich.get("patterns") or [] if pt.get("name")):
+        for gname in dict.fromkeys(pt["name"] for pt in enrich.get("patterns") or [] if pt.get("name") and pt["name"] not in ("日月並明", "日月反背")):   # 日月兩格改依本站亮度表
             hits = [pt for pt in enrich["patterns"] if pt.get("name") == gname]
             where = "；".join(dict.fromkeys((geju_pal(pt.get("palace") or "") or "宮位未標") + ("，破格" if pt.get("broken") else "") for pt in hits))
             stars = "、".join(dict.fromkeys(s for pt in hits for s in pt.get("stars") or []))
@@ -364,8 +367,8 @@ def ziwei_chart(birth: BirthInput, *, today: date | None = None, years_ahead: in
         d["changsheng"] = getattr(p, "changsheng", None)
         d["boshi"] = getattr(p, "boshi", None)
         if enrich and p.branch in enrich["palaces"]:
-            d["brightness"] = enrich["palaces"][p.branch]["brightness"]
             d["adjective_stars"] = enrich["palaces"][p.branch]["adjective_stars"]
+        d["brightness"] = _B.palace_brightness(p.branch, p.major)   # 只畫太陽、太陰的亮度，其他星不論
         pal_payload.append(d)
     payload = {
         "palaces": pal_payload, "life_branch": c.life_branch, "body_branch": c.body_branch, "laiyin_branch": c.laiyin_branch,

@@ -251,6 +251,9 @@ def _chat_system(sess: dict[str, Any], persona) -> tuple[str, str]:
     for name, c in _charts(sess).items():                 # 公司盤：八字、紫微各加一條公司規則
         if (c.birth or {}).get("kind") == "company" and company_rule(name):
             fixed += "\n" + company_rule(name)
+    if any(f.group == "亮度" for c in _charts(sess).values() for f in c.facts):   # 紫微：只論日月亮度
+        from fortune.reading.prompt import BRIGHTNESS_RULE
+        fixed += "\n" + BRIGHTNESS_RULE.rstrip("\n")
     if any(f.group == "健康" for c in _charts(sess).values() for f in c.facts):   # 紫微健康提醒（公司盤沒有健康事實）
         from fortune.reading.prompt import CHAT_HEALTH_RULE
         fixed += "\n" + CHAT_HEALTH_RULE

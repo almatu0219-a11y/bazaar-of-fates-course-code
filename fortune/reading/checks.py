@@ -287,6 +287,38 @@ def _element_issues(s, raw: str, sent: str) -> list[dict[str, Any]]:
     return out
 
 
+_BRIGHT_WORD = r"(廟旺|入廟|居廟|廟地|居旺|旺地|得地|利地|平地|落陷|失陷|陷地|失輝|（[廟旺得利平陷]）|・[廟旺得利平陷](?![\u4e00-\u9fff]))"
+_BRIGHT_MAP = {"廟旺": ("廟", "旺"), "入廟": ("廟",), "居廟": ("廟",), "廟地": ("廟",), "居旺": ("旺",), "旺地": ("旺",),
+               "得地": ("得",), "利地": ("利",), "平地": ("平",), "落陷": ("陷",), "失陷": ("陷",), "陷地": ("陷",), "失輝": ("陷",)}
+
+
+def _brightness_issues(s, raw: str, sent: str, chart: ChartData) -> list[dict[str, Any]]:
+    """廟旺利陷：本流派只論太陽、太陰（本站亮度表）。日月亮度要和盤上的一致；替其他星寫廟旺利陷、
+    或盤上沒有卻說日月並明／日月反背，都會被抓。"""
+    from fortune.ziwei.brightness import STARS as SUN_MOON
+    facts = {f.id: f for f in chart.facts}
+    out = []
+    for m in re.finditer(rf"({'|'.join(STARS)})[^，。；、,]{{0,8}}?{_BRIGHT_WORD}", sent):
+        star, word = m.group(1), m.group(2)
+        if re.search(r"不|非|沒|未|無|若|如果|假如", m.group(0)):
+            continue
+        if star not in SUN_MOON:
+            if star in STARS[:14]:
+                out.append({"section": s.key, "sentence": raw.strip(), "rule": f"本流派只論太陽、太陰的廟旺利陷，「{star}」不論亮度"})
+            continue
+        f = facts.get(f"ziwei.bright.{star}")
+        if not f:
+            continue
+        got = f.value[0]
+        want = _BRIGHT_MAP.get(word) or (word.strip("（）・"),)
+        if got not in want:
+            out.append({"section": s.key, "sentence": raw.strip(), "rule": f"「{star}」依本站亮度表是{f.value}，不是{word.strip('（）・')}"})
+    for g in ("日月並明", "日月反背"):
+        if g in sent and f"ziwei.geju.{g}" not in facts and not re.search(r"不|非|沒|未|無|若|如果", sent):
+            out.append({"section": s.key, "sentence": raw.strip(), "rule": f"盤上沒有「{g}」（依本站太陽太陰亮度表判定）"})
+    return out
+
+
 def chart_check(reading: "Reading", chart: ChartData) -> dict[str, Any]:
     v = _vocab_in_chart(chart)
     issues = []
@@ -340,6 +372,7 @@ def chart_check(reading: "Reading", chart: ChartData) -> dict[str, Any]:
                     if m.group(0) not in v["hua"] and m.group(1) in STARS:
                         issues.append({"section": s.key, "sentence": raw.strip(), "rule": f"「{m.group(0)}」不在生年、流年四化或自化裡"})
                 issues += _element_issues(s, raw, sent)
+                issues += _brightness_issues(s, raw, sent, chart)
                 for m in re.finditer(r"([一-鿿]{2})自化([祿權科忌])", sent):   # 「巨門自化忌」：要真的是那顆星的離心自化
                     if m.group(1) in STARS and f"{m.group(1)}化{m.group(2)}" not in v["self_hua"]:
                         issues.append({"section": s.key, "sentence": raw.strip(), "rule": f"盤上沒有「{m.group(0)}」"})
