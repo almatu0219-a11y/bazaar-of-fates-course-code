@@ -1360,6 +1360,7 @@ function renderReading(reading) {
     offlineBanner(reading),
     renderChecks(reading.checks),
     trackButton(() => ({ question: state.readingFocus || `${reading.system_zh || ''}完整解盤`,
+      conclusion: firstSentence(((reading.sections || [])[0] || {}).parts ? (((reading.sections[0].parts || []).find((x) => x.key === 'hecan') || {}).text) : ((reading.sections || [])[0] || {}).text),
       basis: resolveBasis((reading.sections || []).flatMap((s) => s.evidence || []), charts), source: '解盤' })),
     sectionCards(reading.sections, charts),
     healthBlock(reading.health),
@@ -1647,7 +1648,7 @@ function chatMessage(role, text, extra = {}) {
     extra.offline && el('div', { class: 'hint offline-hint', text: '⚠ 離線示範回覆，不是 AI。要 AI 回答請在「AI 設定」貼上金鑰並驗證。' }),
     extra.checks && chatChecks(extra.checks),
     extra.health && healthBlock(extra.health, { compact: true }),
-    extra.question && extra.action !== 'refuse' && trackButton(() => ({ question: extra.question,
+    extra.question && extra.action !== 'refuse' && trackButton(() => ({ question: extra.question, conclusion: firstSentence(text),
       basis: resolveBasis(extra.evidence || [], [{ facts: extra.evidence_facts || [] }, state.charts.bazi, state.charts.ziwei]), source: '對話' })),
     (extra.evidence || extra.cards) && evidenceBar(
       (extra.evidence || []).map((id) => ({ key: id, label: factLabel(id, [state.charts.bazi, state.charts.ziwei]), resolve: () => findFact(id, [state.charts.bazi, state.charts.ziwei]) })),
@@ -2093,6 +2094,14 @@ function basisView(basis, onRemove) {
     onRemove && el('button', { type: 'button', class: 'linkish', text: '移除', onclick: () => onRemove(i) }))));
 }
 
+/** AI 回答的第一句（通常就是結論），帶進「當時的推論」；去掉「先講結論：」這類開頭 */
+function firstSentence(text) {
+  const t = String(text || '').replace(/^[（(]離線示範[^）)]*[）)]\s*/, '').replace(/^\s*(先講結論|結論|總結)[：:]\s*/, '').trim();
+  const sents = t.match(/[^。！？\n]+[。！？]?/g) || [];
+  const pick = sents.map((x) => x.trim()).find((x) => x.length >= 4 && !/[：:]$/.test(x));   // 跳過「…重新算了一次：」這類開場白
+  return pick ? pick.slice(0, 120) : '';
+}
+
 /** 「＋加入追蹤」：解盤、對話的回答下方 */
 function trackButton(getPrefill) {
   return el('div', { class: 'track-line' }, el('button', { type: 'button', class: 'btn small', text: '＋加入驗證日誌追蹤',
@@ -2122,14 +2131,17 @@ function openJournalDialog(type, prefill = {}) {
   const isTrack = type === 'track';
   const form = el('form', { class: 'journal-form' },
     el('h3', { text: `${isTrack ? '新增問事追蹤' : '新增大事紀'}・${owner.name}` }),
+    isTrack && el('p', { class: 'hint journal-intro', text: '這裡記的是「現在的推算」。事情還沒發生沒關係：結果等之後在「日誌」分頁回填（準、不準、沒發生…）。預計期間和推論都可以不填，之後再補。' }),
     isTrack
       ? el('label', {}, '個案問的事', el('input', { name: 'title', required: true, maxlength: 300, value: prefill.question || '' }))
       : el('label', {}, '發生年月', el('input', { name: 'date', type: 'month', required: true })),
     !isTrack && el('label', {}, '發生了什麼', el('input', { name: 'title', required: true, maxlength: 300, placeholder: '例：換工作、搬家、開刀' })),
     isTrack && el('div', { class: 'journal-period' },
-      el('label', {}, '預計應驗：從', el('input', { name: 'period_from', type: 'month', required: true })),
-      el('label', {}, '到', el('input', { name: 'period_to', type: 'month', required: true }))),
-    isTrack && el('label', {}, '我的結論（一句話）', el('input', { name: 'conclusion', required: true, maxlength: 300, placeholder: '例：2027 下半年資金壓力大，買房宜緩' })),
+      el('label', {}, '預計何時應驗（選填）：從', el('input', { name: 'period_from', type: 'month' })),
+      el('label', {}, '到', el('input', { name: 'period_to', type: 'month' }))),
+    isTrack && el('p', { class: 'hint', text: '填了預計期間，過期還沒回填時會提醒你；不知道就留空。' }),
+    isTrack && el('label', {}, `當時的推論（選填${prefill.conclusion ? '，已自動帶入 AI 的結論，可修改' : ''}）`,
+      el('input', { name: 'conclusion', maxlength: 300, value: prefill.conclusion || '', placeholder: '例：2027 下半年較有利，上半年宜觀望' })),
     el('div', { class: 'journal-basis-head' }, el('b', { text: '當時盤上的依據（自動帶入，存的是當下的快照）' }),
       fromPrefill && el('button', { type: 'button', class: 'linkish', text: '再加上預計年份的依據', onclick: () => pull(form.elements.period_from.value, false) })),
     status, box,
@@ -2142,7 +2154,10 @@ function openJournalDialog(type, prefill = {}) {
   form.addEventListener('submit', (ev) => {
     ev.preventDefault();
     const fd = new FormData(form);
-    if (isTrack && fd.get('period_to') < fd.get('period_from')) { status.textContent = '「到」不能早於「從」。'; return; }
+    if (isTrack && fd.get('period_to') && !fd.get('period_from')) { status.textContent = '請也填「從」哪個月開始，或兩個都留空。'; return; }
+    if (isTrack && fd.get('period_from') && !fd.get('period_to')) form.elements.period_to.value = fd.get('period_from');
+    if (isTrack && form.elements.period_to.value < (fd.get('period_from') || '')) { status.textContent = '「到」不能早於「從」。'; return; }
+    fd.set('period_to', form.elements.period_to.value);
     const entry = cleanEntry({ profile: owner.name, type, created_at: new Date().toISOString(), source: prefill.source || '手動',
       date: isTrack ? thisMonth() : fd.get('date'), title: fd.get('title'), conclusion: fd.get('conclusion') || '',
       period_from: fd.get('period_from') || '', period_to: fd.get('period_to') || '', basis, result: isTrack ? '還在觀察' : '' });
@@ -2152,6 +2167,7 @@ function openJournalDialog(type, prefill = {}) {
   draw();
   if (fromPrefill) status.textContent = `已帶入這則${prefill.source || ''}回答引用的 ${basis.length} 條依據。`;
   openDialog(form);
+  if (isTrack && !fromPrefill) pull(thisMonth(), true);       // 手動新增追蹤：先帶今年的依據；選了預計月份就換成那一年
 }
 
 const overdue = (e) => e.type === 'track' && e.period_to && e.period_to < thisMonth() && (!e.result || e.result === '還在觀察');
@@ -2160,27 +2176,35 @@ function journalEntryCard(e) {
   const isTrack = e.type === 'track';
   const res = el('select', { name: 'result' }, JOURNAL_RESULTS.map((r) => el('option', { value: r, text: r })));
   res.value = e.result || '還在觀察';
-  const note = el('input', { name: 'result_note', maxlength: 500, value: e.result_note, placeholder: '實際狀況（一句話）' });
+  const note = el('input', { name: 'result_note', maxlength: 500, value: e.result_note, placeholder: '實際狀況（事情發生後再填）' });
+  const pf = el('input', { type: 'month', value: e.period_from, title: '預計應驗：從' });
+  const pt = el('input', { type: 'month', value: e.period_to, title: '預計應驗：到' });
   const save = () => {
+    const from = pf.value, to = pt.value || pf.value;
+    if (!from && pt.value) { notice('預計期間請也填「從」哪個月開始，或兩個都留空。', 'error'); return; }
+    if (to < from) { notice('預計期間的「到」不能早於「從」。', 'error'); return; }
     const list = loadJournal();
     const i = list.findIndex((x) => x.id === e.id);
     if (i < 0) return;
-    list[i] = { ...list[i], result: res.value, result_note: note.value.trim(), result_at: new Date().toISOString() };
-    if (saveJournal(list)) { renderJournal(); notice('已回填結果。', 'ok'); }
+    const changedResult = res.value !== (e.result || '還在觀察') || note.value.trim() !== e.result_note;
+    list[i] = { ...list[i], period_from: from, period_to: from ? to : '', result: res.value, result_note: note.value.trim(),
+      result_at: changedResult ? new Date().toISOString() : list[i].result_at };
+    if (saveJournal(list)) { renderJournal(); notice(changedResult ? '已回填結果。' : '已更新。', 'ok'); }
   };
   const del = () => { if (confirm(`確定刪除這筆${isTrack ? '追蹤' : '大事紀'}「${e.title}」嗎？`) && saveJournal(loadJournal().filter((x) => x.id !== e.id))) renderJournal(); };
   return el('div', { class: `card journal-entry ${e.type}${overdue(e) ? ' overdue' : ''}` },
     el('div', { class: 'journal-entry-head' },
       el('span', { class: `journal-type ${e.type}`, text: isTrack ? '問事追蹤' : '大事紀' }),
-      el('span', { class: 'journal-date', text: isTrack ? `記錄 ${e.created_at.slice(0, 10)}・預計 ${e.period_from}～${e.period_to}` : e.date }),
+      el('span', { class: 'journal-date', text: isTrack ? `記錄 ${e.created_at.slice(0, 10)}・預計 ${e.period_from ? `${e.period_from}～${e.period_to}` : '未設定'}` : e.date }),
       overdue(e) && el('span', { class: 'journal-due', text: '⏰ 已過預計時間，請回填' }),
       isTrack && e.result && e.result !== '還在觀察' && el('span', { class: `journal-result r-${e.result}`, text: e.result }),
       el('button', { type: 'button', class: 'linkish', text: '刪除', onclick: del })),
     el('p', { class: 'journal-title', text: e.title }),
-    e.conclusion && el('p', { class: 'journal-conclusion' }, el('b', { text: '我的結論：' }), e.conclusion),
+    e.conclusion && el('p', { class: 'journal-conclusion' }, el('b', { text: '當時的推論：' }), e.conclusion),
     el('details', { class: 'journal-basis-wrap' }, el('summary', { text: `當時的依據（${e.basis.length} 條${e.source && e.source !== '手動' ? `，來自${e.source}` : ''}）` }), basisView(e.basis)),
+    isTrack && el('div', { class: 'journal-fill' }, el('span', { text: '預計：' }), pf, el('span', { text: '～' }), pt),
     isTrack && el('div', { class: 'journal-fill' }, el('span', { text: '結果：' }), res, note,
-      el('button', { type: 'button', class: 'btn small', text: '儲存結果', onclick: save }),
+      el('button', { type: 'button', class: 'btn small', text: '儲存', onclick: save }),
       e.result_at && el('span', { class: 'hint', text: `回填於 ${e.result_at.slice(0, 10)}` })));
 }
 

@@ -1046,3 +1046,4 @@ input:focus, select:focus { outline: none; border-color: var(--gold); box-shadow
 /* 系統按鈕多（八字＋紫微、小六壬）：字不折行，太窄時整排可左右滑 */
 #reading-system-seg, #chart-system-seg { max-width: 100%; overflow-x: auto; }
 #reading-system-seg .seg-btn, #chart-system-seg .seg-btn { white-space: nowrap; padding: 6px 12px; flex: 0 0 auto; }
+.journal-form, .journal-form * { text-align: left; }
