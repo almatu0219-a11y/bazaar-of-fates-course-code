@@ -238,6 +238,7 @@ async function mockRequest(path, body) {
     needsName();
     return withSchool({ ziwei: M.ziwei, xingming: M.xingming }[body.system] || M.bazi);
   }
+  if (path === API.reading && body.period) throw new ApiError(422, { error: 'period_unsupported', message: 'mock 模式沒有「指定時段」的示範資料，請連後端使用。' });
   if (path === API.reading && body.system === 'hecan') throw new ApiError(422, { error: 'hecan_unsupported', message: 'mock 模式沒有八字＋紫微合參的示範資料，請連後端使用。' });
   if (path === API.reading) {
     if (body.system === 'liuren') { if (!birthHasTime(body.birth)) throw new ApiError(422, { error: 'liuren_needs_time', message: '大六壬要用時辰起課' }); return withByok(M.reading_liuren); }
@@ -1422,11 +1423,13 @@ function renderReading(reading) {
   append(area,
     el('p', { class: 'subject reading-head' },
       el('span', { text: `${reading.persona ? reading.persona + '・' : ''}${reading.subject || ''}` }),
+      reading.period_text && el('span', { class: 'reading-period', text: `・${reading.period_text}` }),
       schoolTitle(school),
       cost && el('span', { class: 'cost', text: cost, title: reading.usage && reading.usage.cache_read_tokens ? `快取讀取 ${fmtTok(reading.usage.cache_read_tokens)} tok` : null })),
     offlineBanner(reading),
     renderChecks(reading.checks),
-    trackButton(() => ({ question: state.readingFocus || `${reading.system_zh || ''}完整解盤`,
+    trackButton(() => ({ question: state.readingFocus || (reading.period_text ? `${reading.period_text}的運勢（${reading.system_zh || ''}）` : `${reading.system_zh || ''}完整解盤`),
+      period: reading.period || '',
       conclusion: firstSentence(((reading.sections || [])[0] || {}).parts ? (((reading.sections[0].parts || []).find((x) => x.key === 'hecan') || {}).text) : ((reading.sections || [])[0] || {}).text),
       basis: resolveBasis((reading.sections || []).flatMap((s) => s.evidence || []), charts), source: '解盤' })),
     sectionCards(reading.sections, charts),
@@ -1457,7 +1460,7 @@ function hecanCard(s, charts) {
 /** 六段解讀卡片（解讀分頁與問事分頁共用）；charts 給依據 chip 查事實用，問事紀錄沒有盤就不列依據 */
 function sectionCards(sections, charts) {
   return (sections || []).map((s) => (Array.isArray(s.parts) && s.parts.length) ? hecanCard(s, charts) : el('div', { class: `card section dir-${s.direction || '平'}` },
-    el('h3', {}, s.title || s.key, el('span', { class: `dir dir-tag-${s.direction || '平'}`, text: s.direction || '—' })),
+    el('h3', {}, s.title || s.key, s.direction === '' ? null : el('span', { class: `dir dir-tag-${s.direction || '平'}`, text: s.direction || '—' })),
     el('p', { class: 'text', text: s.text }),
     charts && evidenceBar((s.evidence || []).map((id) => ({ key: id, label: factLabel(id, charts), resolve: () => findFact(id, charts) })), s.cards)));
 }
@@ -1471,6 +1474,31 @@ function resetReadingFor(birth) {
   $('#print-reading').disabled = true;
 }
 
+// 指定時段（國曆某月或某天）：只有八字、紫微；選了才出現輸入框
+const PERIOD_SYSTEMS = ['bazi', 'ziwei'];
+function updatePeriodRow() {
+  const row = $('#period-row'), mode = $('#period-mode'), input = $('#period-input');
+  const ok = PERIOD_SYSTEMS.includes(state.readingSystem);
+  row.hidden = !ok;
+  const m = ok ? mode.value : '';
+  input.hidden = !m;
+  if (!m) return;
+  const type = m === 'day' ? 'date' : 'month';
+  if (input.type !== type) { input.value = ''; input.type = type; }
+  input.placeholder = m === 'day' ? '國曆，例：2027-03-15' : '國曆，例：2027-03';
+  $('#reading-form').elements.focus.placeholder = m === 'day' ? '想問的重點（可留空），例：這天適合簽約嗎？' : '想問的重點（可留空），例：這個月適合談合作嗎？';
+}
+/** 讀時段：沒選回空字串；看不懂丟錯 */
+function readPeriod() {
+  if (!PERIOD_SYSTEMS.includes(state.readingSystem)) return '';
+  const m = $('#period-mode').value, raw = $('#period-input').value;
+  if (!m) return '';
+  if (!String(raw).trim()) throw new Error(m === 'day' ? '請填要看的國曆日期，例：2027-03-15。' : '請填要看的國曆月份，例：2027-03。');
+  const v = m === 'day' ? toYMD(raw) : toYM(raw);
+  if (!v) throw new Error(m === 'day' ? '日期看不懂，請寫成像 2027-03-15 這樣。' : '月份看不懂，請寫成像 2027-03 這樣。');
+  return v;
+}
+
 async function requestReading(focus) {
   const btn = $('#reading-btn');
   const area = $('#reading-area');
@@ -1479,6 +1507,9 @@ async function requestReading(focus) {
   if (!llmGuard()) return;
   const body = { system: state.readingSystem, birth: serverBirth(birth, { xingming: state.readingSystem === 'xingming' }), ...schoolPayload(), ...llmPayload() };
   if (focus) body.focus = focus;
+  let period;
+  try { period = readPeriod(); } catch (e) { notice(e.message, 'error'); $('#period-input').focus(); return; }
+  if (period) body.period = period;
   state.readingFocus = focus || '';
   const sentSchool = schoolCurrentInfo();
   setBusy(btn, true, '命理師思考中…');
@@ -2104,6 +2135,13 @@ const JOURNAL_CATEGORIES = ['事業', '財務', '感情婚姻', '健康', '家�
 const YM = /^\d{4}-\d{2}$/;
 /** 年月統一成 YYYY-MM：Safari 的年月欄位可能是一般文字框，「2020/10」「2020年10月」「2020-1」都收 */
 const toYM = (v) => { const m = String(v || '').trim().match(/^(\d{4})\s*[-/.年]\s*(\d{1,2})\s*月?$/); return m && +m[2] >= 1 && +m[2] <= 12 ? `${m[1]}-${m[2].padStart(2, '0')}` : ''; };
+/** 年月日統一成 YYYY-MM-DD（日期欄位可能是文字框：「2027/3/15」「2027年3月15日」都收）；看不懂回空字串 */
+const toYMD = (v) => {
+  const m = String(v || '').trim().match(/^(\d{4})\s*[-/.年]\s*(\d{1,2})\s*[-/.月]\s*(\d{1,2})\s*[日號]?$/);
+  if (!m) return '';
+  const d = new Date(+m[1], +m[2] - 1, +m[3]);
+  return d.getMonth() === +m[2] - 1 && d.getDate() === +m[3] ? `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}` : '';
+};
 const thisMonth = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; };
 const str = (v, n) => String(v ?? '').trim().slice(0, n);
 
@@ -2116,7 +2154,7 @@ function cleanEntry(e) {
   return {
     id: str(e.id, 40) || `j${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`,
     profile_id: str(e.profile_id, 40), profile: str(e.profile, 60), type: e.type, created_at: str(e.created_at, 40), source: str(e.source, 10) || '手動',
-    date: YM.test(e.date || '') ? e.date : '', title: str(e.title, 300), conclusion: str(e.conclusion, 300),
+    date: YM.test(e.date || '') || /^\d{4}-\d{2}-\d{2}$/.test(e.date || '') ? e.date : '', title: str(e.title, 300), conclusion: str(e.conclusion, 300),
     period_from: YM.test(e.period_from || '') ? e.period_from : '', period_to: YM.test(e.period_to || '') ? e.period_to : '',
     basis: (Array.isArray(e.basis) ? e.basis : []).map(cleanBasis).filter(Boolean).slice(0, 60),
     result: JOURNAL_RESULTS.includes(e.result) ? e.result : '', result_note: str(e.result_note, 500), result_at: str(e.result_at, 40),
@@ -2156,9 +2194,11 @@ function resolveBasis(ids, charts) {
 }
 
 /** 某一年盤上的相關依據（後端只排盤，不呼叫 AI） */
-async function fetchYearBasis(year) {
+async function fetchYearBasis(year, when) {
   const birth = readBirth($('#birth-form'));
-  const r = await request(API.journalBasis, { method: 'POST', body: { birth: serverBirth(birth), year: Number(year), ...schoolPayload() } });   // 回傳的 note 也存（大運十神、大限四化在這裡）
+  const body = { birth: serverBirth(birth), year: Number(year), ...schoolPayload() };
+  if (when) body.date = when;                       // 大事紀填到月或日：再帶那個月的流月、那一天的流日
+  const r = await request(API.journalBasis, { method: 'POST', body });   // 回傳的 note 也存（大運十神、大限四化在這裡）
   return { items: (r.items || []).map(cleanBasis).filter(Boolean), notes: r.notes || [] };
 }
 
@@ -2192,15 +2232,16 @@ function openJournalDialog(type, prefill = {}) {
   const box = el('div', { class: 'journal-basis-box' });
   const status = el('p', { class: 'hint' });
   const draw = () => clear(box).append(basisView(basis, (i) => { basis.splice(i, 1); draw(); }));
-  const pull = async (raw, replace) => {
+  const pull = async (raw, replace, when) => {
     const ym = toYM(raw);
     if (!ym) return;
     status.textContent = `正在帶入 ${ym.slice(0, 4)} 年的依據…`;
     try {
-      const r = await fetchYearBasis(ym.slice(0, 4));
+      const r = await fetchYearBasis(ym.slice(0, 4), when);
       const have = new Set(basis.map((b) => b.id));
       basis = replace ? r.items : basis.concat(r.items.filter((b) => !have.has(b.id)));
-      status.textContent = r.notes.join('；') || `已帶入 ${ym.slice(0, 4)} 年盤上的依據（流年、當時的大運／大限、紫微流年四化與健康提醒）。`;
+      const extra = when ? (when.length > 7 ? '，以及那個月的流月、那一天的流日' : '，以及那個月的流月') : '';
+      status.textContent = r.notes.join('；') || `已帶入 ${ym.slice(0, 4)} 年盤上的依據（流年、當時的大運／大限、紫微流年四化與健康提醒${extra}）。`;
     } catch (e) { status.textContent = explainError(e); }
     draw();
   };
@@ -2210,7 +2251,10 @@ function openJournalDialog(type, prefill = {}) {
     isTrack && el('p', { class: 'hint journal-intro', text: '這裡記的是「現在的推算」。事情還沒發生沒關係：結果等之後在「日誌」分頁回填（準、不準、沒發生…）。預計期間和推論都可以不填，之後再補。' }),
     isTrack
       ? el('label', {}, '個案問的事', el('input', { name: 'title', required: true, maxlength: 300, value: prefill.question || '' }))
-      : el('label', {}, '發生年月', el('input', { name: 'date', type: 'month', required: true })),
+      : el('div', { class: 'journal-period' },
+        el('label', {}, '發生年月（國曆）', el('input', { name: 'date', type: 'month', required: true })),
+        el('label', {}, '日（選填）', el('input', { name: 'day', type: 'number', min: 1, max: 31, inputmode: 'numeric', placeholder: '例：15' }))),
+    !isTrack && el('p', { class: 'hint', text: '填了年月會帶入那個月的流月；知道哪一天再填「日」，會再帶入那一天的流日。' }),
     !isTrack && el('label', {}, '發生了什麼', el('input', { name: 'title', required: true, maxlength: 300, placeholder: '例：換工作、搬家、開刀' })),
     isTrack && el('div', { class: 'journal-period' },
       el('label', {}, '預計何時應驗（選填）：從', el('input', { name: 'period_from', type: 'month' })),
@@ -2227,7 +2271,17 @@ function openJournalDialog(type, prefill = {}) {
       el('button', { type: 'submit', class: 'btn primary', text: '儲存' }),
       el('button', { type: 'button', class: 'btn', text: '取消', onclick: () => $('#card-dialog').close() })));
   const dateField = form.elements[isTrack ? 'period_from' : 'date'];
-  dateField.addEventListener('change', () => { if (!fromPrefill || !isTrack) pull(dateField.value, !isTrack || !fromPrefill); });
+  /** 大事紀：年月＋（選填）日 → 2020-10 或 2020-10-15；日看不懂回 null */
+  const eventWhen = () => {
+    const ym = toYM(form.elements.date.value);
+    if (!ym) return '';
+    const d = String(form.elements.day.value || '').trim();
+    return d ? (toYMD(`${ym}-${d}`) || null) : ym;
+  };
+  const pullEvent = () => { const w = eventWhen(); if (w) pull(form.elements.date.value, true, w); };
+  if (isTrack) dateField.addEventListener('change', () => { if (!fromPrefill) pull(dateField.value, true); });
+  else { dateField.addEventListener('change', pullEvent); form.elements.day.addEventListener('change', pullEvent); }
+  if (isTrack && prefill.period) { form.elements.period_from.value = prefill.period.slice(0, 7); form.elements.period_to.value = prefill.period.slice(0, 7); }
   if (isTrack) form.elements.period_from.addEventListener('change', () => { const to = form.elements.period_to; if (!to.value || to.value < form.elements.period_from.value) to.value = form.elements.period_from.value; });
   form.addEventListener('submit', (ev) => {
     ev.preventDefault();
@@ -2243,8 +2297,9 @@ function openJournalDialog(type, prefill = {}) {
       if (from && !to) to = from;
       if (to < from) { status.textContent = '「到」不能早於「從」。'; return; }
     } else {                                         // 大事紀：發生年月必填
-      date = toYM(fd.get('date'));
-      if (!date) { bad('date', '發生年月'); return; }
+      date = eventWhen();
+      if (date === '') { bad('date', '發生年月'); return; }
+      if (date === null) { status.textContent = '「日」不對：這個月沒有這一天。'; form.elements.day.focus(); return; }
     }
     const entry = cleanEntry({ profile_id: owner.id, profile: owner.name, type, created_at: new Date().toISOString(), source: prefill.source || '手動',
       date, title: fd.get('title'), conclusion: fd.get('conclusion') || '', category: fd.get('category') || '',
@@ -2455,7 +2510,10 @@ function init() {
   $$('#reading-system-seg .seg-btn').forEach((b) => b.addEventListener('click', () => {
     state.readingSystem = b.dataset.system;
     $$('#reading-system-seg .seg-btn').forEach((x) => x.classList.toggle('active', x === b));
+    updatePeriodRow();
   }));
+  $('#period-mode').addEventListener('change', updatePeriodRow);
+  updatePeriodRow();
 
   // 表單
   const formA = $('#birth-form');

@@ -28,6 +28,9 @@ TOOLS = [
     {"name": "recast_year", "description": "重算某一年的流年（八字流年干支與十神、那一年的十二個流月，紫微流年命宮、四化、流年十二宮疊大限與本命、那一年的十二個流月）。使用者問到特定年份、明年、後年時用。",
      "input_schema": {"type": "object", "properties": {"year": {"type": "integer", "description": "公曆年"}}, "required": ["year"], "additionalProperties": False},
      "strict": True},
+    {"name": "recast_date", "description": "重算國曆某個月或某一天（八字：那段時間的流月、流日日柱與合沖；紫微：流月命宮與流月四化、流日命宮與流日四化（文墨天機取法），都疊到流年、大限、本命）。使用者問到某月、某天、下週幾、這個月時用；日期一律換成國曆再呼叫。",
+     "input_schema": {"type": "object", "properties": {"date": {"type": "string", "description": "國曆，整個月寫 2027-03，某一天寫 2027-03-15"}}, "required": ["date"], "additionalProperties": False},
+     "strict": True},
     {"name": "lookup_card", "description": "查一張知識卡的完整內容（十神、宮位、主星、四化）。使用者問某個名詞是什麼意思時用。",
      "input_schema": {"type": "object", "properties": {"card_id": {"type": "string", "description": "知識卡 id，例如 shishen.zhengguan、star.ziwei"}}, "required": ["card_id"], "additionalProperties": False},
      "strict": True},
@@ -143,6 +146,28 @@ def tool_recast_year(sess: dict[str, Any], year: int) -> tuple[str, list[str]]:
     return "\n".join(lines) or f"查無 {year} 年的流年資料", ev
 
 
+def tool_recast_date(sess: dict[str, Any], when: str) -> tuple[str, list[str]]:
+    """國曆某月或某天：八字、紫微各自的流年、碰到的流月與流日（指定日期時）。"""
+    from fortune.period import parse_period, period_chart
+    birth = BirthInput.model_validate(sess["birth"])
+    try:
+        period = parse_period(when, birth)
+    except ValueError as e:
+        return str(e), []
+    lines, ev = [f"指定時段：{period.text}"], []
+    for system in sess["charts"]:
+        if system not in ("bazi", "ziwei"):
+            continue
+        c = period_chart(system, birth, period, school=_session_school(sess))
+        for f in c.facts:
+            if f.group in ("流年", "流月", "流日") and not f.id.endswith(".current"):
+                lines.append(f"[{f.id}] {f.label}：{f.value}（{f.note}）")
+                ev.append(f.id)
+                if f.id not in {x["id"] for x in sess["charts"][system]["facts"]}:
+                    sess["charts"][system]["facts"].append(f.model_dump())
+    return "\n".join(lines) if ev else f"{period.text}：這張盤沒有可算流月、流日的系統（只支援八字、紫微）", ev
+
+
 def tool_lookup_card(card_id: str) -> tuple[str, list[str]]:
     c = get_card(card_id)
     if not c:
@@ -194,6 +219,11 @@ def _mock_reply(sess: dict[str, Any], message: str) -> dict[str, Any]:
     charts = _charts(sess)
     persona = load_persona()
     today = date.today()
+    md = re.search(r"((?:19|20)\d\d)\s*[-/.年]\s*(\d{1,2})\s*月?(?:\s*[-/.]?\s*(\d{1,2})\s*[日號]?)?", message)
+    if md:
+        when = f"{md.group(1)}-{int(md.group(2)):02d}" + (f"-{int(md.group(3)):02d}" if md.group(3) else "")
+        text, ev = tool_recast_date(sess, when)
+        return {"action": "recast", "reply": f"（離線示範）{when} 我重新算了一次：\n{text}\n\n{persona.closing}", "evidence": ev, "cards": []}
     m = re.search(r"(20\d\d)\s*年?", message)
     rel = {"今年": 0, "明年": 1, "後年": 2, "去年": -1}
     year = int(m.group(1)) if m else next((today.year + v for k, v in rel.items() if k in message), None)
@@ -230,6 +260,9 @@ def _mock_reply(sess: dict[str, Any], message: str) -> dict[str, Any]:
 
 def _run_tool(sess: dict[str, Any], name: str, args: dict[str, Any]) -> tuple[str, str, list[str], list[str]]:
     """執行一個工具 → (action, 給模型看的文字, evidence, cards)。"""
+    if name == "recast_date":
+        text, ev = tool_recast_date(sess, str(args.get("date", "")))
+        return "recast", text, ev, []
     if name == "recast_year":
         text, ev = tool_recast_year(sess, int(args.get("year", date.today().year)))
         return "recast", text, ev, []
@@ -245,7 +278,7 @@ def _chat_system(sess: dict[str, Any], persona) -> tuple[str, str]:
         cards += select_cards(c, limit=CHAT_CARD_LIMIT)
     rules = "\n".join(f"- {r}" for r in persona.tone_rules)
     fixed = (f"你是命理師「{persona.name}」。{persona.style}\n硬規則：\n{rules}\n"
-             "- 只根據盤面事實與知識卡回答；程式算得出來的不要自己算，需要某年流年就呼叫 recast_year，需要名詞解釋就呼叫 lookup_card。\n"
+             "- 只根據盤面事實與知識卡回答；程式算得出來的不要自己算，需要某年流年就呼叫 recast_year，問到某個月或某一天就把日期換成國曆再呼叫 recast_date（流月、流日不要自己算），需要名詞解釋就呼叫 lookup_card。\n"
              f"- 不談{persona.avoid({'醫療': '醫療', '投資': '投資標的', '法律': '法律結論', '生死': '生死'})}；不用「保證」「一定」。資料不足就說資料不足。\n"
              "- 內文不要夾帶任何 id；只在回答末尾用一行「依據：id, id」列出用到的事實 id，再一行「知識卡：id」列出用到的卡，沒有就寫無。繁體中文，400 字內。")
     for name, c in _charts(sess).items():                 # 公司盤：八字、紫微各加一條公司規則
@@ -257,7 +290,8 @@ def _chat_system(sess: dict[str, Any], persona) -> tuple[str, str]:
     if any(f.group == "健康" for c in _charts(sess).values() for f in c.facts):   # 紫微健康提醒（公司盤沒有健康事實）
         from fortune.reading.prompt import CHAT_HEALTH_RULE
         fixed += "\n" + CHAT_HEALTH_RULE
-    context = "=== 盤面事實 ===\n" + _facts_block(sess) + "\n\n=== 知識卡 ===\n" + "\n\n".join(c.brief() for c in cards)
+    wd = "一二三四五六日"[date.today().weekday()]
+    context = f"今天是國曆 {date.today():%Y-%m-%d}（星期{wd}），使用者說「下週三」「這個月」時以此換算成國曆日期。\n\n" + "=== 盤面事實 ===\n" + _facts_block(sess) + "\n\n=== 知識卡 ===\n" + "\n\n".join(c.brief() for c in cards)
     return fixed, context
 
 

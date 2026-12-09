@@ -43,7 +43,7 @@ def _vocab_in_chart(chart: ChartData) -> dict[str, set[str]]:
     """從命盤事實收集「盤上真的有」的詞彙。"""
     text = " ".join(f.value + " " + f.note + " " + f.label for f in chart.facts if f.id != "bazi.gods.absent")
     natal = " ".join(f.value for f in chart.facts if f.group == "十神" and f.id != "bazi.gods.absent")
-    dyn = " ".join(f.value + f.note for f in chart.facts if f.group in ("大運", "流年"))
+    dyn = " ".join(f.value + f.note for f in chart.facts if f.group in ("大運", "流年", "流月", "流日"))
     v = {"gods": {g for g in TEN_GODS if g in natal}, "dyn_gods": {g for g in TEN_GODS if g in dyn},
          "gz": set(_GZ.findall(text)), "stars": {s for s in STARS if s in text}}
     if chart.system == "ziwei":
@@ -346,7 +346,7 @@ def chart_check(reading: "Reading", chart: ChartData) -> dict[str, Any]:
                     # 解釋句、說明判定規則的句子（「判定規則：依…傷官見官與否」）是在講規則，不是說盤上有
                     if re.search(r"傳統上|通論|一般來說|一般而言|指的是|也就是|代表的是|知識卡|所謂|判定規則|規則[：:]|與否|常見組合", sent):
                         continue
-                    if g in v["dyn_gods"] and re.search(r"流年|大運|\d{4}|今年|明年|後年", s.text):
+                    if g in v["dyn_gods"] and re.search(r"流年|大運|流月|流日|\d{4}|今年|明年|後年|這個月|當天", s.text):
                         continue                      # 大運／流年帶來的十神，該段有講到大運／流年就算（模型常前一句講大運、下一句接著論）
                     issues.append({"section": s.key, "sentence": sent.strip(), "rule": f"十神「{g}」不在本命四柱上（只在大運／流年出現時須說明）" if g in v["dyn_gods"] else f"十神「{g}」不在命盤上"})
                 for gz in set(_GZ.findall(sent)):

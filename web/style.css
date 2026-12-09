@@ -161,6 +161,11 @@ input:focus, select:focus { outline: none; border-color: var(--gold); box-shadow
 .seg-btn.active { background: var(--gold-soft); color: var(--gold); }
 .inline-form { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 12px; }
 .inline-form input { flex: 1 1 220px; }
+.period-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; flex: 1 1 100%; }
+.period-row label { display: flex; gap: 6px; align-items: center; white-space: nowrap; }
+.period-row input { flex: 0 1 180px; }
+.period-row[hidden] { display: none; }
+.reading-period { font-weight: 600; }
 
 /* 共用：警告條、標籤、區塊 */
 .warnings { margin: 10px 0; padding: 8px 12px; border-left: 3px solid var(--gold); background: var(--gold-soft); color: var(--ink-soft); font-size: 0.85rem; border-radius: 0 6px 6px 0; }

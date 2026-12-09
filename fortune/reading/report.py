@@ -53,6 +53,8 @@ class Reading(BaseModel):
     usage: dict[str, int] = Field(default_factory=dict)      # input/output/cache_read tokens
     warnings: list[str] = Field(default_factory=list)
     health: list[dict[str, Any]] = Field(default_factory=list)   # 紫微健康提醒（程式依自訂健康表判定，不靠 AI）
+    period: str = ""                                          # 指定時段解讀才有：2027-03 或 2027-03-15（國曆）
+    period_text: str = ""                                     # 給人看的時段，例如「國曆 2027/03/15」
 
 
 # ---------------------------------------------------------------- 解析固定格式
@@ -532,7 +534,11 @@ def _finish(chart: ChartData, cards: list[Card], dirs: list[Direction], persona:
     return r
 
 
-def make_reading(system: str, birth: BirthInput, *, focus: str | None = None, today: date | None = None, school=None) -> tuple[Reading, ChartData]:
+def make_reading(system: str, birth: BirthInput, *, focus: str | None = None, today: date | None = None, school=None,
+                 period: str | None = None) -> tuple[Reading, ChartData]:
+    if period:                                                # 指定時段（國曆某月或某天）：另一條流程（fortune/reading/period_reading.py）
+        from fortune.reading.period_reading import make_period_reading
+        return make_period_reading(system, birth, period, focus=focus, school=school)
     if system == "hecan":                                     # 八字＋紫微合參：另一條流程（fortune/reading/hecan.py）
         from fortune.reading.hecan import make_hecan
         return make_hecan(birth, focus=focus, today=today, school=school)
@@ -542,8 +548,12 @@ def make_reading(system: str, birth: BirthInput, *, focus: str | None = None, to
 
 
 def stream_reading(system: str, birth: BirthInput, *, focus: str | None = None, today: date | None = None, school=None,
-                   provider=None) -> Iterator[str | tuple[Reading, ChartData]]:
+                   provider=None, period: str | None = None) -> Iterator[str | tuple[Reading, ChartData]]:
     """逐字 yield 文字；最後 yield (Reading, ChartData)。provider：自帶金鑰時明確傳入（串流跨執行緒，不能靠 contextvar）。"""
+    if period:
+        from fortune.reading.period_reading import stream_period_reading
+        yield from stream_period_reading(system, birth, period, focus=focus, school=school, provider=provider)
+        return
     if system == "hecan":
         from fortune.reading.hecan import stream_hecan
         yield from stream_hecan(birth, focus=focus, today=today, school=school, provider=provider)

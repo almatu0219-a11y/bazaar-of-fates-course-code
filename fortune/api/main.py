@@ -94,6 +94,20 @@ async def maintenance_gate(request: Request, call_next):
     return await call_next(request)
 
 
+def _period_guard(req: "ReadingRequest") -> JSONResponse | None:
+    """指定時段只支援八字、紫微；日期要看得懂。在扣次數之前先擋。"""
+    if not req.period:
+        return None
+    if req.system not in ("bazi", "ziwei"):
+        return _err(422, "period_unsupported", "指定時段目前只支援八字、紫微斗數（八字＋紫微合參請分別解讀）")
+    from fortune.period import parse_period
+    try:
+        parse_period(req.period, req.birth)
+    except ValueError as e:
+        return _err(400, "bad_period", str(e))
+    return None
+
+
 def _ip(request: Request) -> str:
     return request.headers.get("x-forwarded-for", request.client.host if request.client else "?").split(",")[0].strip()
 
@@ -160,12 +174,14 @@ class AllRequest(SchoolMixin):
 class JournalBasisRequest(SchoolMixin):
     birth: BirthInput
     year: int
+    date: str | None = None                                      # 大事紀填到某月或某天（國曆）：再帶入那個月的流月、那一天的流日
 
 
 class ReadingRequest(SchoolMixin):
     system: str = "bazi"
     birth: BirthInput
     focus: str | None = None
+    period: str | None = None                                    # 指定時段（國曆）：2027-03（整個月）或 2027-03-15（某一天）；只支援八字、紫微
 
 
 class SynastryRequest(SchoolMixin):
@@ -314,7 +330,7 @@ def api_journal_basis(req: JournalBasisRequest):
     """驗證日誌：某一年盤上的相關依據（只排盤，不呼叫 AI）。日誌存在使用者的瀏覽器，這裡不保存。"""
     from fortune.journal import year_basis
     try:
-        return year_basis(req.birth, req.year, school=_school(req))
+        return year_basis(req.birth, req.year, school=_school(req), when=req.date)
     except ValueError as e:
         return _err(400, "bad_year", str(e))
 
@@ -323,11 +339,11 @@ def api_journal_basis(req: JournalBasisRequest):
 def api_reading(req: ReadingRequest, request: Request):
     if (r := _liuren_guard(req.system, req.birth) or _question_refusal(req.birth, req.focus)):
         return r
-    if (r := _name_guard(req.system, req.birth) or _count(request)):
+    if (r := _period_guard(req) or _name_guard(req.system, req.birth) or _count(request)):
         return r
     try:
         with _LLMCtx(req.llm):
-            reading, _chart = make_reading(req.system, req.birth, focus=req.focus, school=_school(req))
+            reading, _chart = make_reading(req.system, req.birth, focus=req.focus, school=_school(req), period=req.period)
     except AIFailed as e:
         return _ai_failed(request, e)
     except HecanNeedsTime as e:                   # 八字＋紫微合參沒有時辰：退回這次額度，請改用單獨解八字
@@ -353,7 +369,7 @@ def _sse(event: str, data: Any) -> str:
 def api_reading_stream(req: ReadingRequest, request: Request):
     if (r := _liuren_guard(req.system, req.birth) or _question_refusal(req.birth, req.focus)):
         return r
-    if (r := _name_guard(req.system, req.birth) or _count(request)):
+    if (r := _period_guard(req) or _name_guard(req.system, req.birth) or _count(request)):
         return r
 
     _LLMCtx(req.llm)                     # 先驗證設定（錯就 400，而不是串流中才失敗）
@@ -363,7 +379,7 @@ def api_reading_stream(req: ReadingRequest, request: Request):
 
     def gen() -> Iterator[str]:
         try:
-            for item in stream_reading(req.system, req.birth, focus=req.focus, school=school, provider=provider):
+            for item in stream_reading(req.system, req.birth, focus=req.focus, school=school, provider=provider, period=req.period):
                 if isinstance(item, tuple):
                     reading, _chart = item
                     _charge(reading, "reading_stream")

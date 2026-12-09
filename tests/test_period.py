@@ -1,0 +1,126 @@
+"""指定時段（國曆月份／日期）：流月篩選、流日（八字日柱、紫微文墨天機取法）、解讀、對話、日誌依據。"""
+from datetime import date
+
+import pytest
+from fastapi.testclient import TestClient
+
+from fortune.birth import BirthInput
+from fortune.chart import bazi_liuri_facts, cast, ziwei_liuri_facts, ziwei_month_of
+from fortune.journal import year_basis
+from fortune.period import parse_period, period_chart
+
+MEI = BirthInput(birth_date="1990-06-15", birth_time="10:00", gender="female")
+
+
+def test_parse_period_formats():
+    assert parse_period("2027-03").key == "2027-03"
+    assert parse_period("2027/3").end == date(2027, 3, 31)
+    assert parse_period("2027年3月15日").day == date(2027, 3, 15)
+    assert parse_period("2027/3/15").key == "2027-03-15"
+    for bad in ("2027-13", "2027-02-30", "明天", ""):
+        with pytest.raises(ValueError):
+            parse_period(bad)
+    with pytest.raises(ValueError):
+        parse_period("1980-01", MEI)                     # 早於出生
+
+
+def _zw_month_palace(year: int, n: int) -> str:
+    c = cast("ziwei", MEI, today=date(year, 6, 1), years_ahead=0, with_alternatives=False)
+    return c.fact(f"ziwei.liuyue.{year}.{n:02d}").value.split("＝", 1)[0]     # 「流月命宮在酉」
+
+
+def test_ziwei_liuri_starts_at_liuyue_palace_and_moves_forward():
+    """文墨天機取法：農曆初一的流日命宮＝流月命宮，之後順行一日一宮。"""
+    from lunardate import LunarDate
+    first = LunarDate(2027, 2, 1).to_solar_date()            # 農曆二月初一
+    eighth = LunarDate(2027, 2, 8).to_solar_date()
+    month_palace = _zw_month_palace(2027, 2)[-1]
+    d1 = ziwei_liuri_facts(MEI, first)[0]
+    assert d1.value.startswith(f"流日命宮在{month_palace}＝流月命宮")
+    d8 = ziwei_liuri_facts(MEI, eighth)[0]
+    branches = "子丑寅卯辰巳午未申酉戌亥"
+    assert d8.value[5] == branches[(branches.index(month_palace) + 7) % 12]
+    assert "文墨天機" in d8.how
+
+
+def test_liuri_stems_follow_calendar():
+    # 2000-01-07 是甲子日（萬年曆基準）
+    assert bazi_liuri_facts(MEI, date(2000, 1, 7))[0].value.startswith("甲子")
+    assert "（甲干）" in ziwei_liuri_facts(MEI, date(2000, 1, 7))[0].note
+
+
+def test_leap_month_follows_setting():
+    from lunardate import LunarDate
+    leap_16 = LunarDate(2023, 2, 16, True).to_solar_date()     # 2023 閏二月十六
+    assert ziwei_month_of(leap_16, "split") == (2023, 3)       # 預設：下半月歸下個月
+    assert ziwei_month_of(leap_16, "same") == (2023, 2)
+
+
+def test_month_crossing_new_year_keeps_both_years():
+    c = period_chart("ziwei", MEI, parse_period("2027-02"))
+    ids = c.fact_ids()
+    assert {"ziwei.liuyue.2026.12", "ziwei.liuyue.2027.01", "ziwei.liunian.2026", "ziwei.liunian.2027"} <= ids
+    assert not any(i.startswith("ziwei.liuyue.2027.0") and i not in ("ziwei.liuyue.2027.01",) for i in ids)
+    b = period_chart("bazi", MEI, parse_period("2027-02"))
+    assert {"bazi.liuyue.2026.12", "bazi.liuyue.2027.01"} <= b.fact_ids()
+    assert "bazi.liunian.current" not in b.fact_ids()
+    assert all("・今年" not in f.note and "・本月" not in f.note for f in c.facts + b.facts)
+
+
+def test_day_period_has_liuri_and_one_month():
+    c = period_chart("bazi", MEI, parse_period("2027-03-15"))
+    months = [f.id for f in c.facts if f.group == "流月"]
+    assert months == ["bazi.liuyue.2027.02"]
+    assert c.fact("bazi.liuri.2027-03-15")
+    assert c.fact("bazi.period.target").value.startswith("國曆 2027/03/15")
+
+
+@pytest.fixture
+def client(monkeypatch):
+    monkeypatch.setenv("LLM_BACKEND", "mock")
+    from fortune.api.main import app
+    return TestClient(app)
+
+
+B = {"birth_date": "1990-06-15", "birth_time": "10:00", "gender": "female"}
+
+
+def test_period_reading_api(client):
+    r = client.post("/api/reading", json={"system": "ziwei", "birth": B, "period": "2027-03-15"}).json()
+    assert r["period"] == "2027-03-15" and r["period_text"] == "國曆 2027/03/15"
+    assert [s["title"] for s in r["sections"]] == ["整體", "事業財務", "人際感情", "健康提醒", "宜忌建議"]
+    assert all(s["direction"] == "" for s in r["sections"])          # 紫微指定時段不判吉凶
+    assert r["checks"]["passed"]
+    b = client.post("/api/reading", json={"system": "bazi", "birth": B, "period": "2027-03"}).json()
+    assert [s["key"] for s in b["sections"]] == ["overview", "career", "love", "advice"]
+    assert b["sections"][0]["direction"] in ("吉", "平", "凶") and b["sections"][1]["direction"] == ""
+
+
+def test_period_reading_company_has_no_health(client):
+    co = {"kind": "company", "birth_date": "2020-10-05", "birth_time": "09:00", "gender": "male"}
+    r = client.post("/api/reading", json={"system": "ziwei", "birth": co, "period": "2027-05"}).json()
+    assert [s["title"] for s in r["sections"]] == ["整體", "營運財務", "合作人際", "宜忌建議"]
+    assert r["health"] == []
+
+
+def test_period_reading_guards(client):
+    assert client.post("/api/reading", json={"system": "hecan", "birth": B, "period": "2027-03"}).json()["error"] == "period_unsupported"
+    assert client.post("/api/reading", json={"system": "bazi", "birth": B, "period": "2027-13"}).json()["error"] == "bad_period"
+    r = client.post("/api/reading/stream", json={"system": "xingming", "birth": B, "period": "2027-03"})
+    assert r.status_code == 422
+
+
+def test_chat_recasts_a_date(client):
+    r = client.post("/api/chat", json={"birth": B, "message": "2027年3月15日運勢如何"}).json()
+    ids = [e["id"] for e in r["evidence_facts"]]
+    assert "bazi.liuri.2027-03-15" in ids and "ziwei.liuri.2027-03-15" in ids
+
+
+def test_journal_basis_with_day():
+    ids = [i["id"] for i in year_basis(MEI, 2020, when="2020-10-15")["items"]]
+    assert "bazi.liuri.2020-10-15" in ids and "ziwei.liuri.2020-10-15" in ids
+    assert any(i.startswith("ziwei.liuyue.2020.") for i in ids)
+    ids_m = [i["id"] for i in year_basis(MEI, 2020, when="2020-10")["items"]]
+    assert any(i.startswith("bazi.liuyue.2020.") for i in ids_m) and not any(".liuri." in i for i in ids_m)
+    with pytest.raises(ValueError):
+        year_basis(MEI, 2021, when="2020-10")

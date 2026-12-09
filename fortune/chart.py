@@ -709,6 +709,15 @@ def _lunar_month_ranges(year: int, leap_rule: str) -> dict[int, list[tuple[date,
     return out
 
 
+def _ziwei_doujun(c, year: int, rules) -> int:
+    """農曆 year 年正月的流月命宮（地支 index）：斗君法＝流年命宮起正月逆數到生月、再起子時順數到生時；月建法＝寅。"""
+    from fortune.ziwei import engine as Z
+    if rules.liuyue_method != "doujun":
+        return 2
+    yb = (year - 4) % 12
+    return (yb - (int(c.lunar["month"]) - 1) + Z.BRANCHES.index(c.hour_branch)) % 12
+
+
 def _ziwei_liuyue_facts(c, cur, year: int, rules, today: date) -> list[Fact]:
     """紫微流月（今年農曆十二個月）：流月命宮疊流年、大限、本命，流月四化飛入的三層宮位，國曆起訖日期。"""
     from lunardate import LunarDate
@@ -722,12 +731,11 @@ def _ziwei_liuyue_facts(c, cur, year: int, rules, today: date) -> list[Fact]:
     def where(b: int) -> str:
         return f"流年{name_at(yb, b)}" + (f"＝大限{name_at(dl, b)}" if dl is not None else "") + f"＝本命{natal_at[b].name}"
 
+    doujun = _ziwei_doujun(c, year, rules)
     if rules.liuyue_method == "doujun":
         birth_month = int(c.lunar["month"])
-        doujun = (yb - (birth_month - 1) + Z.BRANCHES.index(c.hour_branch)) % 12
         start_note = f"斗君在{Z.BRANCHES[doujun]}（{where(doujun)}）：流年命宮{Z.BRANCHES[yb]}起正月逆數到生月{birth_month}月，再起子時順數到{c.hour_branch}時"
     else:
-        doujun = 2                                        # 月建法：正月在寅
         start_note = "月建法：流月命宮在當月月支宮（正月寅宮起）"
     yin_stem = (2 + 2 * (ys % 5)) % 10                     # 五虎遁：流年天干 → 正月（寅月）天干
     ranges = _lunar_month_ranges(year, rules.leap_month)
@@ -759,6 +767,13 @@ _HOW_LIUYUE = ("流月以「節」換月（立春寅月、驚蟄卯月…小寒�
 _MONTH_NO = "正二三四五六七八九十冬臘"
 
 
+def _bazi_month_starts(year: int, tz) -> list[datetime]:
+    """八字 year 年（立春起）十二個節月的起點，最後再加下一年立春：共 13 個時刻。"""
+    from fortune.calendar.solar_terms import term_time
+    order = ["立春", "驚蟄", "清明", "立夏", "芒種", "小暑", "立秋", "白露", "寒露", "立冬", "大雪", "小寒"]
+    return [term_time(year + (1 if t == "小寒" else 0), t, tz) for t in order] + [term_time(year + 1, "立春", tz)]
+
+
 def _bazi_liuyue_facts(c, birth: BirthInput, year: int, favourable: list[str], today: date) -> list[Fact]:
     """今年（八字年，立春起）十二個流月：干支、十神、起訖日期、對喜用、與本命四柱的合沖。"""
     from fortune.bazi import engine as E
@@ -768,8 +783,7 @@ def _bazi_liuyue_facts(c, birth: BirthInput, year: int, favourable: list[str], t
     natal = [(k, c.pillars[key].stem, c.pillars[key].branch) for k, key in (("年", "year"), ("月", "month"), ("日", "day"), ("時", "hour"))
              if key in c.pillars]
     months = X.liuyue(year, c.day_master)
-    starts = [term_time(year + (1 if m["term"] == "小寒" else 0), m["term"], birth.tz) for m in months]
-    starts.append(term_time(year + 1, "立春", birth.tz))
+    starts = _bazi_month_starts(year, birth.tz)
     out = []
     for i, m in enumerate(months):
         s, b = m["gz"][0], m["gz"][1]
@@ -786,6 +800,117 @@ def _bazi_liuyue_facts(c, birth: BirthInput, year: int, favourable: list[str], t
             how=_HOW_LIUYUE,
         ))
     return out
+
+
+_HOW_ZW_LIURI = ("流日（文墨天機的取法）：以當月的流月命宮為農曆初一，之後順行一日一宮（初二下一宮…），得到流日命宮；"
+                 "流日天干照萬年曆的日干支，流日四化依流日天干。閏月依紫微的閏月設定先決定歸哪一個流月，日數照農曆的日。")
+_LUNAR_DAY = ["初一", "初二", "初三", "初四", "初五", "初六", "初七", "初八", "初九", "初十",
+              "十一", "十二", "十三", "十四", "十五", "十六", "十七", "十八", "十九", "二十",
+              "廿一", "廿二", "廿三", "廿四", "廿五", "廿六", "廿七", "廿八", "廿九", "三十"]
+
+
+def lunar_text(day: date) -> str:
+    """國曆日期 → 「農曆丙午年二月初八」這樣的字（閏月寫「閏」）。"""
+    from lunardate import LunarDate
+    from fortune.ziwei import engine as Z
+    ld = LunarDate.from_solar_date(day.year, day.month, day.day)
+    gz = Z.STEMS[(ld.year - 4) % 10] + Z.BRANCHES[(ld.year - 4) % 12]
+    return f"農曆{gz}年{'閏' if getattr(ld, 'is_leap_month', False) else ''}{_LUNAR_MONTH[ld.month - 1]}{_LUNAR_DAY[ld.day - 1]}"
+
+
+def ziwei_month_of(day: date, leap_rule: str) -> tuple[int, int]:
+    """國曆日期 → (農曆年, 歸屬的流月 1–12)；閏月依閏月設定分配。"""
+    from lunardate import LunarDate
+    ly = LunarDate.from_solar_date(day.year, day.month, day.day).year
+    for n, rs in _lunar_month_ranges(ly, leap_rule).items():
+        if any(a <= day <= e for a, e in rs):
+            return ly, n
+    raise ValueError(f"{day} 找不到所屬的農曆月")              # 不會發生：十二個月涵蓋整個農曆年
+
+
+def ziwei_liuri_facts(birth: BirthInput, day: date, school=None) -> list[Fact]:
+    """紫微流日（文墨天機取法）：流日命宮疊流月、流年、大限、本命，流日四化飛入的各層宮位。無時辰丟 NeedsBirthTime。"""
+    from lunardate import LunarDate
+    from fortune.bazi import engine as E
+    from fortune.school import resolve as _resolve_school
+    from fortune.ziwei import engine as Z
+    school = school or _resolve_school()
+    rules = school.ziwei
+    c = Z.cast(birth, school=school)
+    cur = c.current_daxian(_age_on(birth.birth_date, day, school.bazi.xusui_boundary))
+    ly, n = ziwei_month_of(day, rules.leap_month)
+    lday = LunarDate.from_solar_date(day.year, day.month, day.day).day
+    yb = (ly - 4) % 12
+    mb = (_ziwei_doujun(c, ly, rules) + n - 1) % 12          # 流月命宮
+    db = (mb + lday - 1) % 12                                  # 流日命宮：流月命宮起初一，順行一日一宮
+    dp = E.day_pillar_of(datetime.combine(day, datetime.min.time()))
+    name_at = lambda life, b: Z.PALACE_NAMES[(life - b) % 12]   # noqa: E731
+    dl = Z.BRANCHES.index(cur.branch) if cur else None
+    natal_at = {Z.BRANCHES.index(p.branch): p for p in c.palaces}
+    star_branch = {s: Z.BRANCHES.index(p.branch) for p in c.palaces for s in p.major + p.lucky + p.unlucky + p.other}
+
+    def where(b: int) -> str:
+        return (f"流月{name_at(mb, b)}＝流年{name_at(yb, b)}" + (f"＝大限{name_at(dl, b)}" if dl is not None else "")
+                + f"＝本命{natal_at[b].name}")
+
+    fly = "、".join(f"{s}{h}入{where(star_branch[s])}" if s in star_branch else f"{s}{h}（盤上找不到這顆星）"
+                   for s, h in zip(Z.sihua_for(dp.stem, rules.sihua_variant), Z.HUA_NAMES))
+    p = natal_at[db]
+    stars = "、".join(p.major + p.lucky + p.unlucky) or "空宮"
+    return [Fact(
+        id=f"ziwei.liuri.{day.isoformat()}", group="流日",
+        label=f"{day:%Y/%m/%d} 流日（{lunar_text(day)}・{dp.gz}日）",
+        value=f"流日命宮在{Z.BRANCHES[db]}＝{where(db)}",
+        note=(f"屬 {ly} 流年農曆{_LUNAR_MONTH[n - 1]}，流月命宮在{Z.BRANCHES[mb]}，初一起算順行到{_LUNAR_DAY[lday - 1]}；"
+              f"宮內 {stars}；流日四化（{dp.stem}干）：{fly}" + ("" if cur else "（大限資料不足，不疊大限）")),
+        how=_HOW_ZW_LIURI)]
+
+
+_HOW_BZ_LIURI = ("流日＝萬年曆那一天的日柱干支（2000-01-07＝甲子日起算）；十神以流日天干與地支本氣對日主；"
+                 "所在流月以「節」換月；合沖刑害由程式比對本命四柱、當時大運、流年、流月與流日。")
+
+
+def bazi_month_of(day: date, tz) -> tuple[int, int, datetime, datetime]:
+    """國曆日期 → (八字年, 第幾個節月 1–12, 起點, 下一節)。以當天中午判斷。"""
+    noon = datetime.combine(day, datetime.min.time().replace(hour=12), tzinfo=tz)
+    for y in (day.year - 1, day.year):
+        st = _bazi_month_starts(y, tz)
+        for i in range(12):
+            if st[i] <= noon < st[i + 1]:
+                return y, i + 1, st[i], st[i + 1]
+    raise ValueError(f"{day} 找不到所屬的節月")
+
+
+def bazi_liuri_facts(birth: BirthInput, day: date, school=None) -> list[Fact]:
+    """八字流日：那一天的日柱干支、十神、對喜用，以及與本命、大運、流年、流月的合沖。"""
+    from fortune.bazi import engine as E
+    from fortune.bazi import extras as X
+    from fortune.school import resolve as _resolve_school
+    school = school or _resolve_school()
+    c = E.cast(birth, school=school)
+    dm = c.day_master
+    fav = list(c.strength.get("favourable", []))
+    dp = E.day_pillar_of(datetime.combine(day, datetime.min.time()))
+    by, mi, _, _ = bazi_month_of(day, birth.tz)
+    mgz = X.liuyue(by, dm)[mi - 1]["gz"]
+    ln = E.liunian(by, dm)
+    slots = [(k, c.pillars[key].stem, c.pillars[key].branch) for k, key in (("年", "year"), ("月", "month"), ("日", "day"), ("時", "hour"))
+             if key in c.pillars]
+    dy = next((d for d in c.dayun if date.fromisoformat(d["start_date"]) <= day
+               < date.fromisoformat(d["start_date"]).replace(year=date.fromisoformat(d["start_date"]).year + 10)), None)
+    if dy:
+        slots.append(("大運", dy["gz"][0], dy["gz"][1]))
+    slots += [("流年", ln["stem"], ln["branch"]), ("流月", mgz[0], mgz[1]), ("流日", dp.stem, dp.branch)]
+    rel = [r["text"] for r in X.relations(slots) if "流日" in r["pillars"]]
+    se, be = E.STEM_ELEM[E.STEMS.index(dp.stem)], E.BRANCH_ELEM[E.BRANCHES.index(dp.branch)]
+    tone = "喜用到位" if se in fav and be in fav else ("部分喜用" if se in fav or be in fav else "非喜用")
+    sg, bg = E.ten_god(dm, dp.stem), E.ten_god(dm, E.HIDDEN_STEMS[dp.branch][0])
+    return [Fact(
+        id=f"bazi.liuri.{day.isoformat()}", group="流日", label=f"{day:%Y/%m/%d} 流日（{dp.gz}日）",
+        value=f"{dp.gz}・{sg}/{bg}",
+        note=(f"屬 {by} 流年（{ln['gz']}）{_MONTH_NO[mi - 1]}月（{mgz}）" + (f"、大運 {dy['gz']}" if dy else "")
+              + f"；流日五行 {se}{be}，對喜用 {'、'.join(fav)} 而言：{tone}；與本命、大運、流年、流月：{'、'.join(rel) if rel else '無合沖'}"),
+        how=_HOW_BZ_LIURI)]
 
 
 QUESTION_SYSTEMS = ("meihua", "xiaoliuren", "liuren")
