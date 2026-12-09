@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>我的命盤工作室・AI 命理師</title>
-  <meta name="description" content="有依據、可查核的八字、紫微斗數與姓名學 AI 解讀">
+  <meta name="description" content="有依據、可查核的八字、紫微斗數 AI 解讀">
   <meta name="color-scheme" content="dark light">
   <link rel="stylesheet" href="style.css">
 </head>
@@ -47,7 +47,7 @@
           </select>
           <small class="hint kind-hint" hidden>公司盤：日期填成立日（登記核准或開幕，固定用同一種），時間填開幕時辰；可排八字與紫微（紫微的宮位用公司的意思解讀）</small>
         </label>
-        <label>姓名 <input name="name" maxlength="20" placeholder="例：陳美玲"><small class="hint name-hint">名字只留在這台電腦：排盤、解讀都不會送出，只有排「姓名學」時才會送出。複姓或冠夫姓加空白：歐陽 娜娜</small></label>
+        <label>姓名 <input name="name" maxlength="20" placeholder="例：陳美玲"><small class="hint name-hint">名字只留在這台電腦，排盤、解讀、對話都不會送出；只用來在名單裡認人。</small></label>
         <label>出生日期 <input name="birth_date" type="date" required min="1900-01-01" max="2100-12-31"></label>
         <label>出生時間 <input name="birth_time" type="time"><small class="hint">不知道可留空</small></label>
         <label>或只知道時辰 <select name="shichen" class="shichen-select"></select><small class="hint">選了就照這個時辰排，不換算真太陽時</small></label>
@@ -158,16 +158,14 @@
         <div class="seg" id="chart-system-seg">
           <button class="seg-btn active" data-system="bazi">八字</button>
           <button class="seg-btn" data-system="ziwei">紫微</button>
-          <button class="seg-btn" data-system="xingming">姓名</button>
           <button class="seg-btn" data-system="meihua">梅花</button>
-          <button class="seg-btn" data-system="astrology">占星</button>
           <button class="seg-btn" data-system="xiaoliuren" title="小六壬：以出生資料的日期時間起課（問事請填問事當下）">小六壬</button>
           <button class="seg-btn" data-system="liuren">六壬</button>
         </div>
         <div class="toolbar-right">
           <button class="btn" id="export-png" disabled>匯出 PNG</button>
           <button class="btn" id="print-chart" disabled>列印／存 PDF</button>
-          <button class="btn" id="report-btn" title="開新分頁：八字＋紫微（有填姓名再加姓名學）＋解讀的一頁式報告，可直接存成 PDF">一頁式報告</button>
+          <button class="btn" id="report-btn" title="開新分頁：八字＋紫微＋解讀的一頁式報告，可直接存成 PDF">一頁式報告</button>
         </div>
       </div>
       <div id="chart-area" class="chart-area">
@@ -182,9 +180,7 @@
           <button type="button" class="seg-btn active" data-system="bazi">八字</button>
           <button type="button" class="seg-btn" data-system="ziwei">紫微</button>
           <button type="button" class="seg-btn" data-system="hecan" title="八字與紫微各自判讀、再比較兩者（只呼叫 AI 一次；需要出生時辰）">八字＋紫微</button>
-          <button type="button" class="seg-btn" data-system="xingming">姓名</button>
           <button type="button" class="seg-btn" data-system="meihua">梅花</button>
-          <button type="button" class="seg-btn" data-system="astrology">占星</button>
           <button type="button" class="seg-btn" data-system="xiaoliuren">小六壬</button>
           <button type="button" class="seg-btn" data-system="liuren">六壬</button>
         </div>

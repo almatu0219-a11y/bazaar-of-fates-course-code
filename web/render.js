@@ -656,50 +656,6 @@ function renderZiwei(chart) {
   );
 }
 
-// ------------------------------------------------------------------ 姓名學
-const XM_LUCK_CLASS = { 吉: 'ji', 半吉: 'banji', 凶: 'xiong' };
-const XM_BAZI_CLASS = { 喜用: 'fav', 忌: 'avoid', 閒: 'idle' };
-
-/** 姓名學盤面：每個字的筆畫 → 五格 → 三才與三運 → 八字配合；筆畫怎麼算的可展開。bare：報告用，不帶標題列 */
-function renderXingming(chart, { bare = false } = {}) {
-  const p = chart.payload || {};
-  const fact = (id) => (chart.facts || []).find((f) => f.id === id) || {};
-  const chars = el('div', { class: 'xm-chars' }, (p.chars || []).map((c, i) => el('div', { class: `xm-char ${c.role === '姓' ? 'sur' : ''}`, title: c.how },
-    el('span', { class: 'xm-glyph', text: c.char }),
-    el('span', { class: 'xm-role', text: c.role }),
-    el('span', { class: 'xm-strokes' }, `${c.strokes} 畫`, schoolMark(chart, `xingming.char.${i + 1}`)))));
-  const grids = el('div', { class: 'xm-grids' }, (p.grids || []).map((g) => el('div', { class: `xm-grid g-${g.id}`, title: g.formula },
-    el('b', {}, g.name, schoolMark(chart, `xingming.ge.${g.id}`)),
-    el('span', { class: 'xm-num', text: g.shuli !== g.number ? `${g.number}→${g.shuli}` : String(g.number) }),
-    el('span', { class: 'xm-elem', text: `${g.element}・${g.yinyang}` }),
-    el('span', {},
-      el('span', { class: `xm-luck ${XM_LUCK_CLASS[g.luck] || ''}`, text: g.luck }),
-      g.bazi && el('span', { class: `xm-bazi ${XM_BAZI_CLASS[g.bazi] || ''}`, text: g.bazi, title: '這一格的五行對八字喜用' })),
-    el('small', { class: 'xm-role-note', text: (g.role || '').split('：')[0] }))));
-  const rel = p.relations || {};
-  const kv = (label, value, factId) => el('div', {}, el('b', { text: label }, factId && schoolMark(chart, factId)), el('span', { text: value ?? '—' }));
-  const bz = p.bazi || {};
-  const how = el('details', { class: 'xm-how', open: bare },
-    el('summary', { text: '筆畫與五格怎麼算的' }),
-    el('ul', {},
-      (p.chars || []).map((c) => el('li', {}, el('b', { text: `${c.char}（${c.role}）${c.strokes} 畫` }), '：', c.how)),
-      (p.grids || []).map((g) => el('li', {}, el('b', { text: `${g.name} ${g.number}` }), '：', g.formula, '；', g.role))),
-    p.split_note && el('p', { class: 'hint', text: p.split_note }),
-    el('p', { class: 'hint', text: fact('xingming.ge.ren').how || '' }));
-  return el('div', { class: 'card xingming' },
-    !bare && el('h3', {}, '姓名學', schoolTitle(chart.school)),
-    !bare && el('p', { class: 'subject', text: chart.subject }),
-    warningsBlock(chart.warnings),
-    chars,
-    grids,
-    el('div', { class: 'kv' },
-      kv('三才', p.sancai ? `${p.sancai}（天・人・地）` : null, 'xingming.sancai'),
-      ['成功運', '基礎運', '社交運'].map((k, i) => rel[k] && kv(k, `${rel[k].kind}・${rel[k].text}`, `xingming.yun.${['success', 'base', 'social'][i]}`)),
-      kv('八字喜用', bz.favourable ? `${bz.favourable.join('、')}（忌 ${(bz.avoid || []).join('、') || '無'}）` : null, 'xingming.bazi.favourable'),
-      kv('人格對八字', fact('xingming.bazi.link').value, 'xingming.bazi.link')),
-    how);
-}
-
 // ------------------------------------------------------------------ 小六壬（12-2 加映）
 const XL_LUCK_CLASS = { 吉: 'ji', 凶: 'xiong' };
 
@@ -874,57 +830,5 @@ function renderMeihua(chart, { bare = false } = {}) {
     steps,
     guas,
     el('div', { class: 'kv mh-kv' }, ['meihua.ti', 'meihua.yong', 'meihua.tiyong', 'meihua.tiyong.hu', 'meihua.tiyong.bian', 'meihua.liunian'].map(kv)),
-    how);
-}
-
-// ------------------------------------------------------------------ 西洋占星（12-6）
-const ASTRO_ASPECT_CLASS = { trine: 'harm', sextile: 'harm', square: 'hard', opposition: 'hard', conjunction: 'conj' };
-
-/** 西洋占星本命盤：行星位置表（含上升、天頂）→ 十二宮 → 相位 → 怎麼算的。不畫星盤圓圖。bare：報告用，不帶標題列 */
-function renderAstrology(chart, { bare = false } = {}) {
-  const p = chart.payload || {};
-  const fact = (id) => (chart.facts || []).find((f) => f.id === id) || {};
-  const ang = p.angles;
-  const houseLabel = (n) => (p.houses || []).find((h) => h.num === n)?.label || (n ? `第${n}宮` : '—');
-  const planetRow = (x) => el('tr', { class: 'astro-planet', title: fact(`astro.planet.${x.key}`).note || '' },
-    el('td', { class: 'name' }, x.name, schoolMark(chart, `astro.planet.${x.key}`)),
-    el('td', { text: `${x.sign}座` }), el('td', { class: 'num', text: x.deg }), el('td', { class: 'num', text: `${Number(x.lon).toFixed(2)}°` }),
-    el('td', { text: x.house ? houseLabel(x.house) : '—' }), el('td', { class: x.retrograde ? 'retro' : '', text: x.retrograde ? '℞ 逆行' : '' }));
-  const angleRow = (key, label) => ang && el('tr', { class: 'astro-angle', title: fact(`astro.angle.${key}`).note || '' },
-    el('td', { class: 'name', text: label }), el('td', { text: `${ang[key].sign}座` }), el('td', { class: 'num', text: ang[key].deg }),
-    el('td', { class: 'num', text: `${Number(ang[key].lon).toFixed(2)}°` }), el('td', { text: '' }), el('td', { text: '' }));
-  const planets = el('div', { class: 'dtable-wrap' }, el('table', { class: 'dtable astro-table' },
-    el('thead', {}, el('tr', {}, ['', '星座', '度數', '黃經', '宮位', ''].map((t) => el('th', { text: t })))),
-    el('tbody', {}, (p.planets || []).map(planetRow), angleRow('asc', '上升 ASC'), angleRow('mc', '天頂 MC'))));
-  const zh = Object.fromEntries((p.planets || []).map((x) => [x.key, x.name]));
-  const houses = hasItems(p.houses) && el('div', { class: 'dtable-wrap' }, el('table', { class: 'dtable astro-houses' },
-    el('thead', {}, el('tr', {}, ['宮', p.house_system === 'placidus' ? '宮頭' : '星座', '主題', '宮內行星', '守護星'].map((t) => el('th', { text: t })))),
-    el('tbody', {}, p.houses.map((h) => el('tr', {},
-      el('td', { class: 'name' }, h.label, schoolMark(chart, `astro.house.${h.num}`)),
-      el('td', { text: p.house_system === 'placidus' ? `${h.sign}座 ${h.deg}` : `${h.sign}座` }), el('td', { text: h.topic }),
-      el('td', { text: (h.planets || []).map((k) => zh[k]).join('、') || '—' }), el('td', { text: zh[h.ruler] || '' }))))));
-  const aspects = hasItems(p.aspects) && el('div', { class: 'dtable-wrap' }, el('table', { class: 'dtable astro-aspects' },
-    el('thead', {}, el('tr', {}, ['相位', '兩顆星', '實際夾角', `離正相位（容許 ${p.orb ?? 6}°）`].map((t) => el('th', { text: t })))),
-    el('tbody', {}, [...p.aspects].sort((a, b) => a.orb - b.orb).map((a) => el('tr', { class: `astro-aspect ${ASTRO_ASPECT_CLASS[a.type] || ''}` },
-      el('td', { class: 'name', text: `${a.name}（${a.angle}°）` }), el('td', { text: `${zh[a.a]}－${zh[a.b]}` }),
-      el('td', { class: 'num', text: `${Number(a.sep).toFixed(2)}°` }), el('td', { class: 'num', text: `${Number(a.orb).toFixed(2)}°` }))))));
-  const kv = (label, value, factId) => el('div', {}, el('b', { text: label }, factId && schoolMark(chart, factId)), el('span', { text: value ?? '—' }));
-  const how = el('details', { class: 'astro-how', open: bare },
-    el('summary', { text: '黃經、上升、宮位、相位怎麼算的' }),
-    el('ul', {}, ['astro.planet.sun', 'astro.angle.asc', 'astro.angle.mc', 'astro.house_system', 'astro.moment'].map((id) => fact(id).how && el('li', {}, el('b', { text: fact(id).label }), '：', fact(id).how)),
-      hasItems(p.aspects) && el('li', {}, el('b', { text: '相位' }), '：', fact(`astro.aspect.${p.aspects[0].id}`).how || '')));
-  return el('div', { class: 'card astrology' },
-    !bare && el('h3', {}, '西洋占星本命盤', schoolTitle(chart.school)),
-    !bare && el('p', { class: 'subject', text: chart.subject }),
-    warningsBlock(chart.warnings),
-    el('div', { class: 'kv' },
-      kv('上升', ang ? `${ang.asc.sign}座 ${ang.asc.deg}` : '需要時辰與出生地', 'astro.angle.asc'),
-      kv('天頂', ang ? `${ang.mc.sign}座 ${ang.mc.deg}` : '—', 'astro.angle.mc'),
-      kv('命主星', fact('astro.chart_ruler').value, 'astro.chart_ruler'),
-      kv('宮制', p.house_system_zh || '—', 'astro.house_system'),
-      kv('出生時刻', fact('astro.moment').value)),
-    el('h4', { text: '行星位置' }), planets,
-    houses && el('h4', { text: '十二宮' }), houses,
-    aspects && el('h4', { text: `主要相位（${p.aspects.length} 組）` }), aspects,
     how);
 }

@@ -74,7 +74,7 @@ def get_card(card_id: str) -> Card | None:
 
 def select_cards(chart: ChartData, limit: int = 30) -> list[Card]:
     """依命盤事實的 value/note 裡出現的關鍵字，挑出這張盤用得到的卡。
-    八字：十神與旺衰；紫微：命宮／夫妻／官祿／財帛／遷移／福德的主星、吉煞、四化、自化，以及來因宮；姓名學：五格、數理、三才、八字配合。"""
+    八字：十神與旺衰；紫微：命宮／夫妻／官祿／財帛／遷移／福德的主星、吉煞、四化、自化，以及來因宮。"""
     company = (chart.birth or {}).get("kind") == "company"
     # 公司專用卡（kind: company）只給公司盤；個人盤挑卡的結果跟原本一樣
     cards = [c for c in load_cards().values() if c.system == chart.system and (not c.kind or (company and c.kind == "company"))]
@@ -85,16 +85,8 @@ def select_cards(chart: ChartData, limit: int = 30) -> list[Card]:
         text = " ".join(f.value + " " + f.note for f in chart.facts
                         if (f.group in ("十神", "旺衰", "神煞") and f.id != "bazi.gods.absent") or f.id in ("bazi.dayun.current", "bazi.liunian.current")
                         or f.id.startswith("bazi.liunian.") or f.id in ("bazi.changsheng.day", "bazi.changsheng.month"))
-    elif chart.system == "xingming":
-        text = " ".join(f.label + " " + f.value + " " + f.note for f in chart.facts if f.group != "筆畫")
     elif chart.system == "meihua":           # 梅花：體用、互變、流年的生剋關係，加上盤上出現的八卦（體、用、互、變）
         text = " ".join(f.label + " " + f.value + " " + f.note for f in chart.facts if f.group in ("卦", "體用", "流年"))
-    elif chart.system == "astrology":
-        # 西洋占星：十顆行星、行星與上升／天頂所在的星座、六段會看的四個宮（一、二、七、十）、盤上出現的相位種類
-        p = chart.payload
-        signs = [x["sign"] for x in p["planets"]] + ([p["angles"]["asc"]["sign"], p["angles"]["mc"]["sign"]] if p.get("angles") else [])
-        text = " ".join([x["name"] for x in p["planets"]] + [s + "座" for s in signs] + [a["name"] for a in p["aspects"]])
-        text += " 第一宮 第二宮 第七宮 第十宮" if p.get("angles") else ""
     elif chart.system == "xiaoliuren":
         # 小六壬：只挑三步實際落到的宮（月上、日上、時上），數的過程經過的宮不算
         text = " ".join(f.value for f in chart.facts if f.id.startswith("xiaoliuren.step."))

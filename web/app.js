@@ -30,8 +30,6 @@ const API = {
 const SWITCH_LABELS = {
   bazi: { year_boundary: '年柱換年', month_stem_follows: '月干依據', late_zi: '晚子時', true_solar_time: '真太陽時', minggong_month: '命宮生月', yangren_yin_stems: '陰干羊刃', xusui_boundary: '虛歲', chenggu_year: '稱骨年', strength_method: '旺衰' },
   ziwei: { leap_month: '閏月', sihua_variant: '四化', hour_source: '時支', late_zi: '晚子時', tianma_basis: '天馬', liuyue_method: '流月起法' },
-  xingming: { stroke_basis: '筆畫', numeral_strokes: '數字字', jiashu: '假數' },
-  astrology: { house_system: '宮制' },
   liuren: { yuejiang: '月將換將', guiren: '貴人表' },
 };
 SWITCH_LABELS.meihua = { hour_source: '時辰', late_zi: '晚子時' };
@@ -47,8 +45,7 @@ const HTML2CANVAS_URL = 'https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.
 
 // ------------------------------------------------------------------ 狀態
 const state = {
-  charts: { bazi: null, ziwei: null, xingming: null },   // 目前（第一個人）的命盤；姓名學只在填了姓名時有
-  xingmingError: null,                   // 姓名學排不出來的原因（非中文、查不到筆畫）
+  charts: { bazi: null, ziwei: null },   // 目前（第一個人）的命盤
   candidates: null,                      // 紫微缺時辰時的十二時辰候選
   chartSystem: 'bazi',                   // 排盤分頁目前顯示的系統
   readingSystem: 'bazi',
@@ -173,7 +170,6 @@ function explainError(err) {
   if (err.status === 422 && err.code === 'needs_birth_time' && err.data && err.data.system === 'meihua') return err.message || '梅花易數需要出生時辰。';
   if (err.status === 422 && err.code === 'needs_birth_time') return '紫微斗數需要出生時辰。';
   if (err.status === 422 && err.code === 'liuren_needs_time') { $('#birth-panel').open = true; return '大六壬要用時辰起課，請在出生資料填時間（占事就填問事當下的時間）。'; }
-  if (err.status === 422 && (err.code === 'needs_full_name' || err.code === 'bad_name')) { $('#birth-panel').open = true; return err.code === 'needs_full_name' ? '姓名學需要完整姓名，請在出生資料填「姓名」。' : err.message; }
   if (err.status === 400 && err.code === 'bad_school') { const p = $('#school-panel'); if (p) p.open = true; return err.message || '流派設定有誤。'; }
   if (err.status === 400 && err.code === 'bad_llm') { const msg = err.message || 'AI 設定有誤。'; llmShowError(msg); return msg; }
   return err.message;
@@ -214,37 +210,29 @@ async function mockRequest(path, body) {
   }
   // 自帶金鑰：解讀／對話回傳標上 byok，backend／model 照請求的 llm 回
   const withByok = (r) => (body && body.llm) ? { ...r, byok: true, backend: body.llm.backend, model: body.llm.model || r.model } : r;
-  // 姓名學：有填姓名才有盤（mock 只有一份：陳美玲）
-  const hasName = Boolean(body && body.birth && body.birth.full_name && M.xingming);
-  const needsName = () => { if (body.system === 'xingming' && !hasName) throw new ApiError(422, { error: 'needs_full_name', message: '姓名學需要完整姓名' }); };
   if (path === API.castAll) {
     const hasTime = birthHasTime(body.birth);
     return { bazi: withSchool(M.bazi), ziwei: hasTime ? withSchool(M.ziwei) : null, ziwei_candidates: hasTime ? null : M.ziwei_candidates,
-      xingming: hasName ? withSchool(M.xingming) : null, xingming_error: null,
-      meihua: hasTime && M.meihua ? withSchool(M.meihua) : null, meihua_error: hasTime ? null : '梅花易數需要出生時辰：下卦與動爻都要加上時辰數，沒有時辰不硬猜', astrology: M.astrology ? withSchool(M.astrology) : null, xiaoliuren: M.xiaoliuren ? withSchool(M.xiaoliuren) : null, liuren: hasTime ? withSchool(M.liuren) : null, liuren_error: hasTime ? null : '大六壬要用時辰起課（占時）' };
+      meihua: hasTime && M.meihua ? withSchool(M.meihua) : null, meihua_error: hasTime ? null : '梅花易數需要出生時辰：下卦與動爻都要加上時辰數，沒有時辰不硬猜', xiaoliuren: M.xiaoliuren ? withSchool(M.xiaoliuren) : null, liuren: hasTime ? withSchool(M.liuren) : null, liuren_error: hasTime ? null : '大六壬要用時辰起課（占時）' };
   }
   // 梅花易數：有時辰才有盤（mock 只有一份：小美）
   const meihuaGuard = () => { if (body.system === 'meihua' && !birthHasTime(body.birth)) throw new ApiError(422, { error: 'needs_birth_time', system: 'meihua', message: '梅花易數需要出生時辰：下卦與動爻都要加上時辰數，沒有時辰不硬猜' }); };
   if (path === API.cast && body.system === 'meihua') { meihuaGuard(); return withSchool(M.meihua); }
   if (path === API.reading && body.system === 'meihua') { meihuaGuard(); return withByok(M.reading_meihua); }
-  // 西洋占星（12-6）：mock 只有一份（小美）
-  if ((path === API.cast || path === API.reading) && body.system === 'astrology' && M.astrology) return path === API.cast ? withSchool(M.astrology) : withByok(M.reading_astrology);
   // 小六壬（12-2 加映）：mock 只有一份（小美 1990-06-15 14:30）
   if (path === API.cast && body.system === 'xiaoliuren') return withSchool(M.xiaoliuren);
   if (path === API.reading && body.system === 'xiaoliuren') return withByok(M.reading_xiaoliuren);
   if (path === API.cast) {
     if (body.system === 'liuren') { if (!birthHasTime(body.birth)) throw new ApiError(422, { error: 'liuren_needs_time', message: '大六壬要用時辰起課' }); return withSchool(M.liuren); }
     if (body.system === 'ziwei' && !birthHasTime(body.birth)) throw new ApiError(422, { error: 'needs_birth_time', message: '紫微斗數需要出生時辰', candidates: M.ziwei_candidates });
-    needsName();
-    return withSchool({ ziwei: M.ziwei, xingming: M.xingming }[body.system] || M.bazi);
+    return withSchool(body.system === 'ziwei' ? M.ziwei : M.bazi);
   }
   if (path === API.reading && body.period) throw new ApiError(422, { error: 'period_unsupported', message: 'mock 模式沒有「指定時段」的示範資料，請連後端使用。' });
   if (path === API.reading && body.system === 'hecan') throw new ApiError(422, { error: 'hecan_unsupported', message: 'mock 模式沒有八字＋紫微合參的示範資料，請連後端使用。' });
   if (path === API.reading) {
     if (body.system === 'liuren') { if (!birthHasTime(body.birth)) throw new ApiError(422, { error: 'liuren_needs_time', message: '大六壬要用時辰起課' }); return withByok(M.reading_liuren); }
     if (body.system === 'ziwei' && !birthHasTime(body.birth)) throw new ApiError(422, { error: 'needs_birth_time', message: '紫微斗數需要出生時辰', candidates: M.ziwei_candidates });
-    needsName();
-    return withByok({ ziwei: M.reading_ziwei, xingming: M.reading_xingming }[body.system] || M.reading_bazi);
+    return withByok(body.system === 'ziwei' ? M.reading_ziwei : M.reading_bazi);
   }
   if (path === API.synastry) {
     const s = M.synastry;
@@ -433,7 +421,7 @@ function setupShichen(form) {
 }
 
 // ------------------------------------------------------------------ 類型：個人／公司（只有第一個人的表單有）
-// 公司盤把公司當一個「人」看：欄位名稱換成公司的說法，姓名學用不到就藏起來；性別欄是負責人性別，只決定大運／大限方向
+// 公司盤把公司當一個「人」看：欄位名稱換成公司的說法；性別欄是負責人性別，只決定大運／大限方向
 const KIND_LABELS = { name: ['姓名', '公司名稱'], birth_date: ['出生日期', '成立日'], birth_time: ['出生時間', '開幕時間'], gender: ['性別', '負責人性別（決定大運、大限方向）'], place: ['出生地', '所在地'] };
 const isCompany = (form) => Boolean(form.elements.kind && form.elements.kind.value === 'company');
 
@@ -474,15 +462,12 @@ function readBirth(form) {
   return birth;
 }
 
-/** 送到伺服器的出生資料：不帶姓名（名字只留在這台電腦）。只有排／解姓名學時才把姓名當 full_name 送出 */
-function serverBirth(b, { xingming = false } = {}) {
+/** 送到伺服器的出生資料：不帶姓名（名字只留在這台電腦，任何請求都不送） */
+function serverBirth(b) {
   const out = { ...b };
   delete out.name; delete out.full_name;
-  if (xingming && b && b.kind !== 'company' && b.name) out.full_name = b.name;
   return out;
 }
-/** 姓名學排得出來的名字：個人、有中文字 */
-const wantsXingming = (b) => Boolean(b && b.kind !== 'company' && b.name && /[\u4e00-\u9fff]/.test(b.name));
 /** 伺服器回傳的「命主・1990-06-15 …」換成這台電腦上的姓名（伺服器沒收到名字） */
 function localize(obj, birth) {
   if (!obj || typeof obj !== 'object' || !birth || !birth.name) return obj;
@@ -817,7 +802,7 @@ function schoolChanged() {
   saveSchoolPrefs();
   renderSchoolBrief();
   const stale = $('#school-stale');
-  if (stale) stale.hidden = !(state.charts.bazi || state.charts.ziwei || state.charts.xingming);
+  if (stale) stale.hidden = !(state.charts.bazi || state.charts.ziwei);
   const reset = $('#school-reset');
   if (reset) reset.disabled = schoolOverrideCount() === 0;
   const panel = $('#school-panel');
@@ -842,9 +827,8 @@ function renderSchoolSwitches() {
   clear(box);
   const schema = schoolSchema();
   const base = schoolBase(state.school.name);
-  const titles = { bazi: '八字', ziwei: '紫微', xingming: '姓名學' };
+  const titles = { bazi: '八字', ziwei: '紫微' };
   titles.meihua = '梅花易數';
-  titles.astrology = '西洋占星';   // 12-6
   titles.xiaoliuren = '小六壬';
   titles.liuren = '大六壬';                       // 12-7
   for (const sys of Object.keys(schema)) {
@@ -1259,20 +1243,14 @@ function renderChartArea() {
     $('#print-chart').disabled = !chart;
     return;
   }
-  if (sys === 'astrology') {   // 西洋占星（12-6）：只有日期也排得出行星；上升與宮位要時辰＋出生地
-    area.append(chart ? renderAstrology(chart) : el('p', { class: 'empty', text: state.charts.bazi ? '尚無此系統的命盤。' : '填好出生資料後按「排盤」。' }));
-    $('#export-png').disabled = !chart; $('#print-chart').disabled = !chart;
-    return;
-  }
   if (sys === 'liuren') {                         // 大六壬（12-7）：有時辰才有課
     area.append(chart ? renderLiuren(chart) : el('p', { class: 'empty', text: state.charts.bazi ? (state.liurenError ? `大六壬起不了課：${state.liurenError}` : '尚無此系統的命盤。') : '填好出生資料後按「排盤」。' }));
     $('#export-png').disabled = !chart;
     $('#print-chart').disabled = !chart;
     return;
   }
-  if (chart) area.append(sys === 'bazi' ? renderBazi(chart, { order: state.pillarOrder, onOrder: setPillarOrder }) : { ziwei: renderZiwei, xingming: renderXingming, xiaoliuren: renderXiaoliuren }[sys](chart));
+  if (chart) area.append(sys === 'bazi' ? renderBazi(chart, { order: state.pillarOrder, onOrder: setPillarOrder }) : { ziwei: renderZiwei, xiaoliuren: renderXiaoliuren }[sys](chart));
   else if (sys === 'ziwei' && state.candidates) area.append(renderCandidates(state.candidates));
-  else if (sys === 'xingming' && state.charts.bazi) area.append(el('p', { class: 'empty', text: state.xingmingError ? `姓名學排不出來：${state.xingmingError}` : '在出生資料填「姓名」，再按「排盤」就會排姓名學。' }));
   else area.append(el('p', { class: 'empty', text: state.charts.bazi ? '尚無此系統的命盤。' : '填好出生資料後按「排盤」。' }));
   const has = Boolean(chart);
   $('#export-png').disabled = !has;
@@ -1285,20 +1263,12 @@ async function castAll(birth) {
   notice('');
   try {
     const data = await request(API.castAll, { method: 'POST', body: { birth: serverBirth(birth), ...schoolPayload() } });
-    for (const k of ['bazi', 'ziwei', 'meihua', 'astrology', 'xiaoliuren', 'liuren']) localize(data[k], birth);
-    if (!data.company_only && wantsXingming(birth)) {      // 姓名學：只有這一步會把姓名送出
-      try { data.xingming = localize(await request(API.cast, { method: 'POST', body: { system: 'xingming', birth: serverBirth(birth, { xingming: true }), ...schoolPayload() } }), birth); }
-      catch (e) { data.xingming = null; data.xingming_error = (e && e.message) || '姓名學排不出來'; }
-    }
+    for (const k of ['bazi', 'ziwei', 'meihua', 'xiaoliuren', 'liuren']) localize(data[k], birth);
     state.companyOnly = data.company_only || null;   // 公司盤：只有八字與紫微，其他系統顯示這句說明
     state.charts.bazi = data.bazi || null;
     state.charts.ziwei = data.ziwei || null;
-    state.charts.xingming = data.xingming || null;
-    state.xingmingError = data.xingming_error || null;
     state.charts.meihua = data.meihua || null;    // 梅花易數：沒時辰時是 null，原因在 meihua_error
     state.meihuaError = data.meihua_error || null;
-    state.charts.astrology = data.astrology || null;   // 西洋占星（12-6）
-    learnSchool(state.charts.astrology);
     state.charts.liuren = data.liuren || null;    // 大六壬（12-7）
     state.liurenError = data.liuren_error || null;
     learnSchool(state.charts.liuren);
@@ -1307,7 +1277,7 @@ async function castAll(birth) {
     if (state.chat.birthKey && state.chat.birthKey !== birthKey(birth)) resetChatFor(birth);   // 換了人：對話重新開始
     else state.chat.sessionId = null;             // 同一個人重排（例如換流派）：也重開 session，畫面保留
     $('#birth-brief').textContent = describeBirth(birth);
-    learnSchool(state.charts.bazi); learnSchool(state.charts.ziwei); learnSchool(state.charts.xingming);   // 回填這個流派的真實開關值
+    learnSchool(state.charts.bazi); learnSchool(state.charts.ziwei);   // 回填這個流派的真實開關值
     learnSchool(state.charts.meihua);
     state.charts.xiaoliuren = data.xiaoliuren || null;   // 小六壬（12-2 加映）
     learnSchool(state.charts.xiaoliuren);
@@ -1415,7 +1385,7 @@ const OFFLINE_TEXT = '⚠ 這是離線示範內容，不是 AI 解讀（由程�
 const offlineBanner = (r) => (r && r.backend === 'mock') ? el('p', { class: 'notice error offline-banner', text: OFFLINE_TEXT }) : null;
 
 function renderReading(reading) {
-  const charts = [state.charts[reading.system], state.charts.bazi, state.charts.ziwei, state.charts.xingming];
+  const charts = [state.charts[reading.system], state.charts.bazi, state.charts.ziwei];
   const area = clear($('#reading-area'));
   const cost = costLine(reading);
   // 流派：解讀本身帶 school 最準；沒有就用這張盤排盤時回傳的，再沒有就用送出時選的
@@ -1505,7 +1475,7 @@ async function requestReading(focus) {
   let birth;
   try { birth = readBirth($('#birth-form')); } catch (e) { notice(e.message, 'error'); return; }
   if (!llmGuard()) return;
-  const body = { system: state.readingSystem, birth: serverBirth(birth, { xingming: state.readingSystem === 'xingming' }), ...schoolPayload(), ...llmPayload() };
+  const body = { system: state.readingSystem, birth: serverBirth(birth), ...schoolPayload(), ...llmPayload() };
   if (focus) body.focus = focus;
   let period;
   try { period = readPeriod(); } catch (e) { notice(e.message, 'error'); $('#period-input').focus(); return; }
@@ -1589,7 +1559,7 @@ async function requestConsistency() {
   try { birth = readBirth($('#birth-form')); } catch (e) { notice(e.message, 'error'); $('#birth-panel').open = true; return; }
   if (!llmGuard()) return;
   if (state.readingSystem === 'hecan') { notice('八字＋紫微合參暫時不支援「同盤問三次」，請改選八字或紫微。', 'error'); return; }
-  const body = { system: state.readingSystem, birth: serverBirth(birth, { xingming: state.readingSystem === 'xingming' }), runs: 3, ...schoolPayload(), ...llmPayload() };
+  const body = { system: state.readingSystem, birth: serverBirth(birth), runs: 3, ...schoolPayload(), ...llmPayload() };
   setBusy(btn, true, '解讀中…（會呼叫三次模型）');
   notice('');
   clear(area).append(el('div', { class: 'card consistency pending' }, el('h3', { text: '同一張盤問三次' }), el('div', { class: 'stream-box', text: '正在把同一張盤拿去問三次，比對方向與依據是否一致…' })));

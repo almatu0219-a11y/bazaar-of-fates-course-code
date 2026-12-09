@@ -26,7 +26,7 @@ class Fact(BaseModel):
 
 
 class ChartData(BaseModel):
-    system: Literal["bazi", "ziwei", "xingming", "meihua", "astrology", "xiaoliuren", "liuren"]
+    system: Literal["bazi", "ziwei", "meihua", "xiaoliuren", "liuren"]
     system_zh: str
     subject: str
     birth: dict[str, Any]
@@ -381,83 +381,6 @@ def ziwei_chart(birth: BirthInput, *, today: date | None = None, years_ahead: in
                      school=_school_info(school, "ziwei"))
 
 
-# ---------------------------------------------------------------- 姓名學 → ChartData
-_GRID_ROLE = {
-    "天格": "祖運：姓氏帶來的先天格，多數流派認為影響小、不單獨論吉凶",
-    "人格": "主運：姓名的核心，主性格與一生主軸",
-    "地格": "前運：名字的部分，主早年、家庭、配偶與子女",
-    "外格": "副運：主人際、外在環境與社交",
-    "總格": "後運：全名合計，主中晚年與整體",
-}
-_HOW_GRID = {
-    "天格": "單姓：姓的筆畫＋假數 1；複姓：兩字相加。",
-    "人格": "姓的最後一字＋名的第一字。",
-    "地格": "單名：名的筆畫＋假數 1；雙名以上：名字各字相加。",
-    "外格": "天格＋地格－人格（加假數時，單姓雙名＝1＋名末字、單姓單名固定為 2）。",
-    "總格": "姓名全部筆畫相加，不含假數。",
-}
-_HOW_NUM = "數理吉凶查 81 數理表（超過 81 減 80 循環）；五行看尾數：1、2 木，3、4 火，5、6 土，7、8 金，9、0 水；奇數陽、偶數陰。"
-
-
-def xingming_chart(birth: BirthInput, *, today: date | None = None, years_ahead: int = 2, school=None, _no_alt: bool = False) -> ChartData:
-    from fortune.bazi import engine as E
-    from fortune.school import resolve as _resolve_school
-    from fortune.xingming import engine as N
-
-    school = school or _resolve_school()
-    nc = N.analyze(birth.full_name or "", N.Rules(**school.xingming.model_dump()))   # 姓名不合規丟 NameInputError，由上層接住
-    facts: list[Fact] = []
-    facts.append(Fact(id="xingming.name", group="姓名", label="姓名", value=nc.surname + nc.given,
-                      note=f"{'複姓' if len(nc.surname) > 1 else '單姓'}「{nc.surname}」、{'單名' if len(nc.given) == 1 else f'{len(nc.given)} 字名'}「{nc.given}」；{nc.split_note}"))
-    for i, c in enumerate(nc.chars, 1):
-        facts.append(Fact(id=f"xingming.char.{i}", group="筆畫", label=f"{c.char}（{c.role}）", value=f"{c.strokes} 畫",
-                          note=f"康熙 {c.kangxi} 畫、現代 {c.modern} 畫" + (f"；簡化字，以正體「{c.traditional}」計" if c.traditional else ""),
-                          how=c.how))
-    for name in N.GRID_NAMES:
-        g = nc.grids[name]
-        num = f"{g.number}" + (f"（數理取 {g.shuli}）" if g.shuli != g.number else "")
-        facts.append(Fact(id=f"xingming.ge.{N.GRID_IDS[name]}", group="五格", label=name,
-                          value=f"{num}・{g.element}・{g.luck}", note=f"{g.yinyang}數；{g.formula}；{_GRID_ROLE[name]}",
-                          how=_HOW_GRID[name] + _HOW_NUM))
-    t, r, d = (nc.grids[x].element for x in ("天格", "人格", "地格"))
-    facts.append(Fact(id="xingming.sancai", group="三才", label="三才配置", value=nc.sancai,
-                      note=f"天格{t}、人格{r}、地格{d}；" + "；".join(nc.relations[k]["text"] for k in ("成功運", "基礎運")),
-                      how="三才＝天格、人格、地格三格的五行，依序排列。"))
-    for key, fid, axis in (("成功運", "success", "天格與人格"), ("基礎運", "base", "人格與地格"), ("社交運", "social", "人格與外格")):
-        rel = nc.relations[key]
-        facts.append(Fact(id=f"xingming.yun.{fid}", group="三才", label=key, value=rel["kind"], note=rel["text"],
-                          how=f"看{axis}兩格五行的生剋：相生、比和、相剋。課程規則：相生 +1、比和 0、相剋 −1。"))
-
-    # 八字連動：姓名的五行對照八字喜用（同一套旺衰規則）
-    bc = E.cast(birth, school=school)
-    s = bc.strength
-    fav = list(s["favourable"])
-    avoid = list(s.get("avoid") or [e for e in N.ELEMENTS if e not in fav])
-    dm = bc.day_master
-    tag = lambda e: "喜用" if e in fav else ("忌" if e in avoid else "閒")  # noqa: E731
-    facts.append(Fact(id="xingming.bazi.favourable", group="八字配合", label="八字喜用五行", value="、".join(fav),
-                      note=f"忌 {'、'.join(avoid) or '無'}；日主{dm}{E.STEM_ELEM[E.STEMS.index(dm)]}，{s['label'].split('（')[0]}"
-                           + ("；時辰不明，喜用依三柱估算" if "hour" in bc.missing else ""),
-                      how="與八字排盤 bazi.favourable 同一套旺衰規則（流派的旺衰開關也套用）。"))
-    facts.append(Fact(id="xingming.bazi.link", group="八字配合", label="人格五行對八字", value=f"人格{r}：{tag(r)}",
-                      note=f"天格{t}（{tag(t)}）、人格{r}（{tag(r)}）、地格{d}（{tag(d)}）、外格{nc.grids['外格'].element}（{tag(nc.grids['外格'].element)}）、總格{nc.grids['總格'].element}（{tag(nc.grids['總格'].element)}）",
-                      how="各格五行落在八字喜用為「喜用」、落在忌神為「忌」，其餘為「閒」。姓名學論八字以人格為主。"))
-
-    payload = {
-        "surname": nc.surname, "given": nc.given, "split_note": nc.split_note,
-        "chars": [{"char": c.char, "role": c.role, "strokes": c.strokes, "kangxi": c.kangxi, "modern": c.modern,
-                   "traditional": c.traditional, "how": c.how} for c in nc.chars],
-        "grids": [{"name": g.name, "id": N.GRID_IDS[g.name], "number": g.number, "shuli": g.shuli, "element": g.element,
-                   "yinyang": g.yinyang, "luck": g.luck, "formula": g.formula, "role": _GRID_ROLE[g.name], "bazi": tag(g.element)}
-                  for g in nc.grids.values()],
-        "sancai": nc.sancai, "relations": nc.relations,
-        "bazi": {"favourable": fav, "avoid": avoid, "day_master": dm, "strength": s["label"].split("（")[0]},
-    }
-    return ChartData(system="xingming", system_zh="姓名學", subject=birth.label(), birth=birth.model_dump(mode="json"),
-                     cast_at=datetime.now(), facts=facts, payload=payload, warnings=nc.warnings, missing=[],
-                     school=_school_info(school, "xingming"))
-
-
 # ---------------------------------------------------------------- 梅花易數 → ChartData
 _HOW_MEIHUA = {
     "lunar": "公曆換農曆（lunardate）；時辰依流派用真太陽時或手錶時間（23–1 時子、1–3 時丑……）；"
@@ -572,19 +495,18 @@ def _stars_text(p) -> str:
 
 def _school_info(school, system: str | None = None) -> dict[str, Any]:
     return {"name": school.name, "title": school.title, "source": school.source, "summary": school.summary(system),
-            "settings": {"bazi": school.bazi.model_dump(), "ziwei": school.ziwei.model_dump(), "xingming": school.xingming.model_dump()}}
+            "settings": {"bazi": school.bazi.model_dump(), "ziwei": school.ziwei.model_dump()}}
 
 
 # 哪些開關會影響哪個系統的盤；換一派重排一次、把值不同的事實標出來
 _SWITCHES = {
     "bazi": [("bazi", k) for k in ("year_boundary", "month_stem_follows", "late_zi", "true_solar_time", "minggong_month", "yangren_yin_stems", "xusui_boundary", "chenggu_year")],
     "ziwei": [("ziwei", k) for k in ("leap_month", "sihua_variant", "hour_source", "late_zi", "tianma_basis")] + [("bazi", "xusui_boundary")],
-    "xingming": [("xingming", k) for k in ("stroke_basis", "numeral_strokes", "jiashu")] + [("bazi", "strength_method")],
 }
 _SWITCHES["meihua"] = [("meihua", k) for k in ("hour_source", "late_zi")]
 
 
-_CHART_FN = {"bazi": bazi_chart, "ziwei": ziwei_chart, "xingming": xingming_chart}
+_CHART_FN = {"bazi": bazi_chart, "ziwei": ziwei_chart}
 _CHART_FN["meihua"] = meihua_chart
 # 大六壬（12-7）：月將、貴人兩個開關，加上會改日干支（晚子時）與占時（真太陽時）的八字開關
 _SWITCHES["liuren"] = [("liuren", "yuejiang"), ("liuren", "guiren"), ("bazi", "late_zi"), ("bazi", "true_solar_time")]
@@ -624,7 +546,7 @@ class CompanyBaziOnly(ValueError):
     code = "company_bazi_only"
 
     def __init__(self, system: str = ""):
-        super().__init__("公司命盤只支援八字與紫微；姓名學、梅花、占星、六壬等是為個人或占事設計的，請切回八字或紫微")
+        super().__init__("公司命盤只支援八字與紫微；梅花、六壬等是為個人或占事設計的，請切回八字或紫微")
         self.system = system
 
 
@@ -932,7 +854,7 @@ def cast(system: str, birth: BirthInput, *, school=None, school_name: str | None
     school = school or _resolve_school(school_name, overrides)
     birth = birth.with_geo()
     if system not in _CHART_FN:
-        raise KeyError(f"未知系統：{system}（課程版有 bazi / ziwei / xingming）")
+        raise KeyError(f"未知系統：{system}（有 bazi / ziwei / meihua / xiaoliuren / liuren）")
     if birth.is_company and system not in COMPANY_SYSTEMS:
         raise CompanyBaziOnly(system)
     if birth.is_question and system not in QUESTION_SYSTEMS:
@@ -941,16 +863,6 @@ def cast(system: str, birth: BirthInput, *, school=None, school_name: str | None
     if with_alternatives:
         _attach_alternatives(chart, birth, kw.get("today") or date.today(), school, kw.get("years_ahead", 2))
     return chart
-
-
-# ---------------------------------------------------------------- 西洋占星 → ChartData（12-6；實作在 fortune/astrology/）
-def astrology_chart(birth: BirthInput, *, today: date | None = None, years_ahead: int = 2, school=None, _no_alt: bool = False) -> ChartData:
-    from fortune.astrology.chart import build
-    return build(birth, today=today, years_ahead=years_ahead, school=school, _no_alt=_no_alt)
-
-
-_CHART_FN["astrology"] = astrology_chart
-_SWITCHES["astrology"] = [("astrology", "house_system")]
 
 
 # ---------------------------------------------------------------- 小六壬 → ChartData（12-2 加映）

@@ -31,7 +31,7 @@ build-backend = "setuptools.build_meta"
 include = ["fortune*"]
 
 [tool.setuptools.package-data]
-fortune = ["knowledge/cards/*.md", "xingming/strokes.tsv"]
+fortune = ["knowledge/cards/*.md"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

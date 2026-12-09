@@ -15,10 +15,7 @@ SECTIONS = [
     ("love", "感情"), ("wealth", "財運"), ("year", "流年"),
 ]
 SECTION_TITLES = dict(SECTIONS)
-# 姓名不隨年份變，第六段改看姓名五行與八字喜用的配合；段落 key 不變，畫面、查核、一致性照常運作
-SECTIONS_BY_SYSTEM = {"xingming": [(k, "八字配合" if k == "year" else t) for k, t in SECTIONS]}
-# 西洋占星只排本命盤（行運不在 12-6），第六段改看全盤相位的結構；段落 key 不變
-SECTIONS_BY_SYSTEM["astrology"] = [(k, "相位總覽" if k == "year" else t) for k, t in SECTIONS]
+SECTIONS_BY_SYSTEM: dict[str, list[tuple[str, str]]] = {}
 # 小六壬是占事、不是本命：第二段不論性格，改看月上→日上→時上的三宮走勢；第六段不推流年（一課只管眼前這件事），改看時機宜忌
 SECTIONS_BY_SYSTEM["xiaoliuren"] = [(k, {"personality": "三宮走勢", "year": "時機宜忌"}.get(k, t)) for k, t in SECTIONS]
 # 大六壬是占事：六段照起課的順序讀「這件事」——總論、課體（事情的型態）、人我（干上／支上）、初傳發端、中傳經過、末傳結果。
@@ -187,38 +184,6 @@ def _ziwei_directions(c: ChartData) -> list[Direction]:
     return out
 
 
-# ---------------------------------------------------------------- 姓名學
-_LUCK = {"吉": 1, "半吉": 0, "凶": -1}
-
-
-def _xingming_directions(c: ChartData) -> list[Direction]:
-    f = {x.id: x for x in c.facts}
-    grid = {g["name"]: g for g in c.payload["grids"]}
-    rel = c.payload["relations"]
-    luck = lambda name: _LUCK[grid[name]["luck"]]  # noqa: E731
-    out: list[Direction] = []
-
-    s = rel["成功運"]["score"] + rel["基礎運"]["score"] + luck("總格")
-    out.append(Direction("overview", _d(s), f"三才{c.payload['sancai']}：成功運{rel['成功運']['kind']}、基礎運{rel['基礎運']['kind']}；"
-                         f"總格 {grid['總格']['shuli']} 數理{grid['總格']['luck']}（規則：相生 +1、比和 0、相剋 −1；數理吉 +1、半吉 0、凶 −1）",
-                         ["xingming.sancai", "xingming.yun.success", "xingming.yun.base", "xingming.ge.zong"]))
-    out.append(Direction("personality", "平", "性格段為描述，不判吉凶", ["xingming.ge.ren", "xingming.sancai"]))
-    s = luck("人格") + rel["成功運"]["score"]
-    out.append(Direction("career", _d(s), f"人格 {grid['人格']['shuli']} 數理{grid['人格']['luck']}、成功運{rel['成功運']['kind']}（{rel['成功運']['text']}）",
-                         ["xingming.ge.ren", "xingming.yun.success"]))
-    s = luck("地格") + rel["基礎運"]["score"]
-    out.append(Direction("love", _d(s), f"地格 {grid['地格']['shuli']} 數理{grid['地格']['luck']}、基礎運{rel['基礎運']['kind']}（{rel['基礎運']['text']}）",
-                         ["xingming.ge.di", "xingming.yun.base"]))
-    s = luck("人格") + luck("總格")
-    out.append(Direction("wealth", _d(s), f"人格 {grid['人格']['shuli']} 數理{grid['人格']['luck']}、總格 {grid['總格']['shuli']} 數理{grid['總格']['luck']}",
-                         ["xingming.ge.ren", "xingming.ge.zong"]))
-    link = f["xingming.bazi.link"].value
-    d = "吉" if "喜用" in link else ("凶" if link.endswith("忌") else "平")
-    out.append(Direction("year", d, f"{link}（八字喜用 {f['xingming.bazi.favourable'].value}；規則：人格五行屬喜用為吉、屬忌為凶、其餘為平）",
-                         ["xingming.bazi.link", "xingming.bazi.favourable"]))
-    return out
-
-
 # ---------------------------------------------------------------- 梅花易數
 # 六段對應（課程規則）：梅花以體為自己、用為所問之事與對方；本卦看現況、互卦看過程、變卦看結局。
 #   總論＝本卦體用為主（兩票）＋互卦＋變卦（各一票）　性格＝體卦（描述）　事業＝互卦對體　感情＝本卦體用
@@ -259,92 +224,6 @@ def _meihua_directions(c: ChartData) -> list[Direction]:
         Direction("year", _d(rl["score"]), f"今年流年地支對體卦：{_rel_text(rl)}（課程延伸，比照卦氣；規則：{rule}）",
                   ["meihua.liunian", "meihua.ti"]),
     ]
-
-
-# ---------------------------------------------------------------- 西洋占星（12-6）
-# 課程規則（吉凶性質取 Ptolemy 的兩吉兩凶，計分方式是課程編寫）：
-#   宮內行星：金星、木星 +1；火星、土星 −1；其他 0
-#   某顆星的「相位狀態」：三分、六分 +1；四分、對分 −1；合相看對方（金木 +1、火土 −1、其他 0）→ 加總後只取正負號（+1／0／−1）
-_ASTRO_NATURE = {"venus": 1, "jupiter": 1, "mars": -1, "saturn": -1}
-_ASTRO_SIGN_ZH = {"conjunction": "合", "sextile": "六分", "square": "四分", "trine": "三分", "opposition": "對分"}
-
-
-def _astro_condition(c: ChartData, key: str) -> tuple[int, str, list[str]]:
-    """(正負號, 說明, 相位事實 id)：key 這顆星收到的相位。"""
-    zh = {p["key"]: p["name"] for p in c.payload["planets"]}
-    total, parts, ids = 0, [], []
-    for a in c.payload["aspects"]:
-        if key not in (a["a"], a["b"]):
-            continue
-        other = a["b"] if a["a"] == key else a["a"]
-        s = 1 if a["type"] in ("trine", "sextile") else -1 if a["type"] in ("square", "opposition") else _ASTRO_NATURE.get(other, 0)
-        total += s
-        parts.append(f"{_ASTRO_SIGN_ZH[a['type']]}{zh[other]}{s:+d}")
-        ids.append(f"astro.aspect.{a['id']}")
-    sign = (total > 0) - (total < 0)
-    return sign, f"{zh[key]}的相位：{'、'.join(parts) or '無主要相位'}（合計 {total:+d}，取 {sign:+d}）", ids
-
-
-def _astro_house(c: ChartData, n: int) -> tuple[int, str]:
-    zh = {p["key"]: p["name"] for p in c.payload["planets"]}
-    h = c.payload["houses"][n - 1]
-    s = sum(_ASTRO_NATURE.get(k, 0) for k in h["planets"])
-    inside = "、".join(f"{zh[k]}{_ASTRO_NATURE.get(k, 0):+d}" for k in h["planets"]) or "空宮 0"
-    return s, f"{h['label']}（{h['sign']}座）宮內：{inside}"
-
-
-def _astrology_directions(c: ChartData) -> list[Direction]:
-    p = c.payload
-    zh = {x["key"]: x["name"] for x in p["planets"]}
-    houses = p.get("angles") is not None
-    rule = "（規則：宮內金木 +1、火土 −1；相位狀態三分六分 +1、四分對分 −1、合相看對方，加總取正負號）"
-    need = "時辰或出生地不足，沒有上升與宮位"
-    out: list[Direction] = []
-
-    if houses:
-        ruler = p["chart_ruler"]
-        s1, why1, ids = _astro_condition(c, ruler)
-        s2, why2 = _astro_house(c, 1)
-        out.append(Direction("overview", _d(s1 + s2), f"命主星{zh[ruler]}（上升{p['angles']['asc']['sign']}座的守護星）：{why1}；{why2}{rule}",
-                             ["astro.angle.asc", "astro.chart_ruler", f"astro.planet.{ruler}", "astro.house.1"] + ids))
-    else:
-        s1, why1, ids = _astro_condition(c, "sun")
-        out.append(Direction("overview", _d(s1), f"{need}，總論改看太陽：{why1}{rule}", ["astro.planet.sun", "astro.angle.asc"] + ids))
-
-    out.append(Direction("personality", "平", "性格段為描述（太陽、月亮、上升），不判吉凶", ["astro.planet.sun", "astro.planet.moon", "astro.angle.asc"]))
-
-    if houses:
-        from fortune.astrology.engine import RULER
-        mc_ruler = RULER[int(p["angles"]["mc"]["lon"] // 30) % 12]
-        s1, why1 = _astro_house(c, 10)
-        s2, why2, ids = _astro_condition(c, mc_ruler)
-        out.append(Direction("career", _d(s1 + s2), f"{why1}；天頂{p['angles']['mc']['sign']}座的守護星{zh[mc_ruler]}，{why2}{rule}",
-                             ["astro.angle.mc", "astro.house.10", f"astro.planet.{mc_ruler}"] + ids))
-    else:
-        out.append(Direction("career", "平", f"{need}：事業看第十宮與天頂，資料不足不判", ["astro.angle.mc"]))
-
-    s1, why1, ids = _astro_condition(c, "venus")
-    s2, why2 = _astro_house(c, 7) if houses else (0, "第七宮資料不足（沒有宮位），只看金星")
-    out.append(Direction("love", _d(s1 + s2), f"{why1}；{why2}{rule}", ["astro.planet.venus"] + (["astro.house.7"] if houses else []) + ids))
-
-    if houses:
-        h2 = p["houses"][1]
-        s1, why1 = _astro_house(c, 2)
-        s2, why2, ids = _astro_condition(c, h2["ruler"])
-        out.append(Direction("wealth", _d(s1 + s2), f"{why1}；第二宮守護星{zh[h2['ruler']]}，{why2}{rule}",
-                             ["astro.house.2", f"astro.planet.{h2['ruler']}"] + ids))
-    else:
-        out.append(Direction("wealth", "平", f"{need}：財運看第二宮與宮主星，資料不足不判", ["astro.angle.asc"]))
-
-    harm = [a for a in p["aspects"] if a["type"] in ("trine", "sextile")]
-    hard = [a for a in p["aspects"] if a["type"] in ("square", "opposition")]
-    diff = len(harm) - len(hard)
-    tight = sorted(p["aspects"], key=lambda a: a["orb"])[:6]
-    out.append(Direction("year", "吉" if diff >= 2 else ("凶" if diff <= -2 else "平"),
-                         f"全盤和諧相位（三分、六分）{len(harm)} 組、緊張相位（四分、對分）{len(hard)} 組、合相 {len(p['aspects']) - len(harm) - len(hard)} 組；"
-                         "規則：和諧比緊張多 2 組以上為吉、少 2 組以上為凶、其餘為平（本命盤的結構，不是流年）",
-                         [f"astro.aspect.{a['id']}" for a in tight]))
-    return out
 
 
 # ---------------------------------------------------------------- 小六壬（12-2 加映）
@@ -411,10 +290,8 @@ def _liuren_directions(c: ChartData) -> list[Direction]:
 def directions(chart: ChartData) -> list[Direction]:
     if chart.system == "meihua":
         return _meihua_directions(chart)
-    if chart.system == "astrology":
-        return _astrology_directions(chart)
     if chart.system == "xiaoliuren":
         return _xiaoliuren_directions(chart)
     if chart.system == "liuren":
         return _liuren_directions(chart)
-    return {"bazi": _bazi_directions, "ziwei": _ziwei_directions, "xingming": _xingming_directions}[chart.system](chart)
+    return {"bazi": _bazi_directions, "ziwei": _ziwei_directions}[chart.system](chart)

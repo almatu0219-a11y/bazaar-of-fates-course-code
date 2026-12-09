@@ -19,15 +19,9 @@ ziwei:
   hour_source: true_solar
   late_zi: same_day
   tianma_basis: year_branch
-xingming:
-  stroke_basis: kangxi
-  numeral_strokes: value
-  jiashu: "on"
 meihua:
   hour_source: true_solar
   late_zi: same_day
-astrology:
-  house_system: whole_sign
 xiaoliuren:
   late_zi: same_day
 liuren:

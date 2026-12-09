@@ -6,21 +6,19 @@
 
 - 出生資料 `birth`（所有端點共用）：
   ```json
-  {"name": "小美", "full_name": "陳美玲", "birth_date": "1990-06-15", "birth_time": "14:30", "gender": "female",
+  {"name": "小美", "birth_date": "1990-06-15", "birth_time": "14:30", "gender": "female",
    "place": "台北", "longitude": 121.5, "tz_offset_hours": 8, "use_true_solar_time": true}
   ```
   `birth_time`、`gender`、`place`、`longitude` 都可省略。省略時辰：八字只排三柱；紫微回 `needs_birth_time`。
-  只知道時辰時改送 `shichen`（`早子`、`丑`、`寅`…`亥`、`晚子`，也收「丑時」寫法）：以該時辰正中間的時刻排盤，不換算真太陽時、不扣日光節約時間（時區退回標準時），並蓋過 `birth_time`；西洋占星會附註上升僅供參考。
+  只知道時辰時改送 `shichen`（`早子`、`丑`、`寅`…`亥`、`晚子`，也收「丑時」寫法）：以該時辰正中間的時刻排盤，不換算真太陽時、不扣日光節約時間（時區退回標準時），並蓋過 `birth_time`。
   `kind`：`person`（預設）或 `company`（公司命盤：日期填成立日、時間填開幕時辰、`gender` 填負責人性別，只決定大運方向）。公司盤排八字與紫微，六段改為總論、經營體質、營運管理、合作與團隊、財務、流年；八字十神引用 `qiye.` 公司卡，紫微十二宮改用公司的意思、引用 `qiye.gong.` 公司宮位卡（合作與團隊看夫妻宮＋交友宮）。其他系統回 `422 company_bazi_only`（代碼沿用舊名；解讀類在扣用量之前擋），`/api/cast/all` 只回八字與紫微並附 `company_only` 說明。
-  個資：網站前端送出的出生資料**不帶 `name`／`full_name`**（姓名只留在使用者的瀏覽器，畫面上的名字由前端把回傳的「命主・…」換掉）；只有排／解姓名學時才送 `full_name`。送給 AI 的 prompt 一律寫「命主」（公司「本公司」、問事「問事人」）。一頁式報告的出生資料經 `localStorage`（`bof.report`）交給 `report.html`，網址不帶個資（舊的網址參數仍可用）。
+  個資：網站前端送出的出生資料**一律不帶 `name`**（姓名只留在使用者的瀏覽器，畫面上的名字由前端把回傳的「命主・…」換掉；姓名學已刪除，姓名沒有任何理由送出）。送給 AI 的 prompt 一律寫「命主」（公司「本公司」、問事「問事人」）。一頁式報告的出生資料經 `localStorage`（`bof.report`）交給 `report.html`，網址不帶個資（舊的網址參數仍可用）。
   `kind: "question"`（問事）：`birth_date`／`birth_time` 填問事當下，只能用 `meihua`、`xiaoliuren`、`liuren`（其他回 `422 question_divination_only`）；`focus` 填所問之事，六段都圍繞這件事回答，梅花六段改為總論、自己（體卦）、過程（互卦）、雙方（本卦體用）、結果（變卦）、時機（吉凶規則不變）；問題觸及人設婉拒的主題時，`/api/reading` 在扣用量之前回 `400 refused`。
-  `full_name` 只有姓名學用，可省略；複姓或冠夫姓在姓與名之間加空白（`歐陽 娜娜`、`陳林 美玲`），沒空白時第一字當姓（常見複姓自動辨識）。
   小六壬（`xiaoliuren`）把 `birth_date`＋`birth_time` 當成起課時刻：填生辰就是以生辰起課，問事請填問事當下；省略時辰不報錯，時上改列十二時辰候選。
   有 `place` 但沒 `longitude` 時，伺服器用離線城市表補經度與時區（含台灣日光節約時間）。
-  `latitude`（可省略）只有西洋占星用：上升與宮位要出生地緯度，省略時用 `place` 查城市表；查不到就只排行星、不排上升與宮位。
 - 錯誤格式：`{"error": "<code>", "message": "<中文說明>", ...}`
   - `422 needs_birth_time`：紫微缺時辰，附 `candidates`（十二時辰的命宮主星，給使用者對照）
-  - `422 needs_full_name`：姓名學沒填 `full_name`；`422 bad_name`：有非中文字或查不到筆畫的罕用字（訊息會指出哪個字）
+  - `400 system_removed`：`system` 是已刪除的 `xingming`（姓名學）或 `astrology`（西洋占星），在扣用量之前擋
   - `422 needs_birth_time` 且 `system: "meihua"`：梅花易數缺時辰（下卦與動爻都要加時辰數），不附 `candidates`；解讀類端點在扣用量之前就擋
   - `422 liuren_needs_time`：大六壬沒有時辰（占時）起不了課；`/api/reading` 在扣用量之前就回
   - `429 rate_limited`：超過每人每日次數或全站上限
@@ -30,11 +28,11 @@
 ### 流派（所有 POST 都可帶）
 
 ```json
-{"school": "clock-time", "overrides": {"bazi": {"late_zi": "same_day"}, "ziwei": {"leap_month": "same"}, "xingming": {"stroke_basis": "modern"}}}
+{"school": "clock-time", "overrides": {"bazi": {"late_zi": "same_day"}, "ziwei": {"leap_month": "same"}}}
 ```
 `school` 省略＝站台預設（`.env` 的 `SCHOOL`）；`overrides` 只放改過的開關。錯誤回 `400 bad_school`。
 小六壬的開關：`{"xiaoliuren": {"late_zi": "next_day"}}`（晚子時農曆日算隔日，預設 `same_day` 不換）；時辰用真太陽時或手錶時間跟 `bazi.true_solar_time` 同一個開關。
-`GET /api/schools` → `{default, schools[{name,title,source,description}], schema{bazi{開關{options{值:文字}, default}}, ziwei{…}, xingming{…}}}`。
+`GET /api/schools` → `{default, schools[{name,title,source,description}], schema{bazi{開關{options{值:文字}, default}}, ziwei{…}, meihua{…}, …}}`。
 梅花易數的開關在 `overrides.meihua`：`hour_source`（`true_solar`｜`clock`）、`late_zi`（`same_day` 晚子時農曆日不換｜`next_day` 算隔日）；`schema.meihua` 一起回傳，梅花盤的 `school.settings.meihua` 是實際採用的值。
 大六壬的開關：`overrides.liuren.yuejiang`（`zhongqi` 中氣換將｜`jie` 節換將）、`overrides.liuren.guiren`（`niuyang` 甲戊庚牛羊｜`yangniu` 甲羊戊庚牛）。
 `ChartData` 多 `school{name,title,source,summary,settings}`；每條 fact 多 `alternatives[{switch,option,label,value}]`（換一派會得到什麼）；`payload.school_dependent[]` 列出受流派影響的事實 id。
@@ -71,9 +69,7 @@
   - `luck{start_age, forward, age_now, daxian[12]{index,palace,branch,stem,gz,ages[2],years[2],changsheng,sihua[4],sihua_landing{化:宮},current, liunian[10]{year,age,gz,taisui_palace,branch,sihua[4],sihua_landing{},flow_stars{流祿…流馬:地支},suiqian{支:神},jiangqian{支:神},current}}}|null`（性別未填為 null）
   - `enrich{patterns[{name,palace,broken,stars[]}],source}|null`（x-iztro 格局，可選）
   - 格局事實（擴充包，可選）：`ziwei.geju.<格局名>`（group「格局」；value 如「祿馬交馳（子女宮）」、破格加「，破格」；note 列成格星）。只有 x-iztro 裝得起來、且紫微的閏月／四化／天馬開關是預設值時才有；知識卡 `zwgeju.*`
-- 姓名學：`surname`、`given`、`split_note`、`chars[]{char,role(姓|名),strokes,kangxi,modern,traditional,how}`、`grids[5]{name,id(tian|ren|di|wai|zong),number,shuli,element,yinyang,luck(吉|半吉|凶),formula,role,bazi(喜用|忌|閒)}`、`sancai`（如「金土水」）、`relations{成功運|基礎運|社交運:{kind,text,score}}`、`bazi{favourable[],avoid[],day_master,strength}`
 - 梅花易數：`numbers{year_branch,month,day,hour,upper_sum,lower_sum}`（都從 1 起算）、`lunar{year,year_gz,year_branch,month,day,is_leap,hour_branch,solar_date,text,true_solar,correction_min}`、`hour_note`、`upper`、`lower`、`moving`（1–6，由下往上）、`yong_pos`（上卦｜下卦）、`ben|hu|bian{num,name,upper,lower,lines[6]}`（`lines` 由下而上，1 陽 0 陰）、`ti`、`yong`、`bian_yong`（變卦裡由用卦變出來的卦）、`relations{ben,hu[2],bian,liunian}`（每個 `{kind(bihe|shengti|tike|tisheng|keti),label,verdict,score(+1|−1),why,text}`）、`liunian{year,gz,branch,element}`、`trigrams{卦名:{number,symbol,image,wuxing,nature,lines,id}}`
-- 西洋占星：`planets[10]{key(sun…pluto),name,lon(黃經°),sign,sign_index,deg(星座內度分),house,speed(°/日),retrograde,day_range[2]|null}`、`angles{asc{lon,sign,deg,window_min[進座幾分鐘,再幾分鐘換座]},mc{lon,sign,deg},ramc,obliquity}|null`（沒時辰或出生地為 null）、`houses[]{num,label,topic,cusp,sign,deg,planets[],ruler}`、`aspects[]{id,a,b,type(conjunction|sextile|square|trine|opposition),name,angle,sep,orb}`、`house_system(whole_sign|placidus)|null`、`chart_ruler`、`orb`、`moment{utc,clock,tz_offset_hours,dst_hours,latitude,longitude,geo_note,has_time}`
 - 小六壬：`palaces[6]{name,id,element,direction,luck(吉|凶),god,omen,meaning,advice}`（六宮表，依數的順序：大安、留連、速喜、赤口、小吉、空亡）、`lunar{year,year_gz,month,day,is_leap,text,note,date}`、`hour{branch,index,time,source,correction_min}|null`、`steps[]{key(month|day|hour),label(月上|日上|時上),unit,count,from,palace,luck,index}`、`result`、`luck`、`pattern`（三宮皆吉｜三宮皆凶｜吉凶互見）、`candidates[12]{branch,palace,luck}|null`（時辰不明時）
 - 大六壬：`moment`、`day_gz`、`hour_gz`、`day_stem`、`day_branch`、`day_elem`、`yang_day`、`yuejiang{branch,name,basis(zhongqi|jie),sun_lon,term,term_at,next_term,next_at}`、`occupy`、`occupy_time`、`shift`（月將－占時）、`plate[12]{ground,sky,general,good}`（依地盤子→亥）、`courses[4]{no,name,lower,lower_branch,lower_elem,upper,upper_elem,relation,general,good}`、`kind`、`family`、`men`（九宗門）、`men_no`、`notes[]`、`steps[]`（起課每一步）、`chuan[3]{id,pos,role,branch,elem,general,good_general,liuqin,relation,why}`、`guiren{branch,ground,day,forward,table}`、`generals{天盤支:天將}`
 
@@ -95,20 +91,11 @@
 | `ziwei.hua.{化祿,化權,化科,化忌}` | 生年四化 |
 | `ziwei.daxian.current` `ziwei.liunian.{YYYY}` | 大限、流年 |
 | `ziwei.bright.{太陽,太陰}` `ziwei.geju.{日月並明,日月反背}` | 廟旺利陷：本流派只論太陽、太陰（本站亮度表，`fortune/ziwei/brightness.py`），其他星不論；命宮三方四正見日月皆廟旺＝日月並明、皆陷＝日月反背。畫面 `palaces[].brightness` 也只有日月 |
-| `xingming.name` `xingming.char.{n}` | 姓名、每個字的筆畫（`how` 寫部首還原與 Unihan 出處） |
-| `xingming.ge.{tian,ren,di,wai,zong}` | 五格：天格、人格、地格、外格、總格 |
-| `xingming.sancai` `xingming.yun.{success,base,social}` | 三才配置；成功運、基礎運、社交運 |
-| `xingming.bazi.favourable` `xingming.bazi.link` | 八字喜用（同一套旺衰規則）、各格五行對喜用 |
 | `meihua.lunar` `meihua.sum.upper` `meihua.sum.lower` | 起卦用的農曆年月日時；上卦數（年＋月＋日）、下卦數（再加時辰），note 寫算式 |
 | `meihua.upper` `meihua.lower` `meihua.moving` | 上卦、下卦、動爻（note 寫除法與餘數，餘 0 的處理也寫出來） |
 | `meihua.ben` `meihua.hu` `meihua.bian` | 本卦、互卦、變卦（note 寫取哪幾爻、哪一爻變） |
 | `meihua.ti` `meihua.yong` `meihua.tiyong` | 體卦、用卦、本卦體用生剋 |
 | `meihua.tiyong.hu` `meihua.tiyong.bian` `meihua.liunian` | 互卦對體（過程）、變卦對體（結局）、今年流年地支對體（課程延伸） |
-| `astro.moment` | 出生時刻（UT）、時區、日光節約、經緯度與來源 |
-| `astro.planet.{sun,moon,mercury,venus,mars,jupiter,saturn,uranus,neptune,pluto}` | 行星：星座度數・宮位・逆行；note 寫黃經與每日速度 |
-| `astro.angle.{asc,mc}` `astro.chart_ruler` | 上升、天頂（note 寫 RAMC、黃赤交角、緯度）、命主星（上升的古典守護星） |
-| `astro.house_system` `astro.house.{1..12}` | 宮制、十二宮（星座或宮頭・宮內行星；note 寫守護星落宮） |
-| `astro.aspect.{a}_{b}` | 主要相位（例 `astro.aspect.jupiter_pluto`）；note 寫兩星黃經、夾角、離正相位幾度與容許度 |
 | `xiaoliuren.moment` `xiaoliuren.hour` `xiaoliuren.lunar` | 小六壬起課：起課時刻、時辰（真太陽時或手錶時間）、農曆月日（閏月按本月數） |
 | `xiaoliuren.step.{month,day,hour}` | 月上、日上、時上各落哪一宮（`note` 寫出怎麼數的） |
 | `xiaoliuren.result` `xiaoliuren.path` `xiaoliuren.advice` `xiaoliuren.candidates` | 本課（時上落宮）、三宮走勢、宜忌；十二時辰候選（只在時辰不明時有） |
@@ -139,9 +126,7 @@
 ```
 
 六段固定：`overview 總論`、`personality 性格`、`career 事業`、`love 感情`、`wealth 財運`、`year 流年`。
-姓名學的 key 相同，只有第六段標題是「八字配合」（姓名不隨年份變，改看姓名五行與八字喜用）。
 梅花易數的六段標題不變，對應：總論＝本卦體用（兩票）＋互卦＋變卦、性格＝體卦、事業＝互卦對體、感情＝本卦體用、財運＝變卦對體、流年＝今年地支五行對體卦（課程延伸）；生體、比和、體剋 +1，體生、剋體 −1。
-西洋占星的 key 也相同，第六段標題是「相位總覽」（只排本命盤，看全盤和諧與緊張相位的比例，不是流年）。
 小六壬的 key 也相同，第二段標題是「三宮走勢」（占事不論性格，看月上→日上→時上）、第六段是「時機宜忌」（一課只管眼前這件事，不推流年）。
 大六壬的 key 也相同，標題換成占事的讀法：`overview 總論`、`personality 課體`、`career 人我`、`love 發端`、`wealth 經過`、`year 結果`（規則見 `fortune/reading/sections.py` 的 `_liuren_directions`）。
 `direction` 由程式先依規則判定（吉／平／凶），AI 只負責措辭；這是一致性的來源（6-5）。
@@ -152,10 +137,9 @@
 | 方法 | 路徑 | 說明 |
 |---|---|---|
 | GET | `/api/health` | `{status, maintenance, backend, provider, model, cards}`；`backend` ∈ mock / anthropic / openai / deepseek / gemini / openai_compatible |
-| POST | `/api/cast` | `{system, birth}` → `ChartData`；`system` ∈ bazi / ziwei / xingming |
-| POST | `/api/cast/all` | `{birth}` → `{bazi, ziwei, ziwei_candidates, xingming, xingming_error}`（紫微缺時辰時 `ziwei` 為 null；沒填 `full_name` 時 `xingming` 為 null，排不出來時 `xingming_error` 寫原因） |
+| POST | `/api/cast` | `{system, birth}` → `ChartData`；`system` ∈ bazi / ziwei / meihua / xiaoliuren / liuren |
+| POST | `/api/cast/all` | `{birth}` → `{bazi, ziwei, ziwei_candidates, …}`（紫微缺時辰時 `ziwei` 為 null） |
 | POST | `/api/cast`、`/api/cast/all`（梅花易數） | `system: "meihua"` 排梅花；`cast/all` 另回 `meihua`、`meihua_error`（缺時辰時 `meihua` 為 null，`meihua_error` 寫原因） |
-| | | 西洋占星：`/api/cast`、`/api/reading` 的 `system` 也可以是 `astrology`；`/api/cast/all` 多回一個 `astrology`（只有日期也排得出行星）。流派覆寫 `{"overrides": {"astrology": {"house_system": "placidus"}}}` |
 | POST | `/api/cast`・`/api/cast/all`（小六壬） | `system` 也可以是 `xiaoliuren`；`cast/all` 多回 `xiaoliuren`（一定有；沒時辰時時上列十二時辰候選） |
 | POST | `/api/cast` 大六壬 | `{system: "liuren", birth}`：以 `birth` 的日期時間起課；`/api/cast/all` 另回 `liuren`、`liuren_error`（沒時辰時 `liuren` 為 null、`liuren_error` 寫原因） |
 | POST | `/api/reading` | `{system, birth, focus?}` → `Reading`（含 `checks`） |

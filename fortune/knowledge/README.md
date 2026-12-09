@@ -9,7 +9,7 @@
 id: shishen.zhengguan          # 穩定 id，只用小寫英數與點
 name: 正官                      # 顯示名稱
 type: 十神                      # 十神 | 旺衰 | 宮位 | 主星 | 吉星 | 煞星 | 四化 | 神煞 | 納音 | 長生 | 五格 | 81數理 | 五行 | 三才 | 八字配合 | 調候 | 月令格局 | 紫微格局
-system: bazi                    # bazi | ziwei | xingming
+system: bazi                    # bazi | ziwei | meihua | xiaoliuren | liuren
 keywords: [正官]                # 命盤事實的 value/note 出現這些詞，就把這張卡帶給 AI
 source: 示範知識庫・課程編寫（綜合《子平真詮》《滴天髓》通論）
 ---
@@ -43,7 +43,6 @@ source: 示範知識庫・課程編寫（綜合《子平真詮》《滴天髓》
 | 六煞 | `star.` | `star.qingyang` 擎羊、`tuoluo` 陀羅、`huoxing` 火星、`lingxing` 鈴星、`dikong` 地空、`dijie` 地劫 |
 | 四化 | `hua.` | `hua.lu` 化祿、`hua.quan` 化權、`hua.ke` 化科、`hua.ji` 化忌；`zihua` 自化（離心、向心，飛星派） |
 | 神煞 | `shensha.` | `shensha.tianyi` 天乙貴人、`wenchang` 文昌貴人、`taiji` 太極貴人、`tianchu` 天廚貴人、`lushen` 祿神、`yangren` 羊刃、`jiangxing` 將星、`yima` 驛馬、`taohua` 桃花、`huagai` 華蓋、`jiesha` 劫煞、`wangshen` 亡神、`hongluan` 紅鸞、`tianxi` 天喜、`guchen` 孤辰、`guasu` 寡宿、`tianyi_doctor` 天醫、`sifei` 四廢、`kuigang` 魁罡 |
-| 姓名學五格 | `wuge.` | `wuge.tian` 天格、`ren` 人格、`di` 地格、`wai` 外格、`zong` 總格 |
 | 81 數理 | `shuli.` | `shuli.ji` 吉、`banji` 半吉、`xiong` 凶 |
 | 姓名五行 | `wuxing.` | `wuxing.mu` 木、`huo` 火、`tu` 土、`jin` 金、`shui` 水 |
 | 三才 | `sancai.` | `sancai.peizhi` 三才配置、`xiangsheng` 相生、`bihe` 比和、`xiangke` 相剋、`bazi` 姓名配八字 |

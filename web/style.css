@@ -814,36 +814,6 @@ input:focus, select:focus { outline: none; border-color: var(--gold); box-shadow
 .session-line { font-family: var(--sans); font-size: 0.72rem; }
 .session-line .linkish { background: none; border: 0; padding: 0; color: var(--gold); text-decoration: underline; cursor: pointer; font: inherit; }
 
-/* ------------------------------------------------------------------ 姓名學 */
-.xm-chars { display: flex; flex-wrap: wrap; gap: 10px; margin: 8px 0 14px; }
-.xm-char { display: flex; flex-direction: column; align-items: center; min-width: 64px; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--radius); cursor: help; }
-.xm-char.sur { border-color: var(--gold); }
-.xm-glyph { font-family: var(--serif); font-size: 2rem; line-height: 1.2; color: var(--ink); }
-.xm-role { font-size: 0.72rem; color: var(--ink-mute); letter-spacing: 0.1em; }
-.xm-strokes { font-family: var(--serif); color: var(--gold); font-size: 0.95rem; }
-.xm-grids { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; margin: 0 0 14px; }
-.xm-grid { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 4px; border: 1px solid var(--line-soft); border-radius: var(--radius); text-align: center; cursor: help; }
-.xm-grid.g-ren { border-color: var(--gold); background: var(--gold-soft); }
-.xm-grid b { color: var(--ink-mute); font-weight: 400; font-size: 0.78rem; letter-spacing: 0.1em; }
-.xm-num { font-family: var(--serif); font-size: 1.5rem; color: var(--ink); }
-.xm-elem { font-size: 0.85rem; color: var(--ink-soft); }
-.xm-luck, .xm-bazi { display: inline-block; margin: 2px; padding: 0 6px; border: 1px solid; border-radius: 999px; font-size: 0.75rem; }
-.xm-luck.ji { color: var(--gold); border-color: var(--gold); }
-.xm-luck.banji { color: var(--grey); border-color: var(--grey); }
-.xm-luck.xiong { color: var(--cinnabar); border-color: var(--cinnabar); }
-.xm-bazi.fav { color: var(--jade); border-color: var(--jade); }
-.xm-bazi.avoid { color: var(--cinnabar); border-color: var(--cinnabar); }
-.xm-bazi.idle { color: var(--grey); border-color: var(--grey); }
-.xm-role-note { color: var(--ink-mute); font-size: 0.72rem; }
-.xm-how { margin-top: 12px; font-size: 0.85rem; }
-.xm-how summary { cursor: pointer; color: var(--gold); }
-.xm-how li { margin: 4px 0; color: var(--ink-soft); }
-.xm-how li b { color: var(--ink); font-weight: 600; }
-@media (max-width: 560px) {
-  .xm-grids { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .xm-num { font-size: 1.25rem; }
-}
-
 /* ------------------------------------------------------------------ 梅花易數 */
 .mh-steps { margin: 8px 0 14px; padding-left: 1.4em; font-size: 0.9rem; color: var(--ink-soft); }
 .mh-steps li { margin: 4px 0; }
@@ -877,17 +847,6 @@ input:focus, select:focus { outline: none; border-color: var(--gold); box-shadow
   .mh-line { width: 48px; }
   .mh-gua-name { font-size: 1rem; }
 }
-
-/* 西洋占星（12-6）：行星位置表、十二宮、相位 */
-.astrology h4 { margin: 14px 0 6px; font-size: 0.85rem; color: var(--ink-mute); letter-spacing: 0.15em; font-weight: 400; }
-.astrology .dtable-wrap { overflow-x: auto; }
-.astro-table td.name, .astro-houses td.name, .astro-aspects td.name { font-family: var(--serif); color: var(--gold); white-space: nowrap; }
-.astro-table td.num, .astro-aspects td.num { font-variant-numeric: tabular-nums; white-space: nowrap; }
-.astro-table td.retro { color: var(--cinnabar); white-space: nowrap; }
-.astro-table tr.astro-angle td { background: var(--gold-soft); }
-.astro-aspects tr.harm td.name { color: var(--jade); }
-.astro-aspects tr.hard td.name { color: var(--cinnabar); }
-.astro-how ul { margin: 6px 0 0; padding-left: 18px; font-size: 0.82rem; color: var(--ink-soft); line-height: 1.6; }
 
 /* ------------------------------------------------------------------ 小六壬（12-2 加映） */
 .xl-palaces { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; margin: 8px 0 14px; }

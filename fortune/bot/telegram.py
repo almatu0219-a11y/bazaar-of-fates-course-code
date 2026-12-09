@@ -2,11 +2,10 @@
 
 只用 httpx 做 long polling，不另裝套件。指令：
   /start                         說明
-  /birth 1990-06-15 14:30 女 陳美玲 香港   設定生辰（時間、性別、姓名、出生地可省略；姓名給姓名學用，出生地沒給當台北）
-  /chart                         看八字四柱＋紫微命宮（有姓名再加五格）
-  /reading bazi|ziwei|xingming   六段解讀（含查核結果）
+  /birth 1990-06-15 14:30 女 香港   設定生辰（時間、性別、出生地可省略；出生地沒給當台北；不收姓名）
+  /chart                         看八字四柱＋紫微命宮
+  /reading bazi|ziwei            六段解讀（含查核結果）
   /reading meihua                梅花易數（年月日時起卦；需要出生時辰）
-  /reading astrology             西洋占星六段解讀；/birth 可加出生地（例：/birth 1990-06-15 14:30 女 台北），沒給就當台北
   /reading xiaoliuren            小六壬六段解讀（以 /birth 的日期時間起課；12-2 加映）
   /reading liuren                大六壬：以設定的時刻起課，六段解讀（要有時間）
   其他文字                        追問（走 /api/chat 同一套邏輯）
@@ -26,15 +25,13 @@ from fortune.chat.session import chat, delete_session, purge_expired, start_sess
 from fortune.config import get_settings
 from fortune.geo import cities
 from fortune.reading.report import make_reading
-from fortune.xingming.engine import NameInputError, analyze
 from fortune.ziwei.engine import NeedsBirthTime
 
 _users: dict[int, dict] = {}       # telegram user id → {"birth": ..., "session_id": ...}
 
 
-_SYSTEMS = ("bazi", "ziwei", "xingming")
+_SYSTEMS = ("bazi", "ziwei")
 _SYSTEMS += ("meihua",)
-_SYSTEMS += ("astrology",)   # 西洋占星（12-6）
 _PLACES = {n for c in cities() for n in (c["name"], *c["aliases"])}     # 城市表裡的名字，整個詞對上才算出生地
 _SYSTEMS += ("xiaoliuren",)        # 小六壬（12-2 加映）
 _SYSTEMS += ("liuren",)                # 大六壬（12-7）
@@ -47,9 +44,8 @@ def _parse_birth(text: str) -> BirthInput:
     t = next((p for p in parts[1:] if ":" in p), None)
     g = next((p for p in parts[1:] if p in genders), None)
     place = next((p for p in parts[1:] if p in _PLACES), None)
-    n = next((p for p in parts[1:] if p not in genders and p != place and any("一" <= ch <= "鿿" for ch in p)), None)
     # 經度、時區、當年的日光節約時間都照出生地查，跟網站同一張城市表（4-3）
-    return BirthInput(birth_date=d, birth_time=t, gender=g, place=place or "台北", full_name=n).with_geo()
+    return BirthInput(birth_date=d, birth_time=t, gender=g, place=place or "台北").with_geo()
 
 
 def handle(uid: int, text: str) -> str:
@@ -74,14 +70,9 @@ def handle(uid: int, text: str) -> str:
         return "請先用 /birth 設定生辰，例如：/birth 1990-06-15 14:30 女"
     b: BirthInput = u["birth"]
     system = (text.split()[1:2] or ["bazi"])[0] if text.startswith("/reading") else ""
-    if text.startswith("/reading"):                # 扣次數之前先擋掉打錯的系統與缺姓名
+    if text.startswith("/reading"):                # 扣次數之前先擋掉打錯的系統與缺時辰
         if system not in _SYSTEMS:
             return "用法：" + "、".join(f"/reading {x}" for x in _SYSTEMS)
-        if system == "xingming":
-            try:
-                analyze(b.full_name or "")
-            except NameInputError as e:
-                return f"{e}。請用 /birth 把姓名加在最後，例如：/birth 1990-06-15 14:30 女 陳美玲"
         if system == "meihua" and not b.has_time:
             return "梅花易數需要出生時辰（下卦與動爻都要加時辰數）。請用 /birth 補上時間，例如：/birth 1990-06-15 14:30 女"
         if system == "ziwei" and not b.has_time:
@@ -102,22 +93,12 @@ def handle(uid: int, text: str) -> str:
             out += f"\n紫微：命宮{zw.payload['life_branch']}，{zw.fact('ziwei.palace.命宮').value}，{zw.payload['five_class']}"
         except NeedsBirthTime:
             out += "\n紫微：需要出生時辰"
-        if b.full_name:
-            try:
-                xm = cast("xingming", b).payload
-                out += f"\n姓名：{xm['surname']}{xm['given']}，" + "、".join(f"{g['name']}{g['number']}" for g in xm["grids"]) + f"，三才{xm['sancai']}"
-            except NameInputError as e:
-                out += f"\n姓名學：{e}"
         if b.has_time:
             mh = cast("meihua", b).payload
             out += (f"\n梅花：本卦{mh['ben']['name']}、互卦{mh['hu']['name']}、變卦{mh['bian']['name']}，"
                     f"動爻第{mh['moving']}爻，體{mh['ti']}用{mh['yong']}・{mh['relations']['ben']['label']}")
         else:
             out += "\n梅花：需要出生時辰"
-        ap = cast("astrology", b).payload       # 西洋占星（12-6）
-        sun, moon = (next(x for x in ap["planets"] if x["key"] == k) for k in ("sun", "moon"))
-        asc = f"上升{ap['angles']['asc']['sign']}座" if ap["angles"] else "上升需要出生時辰"
-        out += f"\n占星：太陽{sun['sign']}座、月亮{moon['sign']}座、{asc}"
         xl = cast("xiaoliuren", b)                 # 小六壬（12-2 加映）：三宮與本課
         out += f"\n小六壬：{xl.fact('xiaoliuren.path').value}，本課{xl.fact('xiaoliuren.result').value}"
         if b.has_time:                             # 大六壬（12-7）

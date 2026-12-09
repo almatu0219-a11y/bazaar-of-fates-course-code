@@ -39,7 +39,7 @@ def test_telegram_birth_uses_place_table_like_the_website(fresh_limits):
     assert "UTC+9" in tg.handle(43, "/birth 1975-07-01 11:30 女")
     assert tg.handle(43, "/chart").startswith("八字：乙卯 壬午 戊申 丁巳")
     assert "香港" in tg.handle(44, "/birth 1990-06-15 14:30 女 陳美玲 香港")
-    assert tg._users[44]["birth"].full_name == "陳美玲"          # 城市名不會被當成姓名
+    assert tg._users[44]["birth"].place.startswith("香港") and not tg._users[44]["birth"].name   # 不收姓名
 
 
 def test_telegram_ziwei_without_time_is_not_counted(monkeypatch, fresh_limits):

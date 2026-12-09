@@ -62,12 +62,12 @@ def test_ai_prompt_has_no_name_or_place():
     from fortune.reading import hecan as _H
     from fortune.reading.prompt import user_prompt as _up
     from fortune.reading.sections import directions as _dirs
-    b = _B(name="阿美姐", full_name="王小美", birth_date="1990-06-15", birth_time="10:00", gender="female", place="台中")
-    for sys in ("bazi", "ziwei", "meihua", "astrology"):
+    b = _B(name="阿美姐", birth_date="1990-06-15", birth_time="10:00", gender="female", place="台中")
+    for sys in ("bazi", "ziwei", "meihua"):
         c = _cast(sys, b, today=_d(2026, 12, 9))
         up = _up(c, _sel(c), _dirs(c), "明年財運")
-        assert "阿美姐" not in up and "王小美" not in up and "命主：命主" in up
-        assert sys == "astrology" or "台中" not in up                 # 占星要出生地的經緯度排上升與宮位，是排盤資料
+        assert "阿美姐" not in up and "命主：命主" in up
+        assert "台中" not in up
         assert c.subject.startswith("阿美姐")                       # 畫面上照舊顯示稱呼
     bz, zw = _cast("bazi", b, today=_d(2026, 12, 9)), _cast("ziwei", b, today=_d(2026, 12, 9))
     hp = _H.user_prompt(bz, zw, [], _dirs(bz), _dirs(zw), None)

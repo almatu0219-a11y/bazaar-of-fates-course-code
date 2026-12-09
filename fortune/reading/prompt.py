@@ -29,9 +29,8 @@ def output_format(system: str = "bazi", kind: str | None = None) -> str:
 OUTPUT_FORMAT = output_format()
 
 # 「不可自行推算」的範圍，依系統而定
-_NO_CAST = {"bazi": "干支、十神、星曜或宮位", "ziwei": "干支、十神、星曜或宮位", "xingming": "筆畫、五格數字或八字喜用"}
+_NO_CAST = {"bazi": "干支、十神、星曜或宮位", "ziwei": "干支、十神、星曜或宮位"}
 _NO_CAST["meihua"] = "起卦數、上下卦、動爻、本卦互卦變卦或體用生剋"
-_NO_CAST["astrology"] = "行星度數、星座、宮位、上升或相位"   # 西洋占星（12-6）
 _NO_CAST["xiaoliuren"] = "農曆月日、時辰或六宮落點"
 _NO_CAST["liuren"] = "月將、天地盤、四課、課體、三傳或天將"     # 大六壬（12-7）
 
@@ -146,7 +145,7 @@ def system_prompt(persona: Persona, system: str = "bazi", kind: str | None = Non
 
 
 def ai_subject(chart: ChartData) -> str:
-    """送給 AI 的「命主」：不帶稱呼、姓名、出生地（個資不外送；畫面上的 subject 照舊顯示）。姓名學的字本身是排盤資料，另當別論。"""
+    """送給 AI 的「命主」：不帶稱呼、姓名、出生地（個資不外送；畫面上的 subject 照舊顯示）。"""
     return {"company": "本公司", "question": "問事人"}.get(chart_kind(chart), "命主")
 
 

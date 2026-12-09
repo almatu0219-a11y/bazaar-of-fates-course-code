@@ -27,8 +27,6 @@ from fortune.reading.llm import AIFailed, Busy
 from fortune.reading.hecan import HecanNeedsTime
 from fortune.reading.report import Reading, make_reading, stream_reading
 from fortune.liuren.engine import NeedsHour as LiurenNeedsHour
-from fortune.xingming.engine import NameInputError
-from fortune.xingming.engine import analyze as analyze_name
 from fortune.ziwei.engine import NeedsBirthTime
 
 app = FastAPI(title="AI 命理師（課程版）", version="0.1.0")
@@ -39,24 +37,19 @@ def _err(status: int, code: str, message: str, **extra: Any) -> JSONResponse:
     return JSONResponse(status_code=status, content={"error": code, "message": message, **extra})
 
 
-def _name_error(e: NameInputError) -> JSONResponse:
-    return _err(422, e.code, str(e))
-
-
 def _meihua_error(e: NeedsBirthHour) -> JSONResponse:
     return _err(422, e.code, str(e), system="meihua")
 
 
+REMOVED_SYSTEMS = {"xingming": "姓名學", "astrology": "西洋占星"}       # 2026-12 停用：程式已刪除
+
+
 def _name_guard(system: str, birth: BirthInput) -> JSONResponse | None:
-    """姓名學在扣用量之前先驗姓名（沒填、非中文、查不到筆畫），錯了直接回 422。"""
-    if system == "meihua" and not birth.has_time:     # 梅花易數同樣在扣用量之前擋：沒時辰起不了下卦與動爻
+    """扣用量之前先擋：已停用的系統（姓名學、占星）；梅花易數沒時辰起不了下卦與動爻。"""
+    if system in REMOVED_SYSTEMS:
+        return _err(400, "system_removed", f"{REMOVED_SYSTEMS[system]}已經停用，請改用八字、紫微或其他系統")
+    if system == "meihua" and not birth.has_time:
         return _meihua_error(NeedsBirthHour())
-    if system != "xingming":
-        return None
-    try:
-        analyze_name(birth.full_name or "")
-    except NameInputError as e:
-        return _name_error(e)
     return None
 
 
@@ -276,12 +269,12 @@ def api_schools() -> dict[str, Any]:
 
 @app.post("/api/cast")
 def api_cast(req: CastRequest):
+    if req.system in REMOVED_SYSTEMS:
+        return _err(400, "system_removed", f"{REMOVED_SYSTEMS[req.system]}已經停用")
     try:
         return cast(req.system, req.birth, school=_school(req))
     except NeedsBirthTime as e:
         return _err(422, "needs_birth_time", "紫微斗數需要出生時辰，請對照候選命宮補填", candidates=e.candidates)
-    except NameInputError as e:
-        return _name_error(e)
     except NeedsBirthHour as e:
         return _meihua_error(e)
     except LiurenNeedsHour as e:
@@ -295,28 +288,21 @@ def api_cast(req: CastRequest):
 @app.post("/api/cast/all")
 def api_cast_all(req: AllRequest):
     sch = _school(req)
-    out: dict[str, Any] = {"bazi": cast("bazi", req.birth, school=sch), "ziwei": None, "ziwei_candidates": None,
-                           "xingming": None, "xingming_error": None}
+    out: dict[str, Any] = {"bazi": cast("bazi", req.birth, school=sch), "ziwei": None, "ziwei_candidates": None}
     try:
         out["ziwei"] = cast("ziwei", req.birth, school=sch)
     except NeedsBirthTime as e:
         out["ziwei_candidates"] = e.candidates
     if req.birth.is_company:                      # 公司盤：只排八字與紫微，其他系統留空並註明
         note = str(CompanyBaziOnly())
-        out.update({"company_only": note, "meihua": None, "meihua_error": None, "astrology": None,
+        out.update({"company_only": note, "meihua": None, "meihua_error": None,
                     "xiaoliuren": None, "liuren": None, "liuren_error": None})
         return out
-    if req.birth.full_name:                       # 姓名學只在填了完整姓名時排
-        try:
-            out["xingming"] = cast("xingming", req.birth, school=sch)
-        except NameInputError as e:
-            out["xingming_error"] = str(e)
     out["meihua"], out["meihua_error"] = None, None      # 梅花易數：有時辰才排（下卦與動爻要加時辰數）
     try:
         out["meihua"] = cast("meihua", req.birth, school=sch)
     except NeedsBirthHour as e:
         out["meihua_error"] = str(e)
-    out["astrology"] = cast("astrology", req.birth, school=sch)   # 西洋占星（12-6）：只有日期也排得出行星；上升與宮位要時辰＋出生地
     out["xiaoliuren"] = cast("xiaoliuren", req.birth, school=sch)   # 小六壬（12-2 加映）：以輸入的日期時間起課；沒時辰也排（時上列十二時辰候選）
     try:                                          # 大六壬（12-7）：有時辰才起課
         out["liuren"], out["liuren_error"] = cast("liuren", req.birth, school=sch), None

@@ -50,19 +50,11 @@ class ZiweiRules(BaseModel):
     liuyue_method: Literal["doujun", "month_branch"] = "doujun"            # 流月起法：斗君法（流年命宮起正月逆數生月、順數生時）｜月建法（流月命宮在當月月支宮）
 
 
-class XingmingRules(BaseModel):
-    stroke_basis: Literal["kangxi", "modern"] = "kangxi"                   # 筆畫：康熙（部首還原原形）｜現代
-    numeral_strokes: Literal["value", "shape"] = "value"                   # 一～十：照數值（四算 4、九算 9）｜照字形
-    jiashu: Literal["on", "off"] = "on"                                    # 單姓天格、單名地格加假數 1｜不加
 
 
 class MeihuaRules(BaseModel):
     hour_source: Literal["true_solar", "clock"] = "true_solar"             # 時辰數用真太陽時｜手錶時間
     late_zi: Literal["same_day", "next_day"] = "same_day"                  # 晚子時（23 時後）的農曆日：不換｜換隔日
-
-
-class AstrologyRules(BaseModel):
-    house_system: Literal["whole_sign", "placidus"] = "whole_sign"         # 宮制：整宮制（主專案預設、最古老）｜Placidus（現代西洋最常見）
 
 
 class XiaoliurenRules(BaseModel):
@@ -81,14 +73,12 @@ class School(BaseModel):
     description: str = ""
     bazi: BaziRules = Field(default_factory=BaziRules)
     ziwei: ZiweiRules = Field(default_factory=ZiweiRules)
-    xingming: XingmingRules = Field(default_factory=XingmingRules)
     meihua: MeihuaRules = Field(default_factory=MeihuaRules)
-    astrology: AstrologyRules = Field(default_factory=AstrologyRules)
     xiaoliuren: XiaoliurenRules = Field(default_factory=XiaoliurenRules)
     liuren: LiurenRules = Field(default_factory=LiurenRules)
 
     def summary(self, system: str | None = None) -> str:
-        """給 AI 與畫面看的一行說明。姓名學的開關只在姓名學的盤上列出。"""
+        """給 AI 與畫面看的一行說明。各占事系統的開關只在該系統的盤上列出。"""
         b, z = self.bazi, self.ziwei
         parts = [
             f"年柱以{'立春' if b.year_boundary == 'lichun' else '農曆新年'}換年",
@@ -98,13 +88,9 @@ class School(BaseModel):
             f"閏月{ {'split': '上半歸本月下半歸次月', 'same': '全算本月', 'next': '全算次月'}[z.leap_month]}",
             f"四化{ {'standard': '通行表', 'tianfu_ke': '庚壬天府化科', 'tianxiang_ji': '庚天相化忌', 'tongke_xiangji': '庚天同化科天相化忌'}[z.sihua_variant]}",
         ]
-        if system == "xingming":
-            parts.append(f"姓名筆畫{'用康熙' if self.xingming.stroke_basis == 'kangxi' else '用現代'}")
         if system == "meihua":
             m = self.meihua
             parts.append(f"梅花時辰{'用真太陽時' if m.hour_source == 'true_solar' else '用手錶時間'}、晚子時農曆日{'不換' if m.late_zi == 'same_day' else '算隔日'}")
-        if system == "astrology":
-            parts.append(f"宮制用{'整宮制' if self.astrology.house_system == 'whole_sign' else 'Placidus'}")
         if system == "xiaoliuren":
             parts.append(f"小六壬晚子時農曆日{'算隔日' if self.xiaoliuren.late_zi == 'next_day' else '不換'}")
         if system == "liuren":
@@ -136,11 +122,6 @@ OPTION_LABELS: dict[str, dict[str, dict[str, str]]] = {
         "tianma_basis": {"year_branch": "天馬以年支起", "month_branch": "天馬以月支起"},
         "liuyue_method": {"doujun": "流月用斗君法（流年命宮起正月逆數生月、順數生時）", "month_branch": "流月用月建法（流月命宮在當月月支宮）"},
     },
-    "xingming": {
-        "stroke_basis": {"kangxi": "康熙筆畫（部首還原：氵算水 4、艹算艸 6）", "modern": "現代筆畫（照字形數）"},
-        "numeral_strokes": {"value": "一～十照數值算（四算 4、九算 9）", "shape": "一～十照字形算（四算 5、九算 2）"},
-        "jiashu": {"on": "單姓天格、單名地格加假數 1", "off": "不加假數"},
-    },
     "xiaoliuren": {
         "late_zi": {"same_day": "晚子時農曆日不換（時辰算子）", "next_day": "晚子時農曆日算隔日（時辰算子）"},
     },
@@ -148,9 +129,6 @@ OPTION_LABELS: dict[str, dict[str, dict[str, str]]] = {
 OPTION_LABELS["meihua"] = {
     "hour_source": {"true_solar": "梅花時辰數用真太陽時", "clock": "梅花時辰數用手錶時間"},
     "late_zi": {"same_day": "晚子時農曆日不換（日數照當天）", "next_day": "晚子時農曆日算隔日（日數加一）"},
-}
-OPTION_LABELS["astrology"] = {   # 西洋占星（12-6）
-    "house_system": {"whole_sign": "整宮制（上升星座整個算第一宮）", "placidus": "Placidus（依時間三等分宮頭）"},
 }
 OPTION_LABELS["liuren"] = {   # 大六壬（12-7）
     "yuejiang": {"zhongqi": "月將以中氣換將（太陽過宮：雨水後亥將、春分後戌將…）", "jie": "月將以節換將（月建之合：立春後亥將、驚蟄後戌將…）"},
@@ -200,16 +178,13 @@ def resolve(name: str | None = None, overrides: dict[str, Any] | None = None) ->
     if not overrides:
         return base
     data = base.model_dump()
-    for sysname in ("bazi", "ziwei", "xingming"):
+    for sysname in ("bazi", "ziwei"):
         for k, v in (overrides.get(sysname) or {}).items():
             if k in data[sysname]:
                 data[sysname][k] = v
     for k, v in (overrides.get("meihua") or {}).items():
         if k in data["meihua"]:
             data["meihua"][k] = v
-    for k, v in (overrides.get("astrology") or {}).items():   # 西洋占星（12-6）
-        if k in data["astrology"]:
-            data["astrology"][k] = v
     for k, v in (overrides.get("xiaoliuren") or {}).items():   # 小六壬（12-2 加映）
         if k in data["xiaoliuren"]:
             data["xiaoliuren"][k] = v

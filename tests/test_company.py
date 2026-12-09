@@ -49,7 +49,7 @@ def test_person_charts_unchanged(mei):
     persona = load_persona()
     assert system_prompt(persona, "bazi") == system_prompt(persona, "bazi", "person")
     assert COMPANY_RULE not in system_prompt(persona, "bazi") and COMPANY_RULE in system_prompt(persona, "bazi", "company")
-    assert sections_for("bazi") == SECTIONS and sections_for("ziwei") == SECTIONS and sections_for("xingming", "company") != COMPANY_SECTIONS
+    assert sections_for("bazi") == SECTIONS and sections_for("ziwei") == SECTIONS and sections_for("meihua", "company") != COMPANY_SECTIONS
     c = cast("bazi", mei, today=TODAY)
     assert not any(x.id.startswith("qiye.") for x in select_cards(c))         # 個人盤挑不到公司卡
     assert "通論" in next(d for d in directions(c) if d.key == "love").reason
@@ -63,7 +63,7 @@ def test_company_cards():
 
 
 def test_other_systems_blocked():
-    for system in ("xingming", "meihua", "astrology", "xiaoliuren", "liuren"):
+    for system in ("meihua", "xiaoliuren", "liuren"):
         with pytest.raises(CompanyBaziOnly):
             cast(system, BirthInput(**CO))
 
@@ -74,9 +74,9 @@ def test_api(client):
     allc = client.post("/api/cast/all", json={"birth": CO}).json()
     assert allc["bazi"]["subject"].startswith("測試公司") and allc["company_only"]
     assert allc["ziwei"]["subject"].startswith("測試公司")                     # 公司盤也排紫微
-    assert allc["astrology"] is None and allc["xiaoliuren"] is None and allc["meihua"] is None
+    assert "astrology" not in allc and "xingming" not in allc and allc["xiaoliuren"] is None and allc["meihua"] is None
     before = client.get("/api/usage").json()
-    assert client.post("/api/reading", json={"system": "astrology", "birth": CO}).status_code == 422
+    assert client.post("/api/reading", json={"system": "meihua", "birth": CO}).status_code == 422
     assert client.get("/api/usage").json() == before                         # 擋在扣用量之前
     r = client.post("/api/reading", json={"system": "bazi", "birth": CO}).json()
     assert [s["title"] for s in r["sections"]][1] == "經營體質"

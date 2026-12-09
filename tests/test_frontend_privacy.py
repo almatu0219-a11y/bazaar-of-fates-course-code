@@ -1,4 +1,4 @@
-"""個資：網站前端送出的出生資料要先經過 serverBirth()（拿掉姓名），只有姓名學例外。
+"""個資：網站前端送出的出生資料都要先經過 serverBirth()（拿掉姓名）；姓名一律不送出。
 
 前端沒有 JS 測試框架，這裡用靜態檢查守住：每個送出 birth 的地方都要寫成 serverBirth(...)；
 問事（askQuestion）的 birth 是問事當下的時間、本來就沒有姓名，列為例外。實際送出內容另以瀏覽器攔截驗過。
@@ -47,3 +47,13 @@ def test_no_names_in_report_url():
     src = (WEB / "app.js").read_text(encoding="utf-8")
     fn = src[src.index("function openReport"):src.index("function describeBirth")]
     assert "localStorage.setItem('bof.report'" in fn and "q.set('name'" not in fn and "full_name" not in fn
+
+
+def test_server_birth_never_adds_a_name():
+    """姓名學已刪除：serverBirth 只拿掉姓名，不會再把姓名當 full_name 送出。"""
+    for path in (WEB / "app.js", WEB / "report.html"):
+        src = path.read_text(encoding="utf-8")
+        i = src.index("serverBirth")
+        fn = src[src.index("serverBirth", i):][:300]
+        assert "out.full_name =" not in fn and "o.full_name =" not in fn
+        assert "xingming" not in src and "astrology" not in src

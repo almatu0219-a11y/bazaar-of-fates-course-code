@@ -60,4 +60,4 @@ def test_api_accepts_shichen():
     r = client.post("/api/cast", json={"system": "bazi", "birth": {"birth_date": "1990-06-15", "shichen": "丑", "gender": "female", "longitude": 121.5}})
     assert r.status_code == 200 and "丑時" in r.json()["subject"]
     r = client.post("/api/cast", json={"system": "astrology", "birth": {"birth_date": "1990-06-15", "shichen": "丑", "place": "台北"}})
-    assert r.status_code == 200 and any("上升" in w and "僅供參考" in w for w in r.json()["warnings"])
+    assert r.status_code == 400 and r.json()["error"] == "system_removed"     # 占星已停用

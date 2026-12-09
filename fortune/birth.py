@@ -25,14 +25,12 @@ class BirthInput(BaseModel):
     kind: str = Field(default="person", description="person（個人，預設）｜company（公司：日期填成立日、時間填開幕時辰、gender 填負責人性別，只決定大運／大限方向；排八字與紫微）"
                                                     "｜question（問事：日期時間填問事當下，只能用梅花、小六壬、大六壬起卦）")
     name: str | None = Field(default=None, description="稱呼（顯示用，可不填）")
-    full_name: str | None = Field(default=None, max_length=12, description="完整姓名（姓名學用，可不填）；複姓或冠夫姓在姓與名之間加空白：歐陽 娜娜")
     birth_date: date = Field(..., description="出生日期（公曆）")
     birth_time: time | None = Field(default=None, description="出生時刻；不知道就留空")
     shichen: str | None = Field(default=None, description="只知道時辰時填這個（早子、丑、寅…亥、晚子）；填了就照這個時辰排，不換算真太陽時與日光節約時間，並蓋過 birth_time")
     gender: str | None = Field(default=None, description="male / female；大運與大限方向需要")
     place: str | None = Field(default=None, description="出生地名（顯示用）")
     longitude: float | None = Field(default=None, ge=-180, le=180, description="出生地經度，算真太陽時用")
-    latitude: float | None = Field(default=None, ge=-90, le=90, description="出生地緯度（西洋占星的上升與宮位用）；空＝依出生地查城市表")
     tz_offset_hours: float = Field(default=8.0, description="出生地時區（台灣 +8；日光節約時間那幾年 +9）")
     dst_hours: float = Field(default=0.0, ge=0, le=2, description="時區裡有幾小時是日光節約時間（查出生地時自動填）；不換算真太陽時，日柱時柱照標準時排")
     use_true_solar_time: bool | None = Field(default=None, description="有經度時是否換算真太陽時；空＝照流派設定")
@@ -134,7 +132,7 @@ class BirthInput(BaseModel):
         return (self.clock_dt - timedelta(hours=self.dst_hours)).replace(tzinfo=timezone(timedelta(hours=self.tz_offset_hours - self.dst_hours)))
 
     def label(self) -> str:
-        who = self.name or (self.full_name or "").replace(" ", "") or ("公司" if self.is_company else "問事" if self.is_question else "命主")
+        who = self.name or ("公司" if self.is_company else "問事" if self.is_question else "命主")
         when = self.birth_date.isoformat() + (f" {self.shichen_label}" if self.shichen else f" {self.birth_time.strftime('%H:%M')}" if self.birth_time else "（時辰不明）")
         where = f"・{self.place}" if self.place else ""
         return f"{who}・{when}{where}"
