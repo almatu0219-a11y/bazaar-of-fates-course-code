@@ -45,3 +45,12 @@ def test_chat_returns_evidence_contents():
     facts = {f["id"]: f for f in r["evidence_facts"]}
     assert [f["id"] for f in r["evidence_facts"]] == r["evidence"]
     assert all(f["label"] and f["value"] for f in facts.values())
+
+
+def test_born_late_in_year_and_no_this_year_tag():
+    co = BirthInput(name="測試公司", kind="company", birth_date="2020-10-15", birth_time="09:00", gender="male")
+    r = year_basis(co, 2020)
+    assert r["as_of"] == "2020-10-15"                                   # 不早於成立日
+    ids = {i["id"]: i for i in r["items"]}
+    assert ids["bazi.dayun.current"]["value"].startswith("尚未起運")
+    assert not any("今年" in i["value"] or "今年" in i["note"] for i in r["items"])
