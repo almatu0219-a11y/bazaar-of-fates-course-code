@@ -517,15 +517,21 @@ function cleanProfile(p) {
   if (typeof p.dst === 'boolean') out.dst = p.dst;
   return out;
 }
+/** 名單排序：個人在前、公司盤排最後；各自依稱呼的筆畫由少到多（台灣通行筆畫，同筆畫再看部首與下一個字；英文名排在中文後） */
+const STROKE_ORDER = new Intl.Collator('zh-Hant-TW-u-co-stroke');
+function profileOrder(a, b) {
+  const ca = a.kind === 'company' ? 1 : 0, cb = b.kind === 'company' ? 1 : 0;
+  return ca - cb || STROKE_ORDER.compare(a.name, b.name);
+}
 function loadProfiles() {
   try {
     const raw = JSON.parse(localStorage.getItem(PROFILE_KEY) || '[]');
-    return Array.isArray(raw) ? raw.map(cleanProfile).filter(Boolean) : [];
+    return Array.isArray(raw) ? raw.map(cleanProfile).filter(Boolean).sort(profileOrder) : [];
   } catch { return []; }
 }
 function saveProfiles(list) {
   try {
-    list.sort((a, b) => a.name.localeCompare(b.name, 'zh-Hant'));
+    list.sort(profileOrder);
     localStorage.setItem(PROFILE_KEY, JSON.stringify(list));
     return true;
   } catch {
