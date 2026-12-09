@@ -146,10 +146,16 @@ def handle(uid: int, text: str) -> str:
     return out["reply"] + tail
 
 
+def _mask(text: str, token: str) -> str:
+    """錯誤訊息常帶完整網址（含 bot<token>）：印到日誌前把 token 遮掉。"""
+    return text.replace(token, "***") if token else text
+
+
 def run() -> None:
-    token = get_settings().telegram_bot_token
-    if not token:
-        raise SystemExit("請在 .env 設定 TELEGRAM_BOT_TOKEN")
+    token = get_settings().telegram_bot_token.strip()
+    if not token:                                         # 停用：不連線、不 polling、不清檔，直接結束
+        print("→ Telegram 機器人已停用（TELEGRAM_BOT_TOKEN 未設定），不啟動。")
+        return
     base = f"https://api.telegram.org/bot{token}"
     offset = None
     purge_expired(force=True)                             # 重開時，上次留下的過期對話檔先清掉（8-3）
@@ -166,5 +172,5 @@ def run() -> None:
                     reply = handle(msg["from"]["id"], msg["text"])
                     c.post(f"{base}/sendMessage", json={"chat_id": msg["chat"]["id"], "text": reply[:4000]})
             except Exception as e:  # noqa: BLE001
-                print(f"[bot] {e}")
+                print(f"[bot] {_mask(str(e), token)}")
                 time.sleep(3)
