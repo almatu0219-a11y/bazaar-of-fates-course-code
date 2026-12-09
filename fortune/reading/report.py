@@ -31,6 +31,10 @@ class Section(BaseModel):
     text: str = ""
     evidence: list[str] = Field(default_factory=list)
     cards: list[str] = Field(default_factory=list)
+    # 八字＋紫微合參才有：三小段（bazi／ziwei／hecan，各帶 title、text、evidence）、兩邊的方向、程式判定的合參結論
+    parts: list[dict[str, Any]] = Field(default_factory=list)
+    directions: dict[str, str] = Field(default_factory=dict)
+    agreement: str = ""
 
 
 class Reading(BaseModel):
@@ -529,6 +533,9 @@ def _finish(chart: ChartData, cards: list[Card], dirs: list[Direction], persona:
 
 
 def make_reading(system: str, birth: BirthInput, *, focus: str | None = None, today: date | None = None, school=None) -> tuple[Reading, ChartData]:
+    if system == "hecan":                                     # 八字＋紫微合參：另一條流程（fortune/reading/hecan.py）
+        from fortune.reading.hecan import make_hecan
+        return make_hecan(birth, focus=focus, today=today, school=school)
     chart, cards, dirs, persona, sp, up = _prepare(system, birth, focus, today, school)
     res = llm.complete(sp, up, fallback=lambda: mock_reading(chart, cards, dirs, persona, focus))
     return _finish(chart, cards, dirs, persona, res, focus), chart
@@ -537,6 +544,10 @@ def make_reading(system: str, birth: BirthInput, *, focus: str | None = None, to
 def stream_reading(system: str, birth: BirthInput, *, focus: str | None = None, today: date | None = None, school=None,
                    provider=None) -> Iterator[str | tuple[Reading, ChartData]]:
     """逐字 yield 文字；最後 yield (Reading, ChartData)。provider：自帶金鑰時明確傳入（串流跨執行緒，不能靠 contextvar）。"""
+    if system == "hecan":
+        from fortune.reading.hecan import stream_hecan
+        yield from stream_hecan(birth, focus=focus, today=today, school=school, provider=provider)
+        return
     chart, cards, dirs, persona, sp, up = _prepare(system, birth, focus, today, school)
     for item in llm.stream(sp, up, fallback=lambda: mock_reading(chart, cards, dirs, persona, focus), provider=provider):
         if isinstance(item, llm.LLMResult):

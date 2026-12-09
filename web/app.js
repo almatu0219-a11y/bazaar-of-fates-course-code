@@ -238,6 +238,7 @@ async function mockRequest(path, body) {
     needsName();
     return withSchool({ ziwei: M.ziwei, xingming: M.xingming }[body.system] || M.bazi);
   }
+  if (path === API.reading && body.system === 'hecan') throw new ApiError(422, { error: 'hecan_unsupported', message: 'mock 模式沒有八字＋紫微合參的示範資料，請連後端使用。' });
   if (path === API.reading) {
     if (body.system === 'liuren') { if (!birthHasTime(body.birth)) throw new ApiError(422, { error: 'liuren_needs_time', message: '大六壬要用時辰起課' }); return withByok(M.reading_liuren); }
     if (body.system === 'ziwei' && !birthHasTime(body.birth)) throw new ApiError(422, { error: 'needs_birth_time', message: '紫微斗數需要出生時辰', candidates: M.ziwei_candidates });
@@ -1367,9 +1368,27 @@ function renderReading(reading) {
   $('#print-reading').disabled = false;
 }
 
+/** 八字＋紫微合參的一段：標題列兩邊方向與合參結論（程式判定），下面三小段各自的依據 */
+const AGREE_CLASS = { 一致: 'agree', 部分一致: 'partial', 分歧: 'diverge' };
+function hecanCard(s, charts) {
+  const d = s.directions || {};
+  const chip = (id) => ({ key: id, label: factLabel(id, charts), resolve: () => findFact(id, charts) });
+  return el('div', { class: `card section hecan dir-${s.direction || '平'}` },
+    el('h3', {}, s.title || s.key,
+      el('span', { class: 'hecan-dirs' },
+        el('span', { class: `dir dir-tag-${d.bazi || '平'}`, text: `八字 ${d.bazi || '—'}` }),
+        el('span', { class: `dir dir-tag-${d.ziwei || '平'}`, text: `紫微 ${d.ziwei || '—'}` }),
+        el('span', { class: `hecan-agree ${AGREE_CLASS[s.agreement] || ''}`, text: `合參：${s.agreement || '—'}`,
+          title: '程式判定：兩邊方向相同＝一致；一吉一凶＝分歧；其中一邊是平＝部分一致' }))),
+    (s.parts || []).map((p) => el('div', { class: `hecan-part part-${p.key}` },
+      el('h4', { text: p.title }),
+      el('p', { class: 'text', text: p.text }),
+      charts && evidenceBar((p.evidence || []).map(chip), p.key === 'hecan' ? s.cards : []))));
+}
+
 /** 六段解讀卡片（解讀分頁與問事分頁共用）；charts 給依據 chip 查事實用，問事紀錄沒有盤就不列依據 */
 function sectionCards(sections, charts) {
-  return (sections || []).map((s) => el('div', { class: `card section dir-${s.direction || '平'}` },
+  return (sections || []).map((s) => (Array.isArray(s.parts) && s.parts.length) ? hecanCard(s, charts) : el('div', { class: `card section dir-${s.direction || '平'}` },
     el('h3', {}, s.title || s.key, el('span', { class: `dir dir-tag-${s.direction || '平'}`, text: s.direction || '—' })),
     el('p', { class: 'text', text: s.text }),
     charts && evidenceBar((s.evidence || []).map((id) => ({ key: id, label: factLabel(id, charts), resolve: () => findFact(id, charts) })), s.cards)));
@@ -1469,6 +1488,7 @@ async function requestConsistency() {
   let birth;
   try { birth = readBirth($('#birth-form')); } catch (e) { notice(e.message, 'error'); $('#birth-panel').open = true; return; }
   if (!llmGuard()) return;
+  if (state.readingSystem === 'hecan') { notice('八字＋紫微合參暫時不支援「同盤問三次」，請改選八字或紫微。', 'error'); return; }
   const body = { system: state.readingSystem, birth, runs: 3, ...schoolPayload(), ...llmPayload() };
   setBusy(btn, true, '解讀中…（會呼叫三次模型）');
   notice('');

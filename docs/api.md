@@ -194,6 +194,16 @@
 - `health`：問題和健康、流年、整體運勢有關時，附上紫微健康提醒（形狀同解讀的 `health`）。
 - `checks`：每則回覆由程式跑「盤面核對」（對話裡的每張盤）與「越界檢查」，規則與解讀相同，不多問 AI。形狀 `{passed, summary, chart_check: {ok, issues: [{system, system_zh, rule, sentence}]}, boundary_check: {ok, issues}, dropped}`；`dropped` 是 AI 引用了但不存在、已略過的 id。婉拒（refuse）與離線的名詞解釋（lookup）沒有 `checks`。
 
+### 八字＋紫微合參（`system: "hecan"`）
+
+`/api/reading` 與 `/api/reading/stream` 的 `system` 填 `hecan`：同時排八字與紫微，只呼叫 AI 一次（token 上限是單一系統的 1.5 倍，預設 24000）。回傳的 `Reading` 是 `system: "hecan"`、`system_zh: "八字＋紫微合參"`，六段標題與八字相同（公司盤用公司的六段）。每段另帶：
+
+- `directions: {bazi, ziwei}`：兩邊各自由程式依原本規則判定的吉／平／凶；
+- `agreement`：程式判定的合參結論，兩邊相同＝`一致`、一吉一凶＝`分歧`、其中一邊是平＝`部分一致`（段落的 `direction` 在一致時就是那個方向，否則是平）；
+- `parts: [{key: bazi|ziwei|hecan, title: 八字看法|紫微看法|合參, text, evidence}]`：八字看法只可引用 `bazi.*`、紫微看法只可引用 `ziwei.*`、合參兩邊都可；`text` 是三小段串起來的全文。
+
+查核（`checks`）分小段：八字看法對八字盤、紫微看法對紫微盤、合參兩張都對（講紫微的句子不拿八字規則查）；另查跨系統用語（八字看法寫了紫微的宮位、星曜、四化，或紫微看法寫了十神、大運、日主）、合參裡沒寫明系統的「七殺」（要寫「十神七殺」或「七殺星」）、引用了另一系統的依據。紫微的健康提醒照常附上（公司盤沒有）。沒有出生時辰回 `422 hecan_needs_time`（退回額度，請改用單獨解八字）；`/api/consistency` 暫不支援，回 `422 hecan_unsupported`。
+
 ### 驗證日誌 `POST /api/journal/basis`
 
 請求 `{birth, year, school?, overrides?}`，回 `{year, as_of, items: [{system, system_zh, id, label, value, note}], notes}`：以該年 7 月 1 日為「當時」排八字與紫微，挑出那一年的流年（`bazi.liunian.{YYYY}`、`ziwei.liunian.{YYYY}`）、當時的大運與大限（標籤改成「{YYYY} 年當時…」）、紫微流年四化飛入（`ziwei.overlay.{YYYY}.sihua`）與那一年的健康提醒。只排盤、不呼叫 AI；沒有時辰時只有八字，`notes` 會說明。年份早於出生年或不在 1900–2100 回 `400 bad_year`。

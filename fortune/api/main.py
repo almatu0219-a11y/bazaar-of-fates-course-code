@@ -24,6 +24,7 @@ from fortune.reading.checks import run_checks
 from fortune.reading.consistency import consistency_report
 from fortune.reading.persona import load_persona
 from fortune.reading.llm import AIFailed, Busy
+from fortune.reading.hecan import HecanNeedsTime
 from fortune.reading.report import Reading, make_reading, stream_reading
 from fortune.liuren.engine import NeedsHour as LiurenNeedsHour
 from fortune.xingming.engine import NameInputError
@@ -329,6 +330,9 @@ def api_reading(req: ReadingRequest, request: Request):
             reading, _chart = make_reading(req.system, req.birth, focus=req.focus, school=_school(req))
     except AIFailed as e:
         return _ai_failed(request, e)
+    except HecanNeedsTime as e:                   # 八字＋紫微合參沒有時辰：退回這次額度，請改用單獨解八字
+        limits.refund(_ip(request))
+        return _err(422, "hecan_needs_time", str(e))
     except NeedsBirthTime as e:
         return _err(422, "needs_birth_time", "紫微斗數需要出生時辰", candidates=e.candidates)
     _charge(reading, "reading")
@@ -371,6 +375,9 @@ def api_reading_stream(req: ReadingRequest, request: Request):
         except AIFailed as e:
             limits.refund(_ip(request))
             yield _sse("error", {"error": "ai_failed", "message": f"AI 這次沒有回應成功（原因：{e}）。請再按一次；如果一直失敗，請到「AI 設定」按「驗證」。"})
+        except HecanNeedsTime as e:
+            limits.refund(_ip(request))
+            yield _sse("error", {"error": "hecan_needs_time", "message": str(e)})
         except NeedsBirthTime as e:
             yield _sse("error", {"error": "needs_birth_time", "message": "紫微斗數需要出生時辰", "candidates": e.candidates})
         except Exception as e:  # noqa: BLE001
@@ -430,6 +437,8 @@ def api_check(req: CheckRequest):
 
 @app.post("/api/consistency")
 def api_consistency(req: ConsistencyRequest, request: Request):
+    if req.system == "hecan":                     # 合參暫不支援同盤問三次（在扣用量之前擋）
+        return _err(422, "hecan_unsupported", "八字＋紫微合參暫時不支援「同盤問三次」，請改選八字或紫微。")
     if (r := _liuren_guard(req.system, req.birth)):
         return r
     if (r := _name_guard(req.system, req.birth) or _count(request, weight=req.runs)):

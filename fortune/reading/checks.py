@@ -452,6 +452,67 @@ def chat_check(text: str, charts: dict[str, ChartData], dropped: list[str] | Non
             "summary": "命盤對照、邊界查核通過" if passed else "有需要留意的句子"}
 
 
+# 八字＋紫微合參：跨系統用語（八字看法不寫紫微的星曜宮位四化；紫微看法不寫十神、大運、日主）
+_ZW_ONLY = re.compile(r"七殺星|化[祿權科忌]|大限|主星|(?:兄弟|夫妻|子女|財帛|疾厄|遷移|交友|僕役|官祿|田宅|福德|父母)宮|四化|斗數")
+_BZ_ONLY = re.compile(r"十神|大運|日主|日元|(?:正官|偏官|正財|偏財|正印|偏印|食神|傷官|比肩|劫財)|喜用神")
+
+
+def hecan_checks(reading: "Reading", bazi: ChartData, ziwei: ChartData) -> dict[str, Any]:
+    """合參解讀的查核：八字看法對八字盤、紫微看法對紫微盤、合參兩張都對（講紫微的句子不拿八字規則查）；
+    引用要存在，且八字看法只引 bazi.*、紫微看法只引 ziwei.*；另查跨系統用語與沒標系統的「七殺」。越界查核照舊。"""
+    from fortune.reading.report import Reading, Section
+    cc, ci = [], []
+    fids = {"bazi": bazi.fact_ids(), "ziwei": ziwei.fact_ids()}
+    cids = set(load_cards().keys())
+    for s in reading.sections:
+        for p in s.parts:
+            pk, label = p["key"], p["title"]
+            sub = Reading(system=pk, system_zh="", subject="", persona="", disclaimer="",
+                          sections=[Section(key=s.key, title=s.title, text=p["text"])])
+            if pk in ("bazi", "ziwei"):
+                for i in chart_check(sub, bazi if pk == "bazi" else ziwei)["issues"]:
+                    cc.append({**i, "rule": f"（{label}）{i['rule']}"})
+                bad = _ZW_ONLY if pk == "bazi" else _BZ_ONLY
+                for sent in _SENT.findall(p["text"]):
+                    m = bad.search(sent.replace("紫微斗數", ""))
+                    if m:
+                        cc.append({"section": s.key, "sentence": sent.strip(),
+                                   "rule": f"（{label}）出現{'紫微' if pk == 'bazi' else '八字'}的用語「{m.group(0)}」，兩個系統要分開寫"})
+            else:
+                for i in chart_check(sub, bazi)["issues"]:
+                    if not _ZIWEI_SENT.search(i["sentence"]):
+                        cc.append({**i, "rule": f"（{label}・八字）{i['rule']}"})
+                for i in chart_check(sub, ziwei)["issues"]:
+                    cc.append({**i, "rule": f"（{label}・紫微）{i['rule']}"})
+            for sent in (_SENT.findall(p["text"]) if pk == "hecan" else []):   # 合參同時談兩邊：七殺要寫明是哪個系統的
+                if re.search(r"(?<!十神)七殺(?!星)", sent):
+                    cc.append({"section": s.key, "sentence": sent.strip(), "rule": f"（{label}）「七殺」要寫明是「十神七殺」（八字）還是「七殺星」（紫微）"})
+            allowed = {"bazi": ("bazi",), "ziwei": ("ziwei",), "hecan": ("bazi", "ziwei")}[pk]
+            for e in p["evidence"]:
+                sysname = e.split(".")[0]
+                if sysname not in fids or e not in fids[sysname]:
+                    ci.append({"section": s.key, "item": e, "rule": f"（{label}）引用的事實 id 不存在"})
+                elif sysname not in allowed:
+                    ci.append({"section": s.key, "item": e, "rule": f"（{label}）只能引用{'八字' if pk == 'bazi' else '紫微'}的依據"})
+        for c in s.cards:
+            if c not in cids:
+                ci.append({"section": s.key, "item": c, "rule": "引用的知識卡不存在"})
+        if not s.evidence and "缺漏" not in s.text:
+            ci.append({"section": s.key, "item": "", "rule": "本段沒有任何依據"})
+    seen, uniq = set(), []
+    for i in cc:
+        k = (i["section"], i["rule"], i.get("sentence"))
+        if k not in seen:
+            seen.add(k)
+            uniq.append(i)
+    chk = {"ok": not uniq, "issues": uniq, "label": "盤面核對"}
+    cit = {"ok": not ci, "issues": ci, "label": "引用核對"}
+    cb = boundary_check(reading, bazi)
+    passed = sum(1 for c in (chk, cit, cb) if c["ok"])
+    return {"passed": passed == 3, "chart_check": chk, "citation_check": cit, "boundary_check": cb,
+            "summary": f"{passed}/3 通過（八字看法對八字盤、紫微看法對紫微盤、合參兩張都對）"}
+
+
 def run_checks(reading: "Reading", chart: ChartData) -> dict[str, Any]:
     cc, ci, cb = chart_check(reading, chart), citation_check(reading, chart), boundary_check(reading, chart)
     passed = sum(1 for c in (cc, ci, cb) if c["ok"])
