@@ -2032,6 +2032,8 @@ async function showUsage() {
 const JOURNAL_KEY = 'bof.journal';
 const JOURNAL_RESULTS = ['還在觀察', '準', '部分準', '不準', '沒發生'];
 const YM = /^\d{4}-\d{2}$/;
+/** 年月統一成 YYYY-MM：Safari 的年月欄位可能是一般文字框，「2020/10」「2020年10月」「2020-1」都收 */
+const toYM = (v) => { const m = String(v || '').trim().match(/^(\d{4})\s*[-/.年]\s*(\d{1,2})\s*月?$/); return m && +m[2] >= 1 && +m[2] <= 12 ? `${m[1]}-${m[2].padStart(2, '0')}` : ''; };
 const thisMonth = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; };
 const str = (v, n) => String(v ?? '').trim().slice(0, n);
 
@@ -2117,8 +2119,9 @@ function openJournalDialog(type, prefill = {}) {
   const box = el('div', { class: 'journal-basis-box' });
   const status = el('p', { class: 'hint' });
   const draw = () => clear(box).append(basisView(basis, (i) => { basis.splice(i, 1); draw(); }));
-  const pull = async (ym, replace) => {
-    if (!YM.test(ym || '')) return;
+  const pull = async (raw, replace) => {
+    const ym = toYM(raw);
+    if (!ym) return;
     status.textContent = `正在帶入 ${ym.slice(0, 4)} 年的依據…`;
     try {
       const r = await fetchYearBasis(ym.slice(0, 4));
@@ -2154,13 +2157,23 @@ function openJournalDialog(type, prefill = {}) {
   form.addEventListener('submit', (ev) => {
     ev.preventDefault();
     const fd = new FormData(form);
-    if (isTrack && fd.get('period_to') && !fd.get('period_from')) { status.textContent = '請也填「從」哪個月開始，或兩個都留空。'; return; }
-    if (isTrack && fd.get('period_from') && !fd.get('period_to')) form.elements.period_to.value = fd.get('period_from');
-    if (isTrack && form.elements.period_to.value < (fd.get('period_from') || '')) { status.textContent = '「到」不能早於「從」。'; return; }
-    fd.set('period_to', form.elements.period_to.value);
+    const bad = (name, label) => { status.textContent = `「${label}」看不懂，請寫成像 2020-10 這樣的年月。`; form.elements[name].focus(); };
+    let date = thisMonth(), from = '', to = '';
+    if (isTrack) {                                   // 問事追蹤：預計期間選填
+      const rawFrom = String(fd.get('period_from') || '').trim(), rawTo = String(fd.get('period_to') || '').trim();
+      from = toYM(rawFrom); to = toYM(rawTo);
+      if (rawFrom && !from) { bad('period_from', '從'); return; }
+      if (rawTo && !to) { bad('period_to', '到'); return; }
+      if (to && !from) { status.textContent = '請也填「從」哪個月開始，或兩個都留空。'; return; }
+      if (from && !to) to = from;
+      if (to < from) { status.textContent = '「到」不能早於「從」。'; return; }
+    } else {                                         // 大事紀：發生年月必填
+      date = toYM(fd.get('date'));
+      if (!date) { bad('date', '發生年月'); return; }
+    }
     const entry = cleanEntry({ profile: owner.name, type, created_at: new Date().toISOString(), source: prefill.source || '手動',
-      date: isTrack ? thisMonth() : fd.get('date'), title: fd.get('title'), conclusion: fd.get('conclusion') || '',
-      period_from: fd.get('period_from') || '', period_to: fd.get('period_to') || '', basis, result: isTrack ? '還在觀察' : '' });
+      date, title: fd.get('title'), conclusion: fd.get('conclusion') || '',
+      period_from: from, period_to: to, basis, result: isTrack ? '還在觀察' : '' });
     if (!entry) { status.textContent = '資料不完整。'; return; }
     if (saveJournal(loadJournal().concat(entry))) { $('#card-dialog').close(); renderJournal(); notice(`已記到「${owner.name}」的驗證日誌。`, 'ok'); }
   });
@@ -2180,7 +2193,8 @@ function journalEntryCard(e) {
   const pf = el('input', { type: 'month', value: e.period_from, title: '預計應驗：從' });
   const pt = el('input', { type: 'month', value: e.period_to, title: '預計應驗：到' });
   const save = () => {
-    const from = pf.value, to = pt.value || pf.value;
+    const from = toYM(pf.value), to = toYM(pt.value) || from;
+    if ((pf.value && !from) || (pt.value && !toYM(pt.value))) { notice('預計期間看不懂，請寫成像 2027-07 這樣的年月。', 'error'); return; }
     if (!from && pt.value) { notice('預計期間請也填「從」哪個月開始，或兩個都留空。', 'error'); return; }
     if (to < from) { notice('預計期間的「到」不能早於「從」。', 'error'); return; }
     const list = loadJournal();
