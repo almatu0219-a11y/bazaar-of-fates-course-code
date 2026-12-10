@@ -296,15 +296,17 @@ def ziwei_chart(birth: BirthInput, *, today: date | None = None, years_ahead: in
 
     # 三方四正：每一宮的本宮、對宮、兩個三合宮（使用者流派：談任何一宮都要對照）
     from fortune.ziwei.judge import sanfang
+    from fortune.ziwei import feixing as _FX
     at = {Z.BRANCHES.index(p.branch): p for p in c.palaces}
     for name in Z.PALACE_NAMES:
         p = c.palace(name)
         b = Z.BRANCHES.index(p.branch)
         opp, h1, h2 = (at[x] for x in sanfang(b))
+        ah = at[_FX.anhe(b)]
         facts.append(Fact(id=f"ziwei.sanfang.{name}", group="三方四正", label=f"{name}的三方四正",
-                          value=f"本宮{name}＋對宮{opp.name}＋三合{h1.name}、{h2.name}",
-                          note="；".join(f"{tag}{q.name}（{q.branch}）：{_stars_text(q)}" for tag, q in (("本宮", p), ("對宮", opp), ("三合", h1), ("三合", h2))),
-                          how="三方四正：本宮、對宮（相隔六宮）與三合的兩宮（相隔四宮）。本流派談任何一宮都要對照這四宮的星與四化。"))
+                          value=f"本宮{name}＋對宮{opp.name}＋三合{h1.name}、{h2.name}；暗合{ah.name}",
+                          note="；".join(f"{tag}{q.name}（{q.branch}）：{_stars_text(q)}" for tag, q in (("本宮", p), ("對宮", opp), ("三合", h1), ("三合", h2), ("暗合", ah))),
+                          how="三方四正：本宮、對宮（相隔六宮）與三合的兩宮（相隔四宮）。本流派談任何一宮都要對照這四宮的星與四化。" + _FX.HOW_ANHE))
 
     for star, hua in sorted(((s, h) for p in c.palaces for s, h in p.hua.items()), key=lambda x: Z.HUA_NAMES.index(x[1])):
         p = next(p for p in c.palaces if star in p.hua)
@@ -323,6 +325,8 @@ def ziwei_chart(birth: BirthInput, *, today: date | None = None, years_ahead: in
             facts.append(Fact(id=f"ziwei.xiangxin.{name}", group="自化", label=f"{name}・對宮化入",
                               value="、".join(f"{s}{h}" for s, h in p.inward_hua.items()),
                               note=f"對宮{opp.name}宮干{opp.stem}化出，落在{name}的星上，是向心自化（也有人稱視同自化）", how=_HOW_ZIHUA))
+
+    facts += _FX.palace_facts(c, school.ziwei.sihua_variant, Fact)   # 宮干飛化：飛出、忌轉忌、祿隨忌走、飛入
 
     age = _age_on(birth.birth_date, today, school.bazi.xusui_boundary)
     cur = c.current_daxian(age)
@@ -618,8 +622,12 @@ def _ziwei_overlay_facts(c, cur, year: int, variant: str) -> list[Fact]:
     fly = []
     for s, h in zip(Z.sihua_for(ys, variant), Z.HUA_NAMES):
         fly.append(f"{s}{h}入{where(star_branch[s])}" if s in star_branch else f"{s}{h}（盤上找不到這顆星）")
+    from fortune.ziwei import feixing as _FX
+    feiji, hit = _FX.overlay_feiji(c, cur, year, variant)
     out.append(Fact(id=f"ziwei.overlay.{year}.sihua", group="疊宮", label=f"{year} 流年四化飛入（{ys}干）", value="；".join(fly),
-                    note="每一化寫出落在流年、大限、本命各是哪一宮" + no_dx, how=_HOW_OVERLAY))
+                    note="每一化寫出落在流年、大限、本命各是哪一宮；" + hit + no_dx, how=_HOW_OVERLAY))
+    out.append(Fact(id=f"ziwei.overlay.{year}.feiji", group="疊宮", label=f"{year} 流年各宮宮干飛忌", value=feiji,
+                    note="流年各宮沿用本命宮干；飛忌落點寫成流年＝大限＝本命" + no_dx, how=_FX.HOW))
     return out
 
 

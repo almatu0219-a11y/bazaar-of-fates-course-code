@@ -91,7 +91,8 @@
 | `ziwei.palace.{命宮…父母宮}` | 十二宮主星 |
 | `ziwei.hua.{化祿,化權,化科,化忌}` | 生年四化 |
 | `ziwei.daxian.current` `ziwei.liunian.{YYYY}` | 大限、流年 |
-| `ziwei.sanfang.{宮名}` | 三方四正：`value` 是「本宮X＋對宮Y＋三合A、B」，`note` 列出四宮星曜；宮位 note 另有「五行：星五行入宮支五行（關係）」的描述（只描述、不計分）。方向規則見 `fortune/ziwei/judge.py` |
+| `ziwei.feihua.{宮名}` `ziwei.feiru.{宮名}` `ziwei.overlay.{年}.feiji` | 飛星（`fortune/ziwei/feixing.py`）：`feihua` 是該宮宮干飛出的祿權科忌落點（忌另寫沖哪一宮），`note` 有忌轉忌（只追一站）與祿隨忌走；`feiru` 是哪些宮飛祿、飛忌進來（來因）；`overlay.{年}.feiji` 是流年十二宮沿用本命宮干的飛忌落點（流年＝大限＝本命），流年四化事實 note 另寫流年忌有沒有疊、沖大限忌與生年忌。只說明前因後果，不計入吉凶分數；查核會擋「X宮飛忌入Y宮」寫錯落點。 |
+| `ziwei.sanfang.{宮名}` | 三方四正：`value` 是「本宮X＋對宮Y＋三合A、B；暗合C」，`note` 列出五宮星曜；宮位 note 另有「五行：星五行入宮支五行（關係）」的描述（只描述、不計分）。方向規則見 `fortune/ziwei/judge.py` |
 | `ziwei.bright.{太陽,太陰}` `ziwei.geju.{日月並明,日月反背}` | 廟旺利陷：本流派只論太陽、太陰（本站亮度表，`fortune/ziwei/brightness.py`），其他星不論；命宮三方四正見日月皆廟旺＝日月並明、皆陷＝日月反背。畫面 `palaces[].brightness` 也只有日月 |
 | `meihua.lunar` `meihua.sum.upper` `meihua.sum.lower` | 起卦用的農曆年月日時；上卦數（年＋月＋日）、下卦數（再加時辰），note 寫算式 |
 | `meihua.upper` `meihua.lower` `meihua.moving` | 上卦、下卦、動爻（note 寫除法與餘數，餘 0 的處理也寫出來） |

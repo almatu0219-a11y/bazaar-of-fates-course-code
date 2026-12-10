@@ -62,7 +62,29 @@ def _vocab_in_chart(chart: ChartData) -> dict[str, set[str]]:
             hua |= set(re.findall(r"([一-鿿]{2})化([祿權科忌])", f.note))
         v["hua"] = {x if isinstance(x, str) else x[0] + "化" + x[1] for x in hua}
         v["self_hua"] = self_hua
+        from fortune.ziwei import feixing as _FX       # 宮干飛化：本命宮名 → {祿/權/科/忌: 落點宮名}
+        from fortune.ziwei.engine import BRANCHES
+        pal = sorted(chart.payload["palaces"], key=lambda p: BRANCHES.index(p["branch"]))
+        variant = ((chart.school or {}).get("settings") or {}).get("ziwei", {}).get("sihua_variant", "standard")
+        v["fly"] = {pal[b]["name"]: {h[-1]: (pal[t]["name"] if t is not None else None) for h, t in m.items()}
+                    for b, m in _FX.fly_map(pal, variant).items()}
     return v
+
+
+_PAL_RE = "|".join(PALACES)
+_FLY_RE = re.compile(rf"(?<![流年限月日])(?:本命)?({_PAL_RE})(?:宮干)?(?:[甲乙丙丁戊己庚辛壬癸]干)?飛(?:[一-鿿]{{2}})?(?:化)?([祿權科忌])(?:入|到|進)(?:本命)?({_PAL_RE}|本宮)")
+
+
+def _fly_issues(s, raw: str, sent: str, v: dict) -> list[dict[str, Any]]:
+    """「財帛宮飛忌入夫妻宮」：本命宮干飛化要真的落在那一宮（流年、大限、流月宮名不核對）。"""
+    out = []
+    for m in _FLY_RE.finditer(sent):
+        src, hua, dst = m.groups()
+        real = (v.get("fly") or {}).get(src, {}).get(hua)
+        dst = src if dst == "本宮" else dst
+        if real and real != dst:
+            out.append({"section": s.key, "sentence": raw.strip(), "rule": f"{src}飛{hua}是入{real}，不是{dst}"})
+    return out
 
 
 _YAO_NUM = {"初": 1, "一": 1, "二": 2, "三": 3, "四": 4, "五": 5, "上": 6, "六": 6}
@@ -299,6 +321,7 @@ def chart_check(reading: "Reading", chart: ChartData) -> dict[str, Any]:
                         issues.append({"section": s.key, "sentence": raw.strip(), "rule": f"「{m.group(0)}」不在生年、流年四化或自化裡"})
                 issues += _element_issues(s, raw, sent)
                 issues += _brightness_issues(s, raw, sent, chart)
+                issues += _fly_issues(s, raw, sent, v)
                 for m in re.finditer(r"([一-鿿]{2})自化([祿權科忌])", sent):   # 「巨門自化忌」：要真的是那顆星的離心自化
                     if m.group(1) in STARS and f"{m.group(1)}化{m.group(2)}" not in v["self_hua"]:
                         issues.append({"section": s.key, "sentence": raw.strip(), "rule": f"盤上沒有「{m.group(0)}」"})

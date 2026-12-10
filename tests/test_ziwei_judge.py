@@ -51,7 +51,7 @@ def test_huotan_bonus():
 def test_verdict_threshold_and_facts():
     assert [J.verdict(x) for x in (2, 1, 0, -1, -2)] == ["吉", "平", "平", "平", "凶"]
     c = cast("ziwei", BirthInput(birth_date="1990-06-15", birth_time="10:00", gender="female"))
-    assert c.fact("ziwei.sanfang.命宮").value == "本宮命宮＋對宮遷移宮＋三合官祿宮、財帛宮"
+    assert c.fact("ziwei.sanfang.命宮").value == "本宮命宮＋對宮遷移宮＋三合官祿宮、財帛宮；暗合兄弟宮"
     assert "五行：太陽丙火入丑土宮（星生宮：付出、洩氣）" in c.fact("ziwei.palace.命宮").note
     ov = next(d for d in directions(c) if d.key == "overview")
     assert ov.direction == "吉" and "生年太陽化祿入本宮 +2" in ov.reason and "ziwei.sanfang.命宮" in ov.evidence

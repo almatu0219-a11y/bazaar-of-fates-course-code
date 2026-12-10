@@ -20,7 +20,7 @@ def _ov(c):
 def test_overlay_facts(mei):
     c = cast("ziwei", mei, today=TODAY)
     ov = _ov(c)
-    assert list(ov) == [f"ziwei.overlay.2026.{n}" for n in PALACE_NAMES] + ["ziwei.overlay.2026.sihua"]
+    assert list(ov) == [f"ziwei.overlay.2026.{n}" for n in PALACE_NAMES] + ["ziwei.overlay.2026.sihua", "ziwei.overlay.2026.feiji"]
     f = {x.id: x for x in c.facts}
     # 流年命宮所在的本命宮，跟原本的流年事實一致
     assert ov["ziwei.overlay.2026.命宮"].value.endswith("本命" + f["ziwei.liunian.2026"].value.split("本命")[1].split("（")[0])
@@ -37,7 +37,7 @@ def test_overlay_facts(mei):
 def test_overlay_without_daxian():
     c = cast("ziwei", BirthInput(birth_date="1990-06-15", birth_time="14:30", longitude=121.5), today=TODAY)   # 沒填性別
     ov = _ov(c)
-    assert all(x.value.startswith("疊本命") for k, x in ov.items() if not k.endswith("sihua"))
+    assert all(x.value.startswith("疊本命") for k, x in ov.items() if not k.endswith(("sihua", "feiji")))
     assert "大限資料不足" in ov["ziwei.overlay.2026.命宮"].note
 
 

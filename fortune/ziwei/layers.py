@@ -187,7 +187,7 @@ def daxian_layers(birth, when: date, school) -> tuple[list[Fact], list[str], tup
 
 
 # ---------------------------------------------------------------- 給 AI 的盤：只留這一組三層
-_NATAL_PREFIX = ("ziwei.palace.", "ziwei.hua.", "ziwei.zihua.", "ziwei.xiangxin.", "ziwei.geju.", "ziwei.sanfang.")
+_NATAL_PREFIX = ("ziwei.palace.", "ziwei.hua.", "ziwei.zihua.", "ziwei.xiangxin.", "ziwei.geju.", "ziwei.sanfang.", "ziwei.feihua.", "ziwei.feiru.")
 _NATAL_IDS = {"ziwei.life_palace", "ziwei.body_palace", "ziwei.laiyin_palace"}
 
 
