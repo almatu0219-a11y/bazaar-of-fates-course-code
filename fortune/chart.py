@@ -275,7 +275,9 @@ def ziwei_chart(birth: BirthInput, *, today: date | None = None, years_ahead: in
         majors = "、".join(p.major) if p.major else "空宮"
         opp = c.palaces[(Z.BRANCHES.index(p.branch) + 6) % 12]
         note = _stars_text(p)
-        if not p.major:
+        if not p.major and Z.borrow_blockers(p):        # 使用者流派：空宮有四煞或昌曲就不借對宮
+            note += f"；空宮內有{'、'.join(Z.borrow_blockers(p))}，不借對宮（本流派：空宮有四煞或文昌、文曲不借），以宮內的星論"
+        elif not p.major:
             note += f"；對宮{opp.name}主星 {'、'.join(opp.major) or '亦空'}，借對宮看"
         facts.append(Fact(id=f"ziwei.palace.{name}", group="宮位", label=f"{name}（{p.stem}{p.branch}）", value=majors, note=note))
 

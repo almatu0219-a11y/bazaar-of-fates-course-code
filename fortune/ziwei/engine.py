@@ -25,6 +25,13 @@ MAJOR_STARS = ["紫微", "天機", "太陽", "武曲", "天同", "廉貞", "天�
 LUCKY_STARS = ["左輔", "右弼", "文昌", "文曲", "天魁", "天鉞"]
 UNLUCKY_STARS = ["擎羊", "陀羅", "火星", "鈴星", "地空", "地劫"]
 OTHER_STARS = ["祿存", "天馬", "紅鸞", "天喜"]
+# 空宮借對宮的例外（使用者 2026-12）：空宮裡有四煞（擎羊、陀羅、火星、鈴星）或文昌、文曲，就不借對宮主星
+NO_BORROW_STARS = ["擎羊", "陀羅", "火星", "鈴星", "文昌", "文曲"]
+
+
+def borrow_blockers(p) -> list[str]:
+    """空宮裡擋住「借對宮」的星；空的清單＝可以借（有主星的宮不談借）。"""
+    return [s for s in NO_BORROW_STARS if s in p.lucky + p.unlucky]
 
 # 六十甲子納音五行（每兩個干支一組，共三十組）
 _NAYIN = "金火木土金火水土金木水土火木水金火木土金火水土金木水土火木水"
@@ -304,6 +311,6 @@ def candidates_by_hour(birth: BirthInput, leap_rule: str = "split", school=None)
         c = cast(trial, leap_rule=leap_rule, school=school)
         life = c.palace("命宮")
         out.append({"hour_branch": BRANCHES[hb], "clock": f"{hour:02d}:00–{(hour + 2) % 24:02d}:00",
-                    "life_branch": c.life_branch, "life_major": life.major or ["空宮（借對宮）"],
+                    "life_branch": c.life_branch, "life_major": life.major or ([f"空宮（有{'、'.join(borrow_blockers(life))}，不借對宮）"] if borrow_blockers(life) else ["空宮（借對宮）"]),
                     "five_class": c.five_class})
     return out

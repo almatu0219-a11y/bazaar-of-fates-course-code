@@ -40,3 +40,23 @@ def test_only_card_stars_go_to_ai_and_cards_exist():
 def test_health_ignores_minor_stars():
     c = Z.cast(MEI)
     assert all(not set(p.minor) & set(p.other) for p in c.palaces)
+
+
+# ---------------------------------------------------------------- 空宮借對宮的例外（使用者 2026-12）
+def test_empty_palace_with_sha_or_changqu_does_not_borrow():
+    chart = cast("ziwei", MEI)
+    cai = chart.fact("ziwei.palace.財帛宮").note        # 空宮，有文曲、擎羊
+    qian = chart.fact("ziwei.palace.遷移宮").note       # 空宮，有天鉞、陀羅
+    assert "不借對宮" in cai and "借對宮看" not in cai and "文曲、擎羊" not in cai.split("空宮內有")[0]
+    assert "空宮內有陀羅，不借對宮" in qian
+    c = Z.cast(MEI)
+    assert Z.borrow_blockers(c.palace("財帛宮")) == ["擎羊", "文曲"] and Z.borrow_blockers(c.palace("命宮")) == []
+
+
+def test_check_flags_borrowing_a_blocked_palace():
+    from fortune.reading.checks import chart_check
+    from fortune.reading.report import Reading, Section
+    chart = cast("ziwei", MEI)
+    bad = Reading(system="ziwei", system_zh="紫微斗數", subject="x", persona="p", disclaimer="",
+                  sections=[Section(key="wealth", title="財運", text="財帛宮是空宮，借對宮的天機巨門來看。")])
+    assert any("不借對宮" in i["rule"] for i in chart_check(bad, chart)["issues"])

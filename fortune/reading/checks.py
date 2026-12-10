@@ -49,6 +49,9 @@ def _vocab_in_chart(chart: ChartData) -> dict[str, set[str]]:
     v = {"gods": {g for g in TEN_GODS if g in natal}, "dyn_gods": {g for g in TEN_GODS if g in dyn},
          "gz": set(_GZ.findall(text)), "stars": {s for s in STARS if s in text}}
     if chart.system == "ziwei":
+        from fortune.ziwei.engine import NO_BORROW_STARS
+        v["no_borrow"] = {p["name"] for p in chart.payload["palaces"]
+                          if not p["major"] and set(NO_BORROW_STARS) & set(p["lucky"] + p["unlucky"])}   # 空宮有四煞或昌曲：不借對宮
         v["palace_stars"] = {p["name"]: set(p["major"] + p["lucky"] + p["unlucky"] + p["other"] + p.get("minor", [])) for p in chart.payload["palaces"]}
         hua, self_hua = set(), set()
         for p in chart.payload["palaces"]:
@@ -284,6 +287,9 @@ def chart_check(reading: "Reading", chart: ChartData) -> dict[str, Any]:
                     if not m:
                         continue
                     seg = re.split(r"[；;。]|四化|流年|大限", sent[m.end():], 1)[0][:30]
+                    if pname in v.get("no_borrow", ()) and re.search(r"借(對宮|遷移|星)|借用對宮|借來", seg):
+                        issues.append({"section": s.key, "sentence": raw.strip(),
+                                       "rule": f"{pname}是空宮但有四煞或文昌、文曲，本流派不借對宮"})
                     seg = re.sub(r"[\u4e00-\u9fff]{2}化[祿權科忌]", "", seg)   # 「天同化祿」是四化陳述，另外核對
                     for star in STARS:
                         if star in seg and star not in v["palace_stars"].get(pname, set()) and "對宮" not in seg and "借" not in seg:
