@@ -28,8 +28,8 @@ TOOLS = [
     {"name": "recast_year", "description": "重算某一年的流年（八字流年干支與十神、那一年的十二個流月；紫微流年命宮、四化、流年十二宮疊大限與本命——紫微只疊本命、大限、流年三層）。使用者問到特定年份、明年、後年時用。",
      "input_schema": {"type": "object", "properties": {"year": {"type": "integer", "description": "公曆年"}}, "required": ["year"], "additionalProperties": False},
      "strict": True},
-    {"name": "recast_date", "description": "重算國曆某個月或某一天（八字：那段時間的流月、流日日柱與合沖；紫微只疊三層：問某月疊大限、流年、流月，問某天疊流年、流月、流日（流日照文墨天機取法））。使用者問到某月、某天、下週幾、這個月時用；日期一律換成國曆再呼叫。",
-     "input_schema": {"type": "object", "properties": {"date": {"type": "string", "description": "國曆，整個月寫 2027-03，某一天寫 2027-03-15"}}, "required": ["date"], "additionalProperties": False},
+    {"name": "recast_date", "description": "重算國曆某個月或某一天（八字：那段時間的流月、流日日柱與合沖；紫微只疊三層：問某月疊大限、流年、流月，問某天疊流年、流月、流日（流日照文墨天機取法））。使用者問到某月、某天、下週幾、這個月，或一段期間（出國、搬家、計畫，例如 3/10 到 3/24）時用；日期一律換成國曆再呼叫。",
+     "input_schema": {"type": "object", "properties": {"date": {"type": "string", "description": "國曆，整個月寫 2027-03，某一天寫 2027-03-15，一段期間寫 2027-03-10~2027-03-24（最長 12 個月）"}}, "required": ["date"], "additionalProperties": False},
      "strict": True},
     {"name": "recast_daxian", "description": "紫微：重算某一年所在的大限（十年），只疊本命、大限、小限三層：大限十二宮疊本命、大限四化與生年四化，以及這十年每一年的小限。使用者問到大限、這十年、某個十年運時用（八字的大運不用這個工具）。",
      "input_schema": {"type": "object", "properties": {"year": {"type": "integer", "description": "那個大限裡的任一個公曆年"}}, "required": ["year"], "additionalProperties": False},
@@ -251,7 +251,14 @@ def _mock_reply(sess: dict[str, Any], message: str) -> dict[str, Any]:
     persona = load_persona()
     today = date.today()
     md = re.search(r"((?:19|20)\d\d)\s*[-/.年]\s*(\d{1,2})\s*月?(?:\s*[-/.]?\s*(\d{1,2})\s*[日號]?)?", message)
-    dxm = re.search(r"((?:19|20)\d\d)?\s*年?.{0,6}(大限|這十年|十年運)", message)
+    ymd = r"((?:19|20)\d\d)\s*[-/.年]\s*(\d{1,2})\s*[-/.月]\s*(\d{1,2})\s*[日號]?"
+    span = re.search(ymd + r"\s*(?:~|～|至|到|—|–)\s*" + ymd, message)
+    if span:                                               # 一段期間（出國、搬家、計畫）
+        g = span.groups()
+        when = f"{g[0]}-{int(g[1]):02d}-{int(g[2]):02d}~{g[3]}-{int(g[4]):02d}-{int(g[5]):02d}"
+        text, ev = tool_recast_date(sess, when)
+        return {"action": "recast", "reply": f"（離線示範）{when} 這段期間我重新算了一次：\n{text}\n\n{persona.closing}", "evidence": ev, "cards": []}
+    dxm =re.search(r"((?:19|20)\d\d)?\s*年?.{0,6}(大限|這十年|十年運)", message)
     if dxm and "ziwei" in sess["charts"]:
         y = int(dxm.group(1)) if dxm.group(1) else today.year
         text, ev = tool_recast_daxian(sess, y)
@@ -317,7 +324,7 @@ def _chat_system(sess: dict[str, Any], persona) -> tuple[str, str]:
         cards += select_cards(c, limit=CHAT_CARD_LIMIT)
     rules = "\n".join(f"- {r}" for r in persona.tone_rules)
     fixed = (f"你是命理師「{persona.name}」。{persona.style}\n硬規則：\n{rules}\n"
-             "- 只根據盤面事實與知識卡回答；程式算得出來的不要自己算，需要某年流年就呼叫 recast_year，問到某個月或某一天就把日期換成國曆再呼叫 recast_date（流月、流日不要自己算），問到紫微大限、這十年就呼叫 recast_daxian，需要名詞解釋就呼叫 lookup_card。\n"
+             "- 只根據盤面事實與知識卡回答；程式算得出來的不要自己算，需要某年流年就呼叫 recast_year，問到某個月、某一天或一段期間（出國、搬家、計畫）就把日期換成國曆再呼叫 recast_date（流月、流日不要自己算；期間會逐日或逐月列出，問到車關、出行安全時只能依那些事實提醒，不可預言出事），問到紫微大限、這十年就呼叫 recast_daxian，需要名詞解釋就呼叫 lookup_card。\n"
              f"- 不談{persona.avoid({'醫療': '醫療', '投資': '投資標的', '法律': '法律結論', '生死': '生死'})}；不用「保證」「一定」。資料不足就說資料不足。\n"
              "- 內文不要夾帶任何 id；只在回答末尾用一行「依據：id, id」列出用到的事實 id，再一行「知識卡：id」列出用到的卡，沒有就寫無。繁體中文，400 字內。")
     for name, c in _charts(sess).items():                 # 公司盤：八字、紫微各加一條公司規則

@@ -186,3 +186,48 @@ def test_chat_recasts_daxian(client):
     r = client.post("/api/chat", json={"birth": B, "message": "2027年的大限怎麼看"}).json()
     ids = [e["id"] for e in r["evidence_facts"]]
     assert any(i.startswith("ziwei.xiaoxian.") for i in ids) and any(i.startswith("ziwei.layer.daxian.") for i in ids)
+
+
+# ---------------------------------------------------------------- 指定期間（國曆起訖，2026-12）
+def test_parse_span():
+    p = parse_period("2027/3/10 到 2027/3/24", MEI)
+    assert p.span and p.key == "2027-03-10~2027-03-24" and p.days == 15 and p.group == "liuri"
+    assert "15 天" in p.text
+    assert parse_period("2027-01-15~2027-09-30").group == "liuyue"
+    assert parse_period("2027-03-10~2027-03-10").day == date(2027, 3, 10)          # 起訖同一天＝指定日期
+    for bad in ("2027-03~2027-04", "2027-03-10~2027-03-01", "2027-01-01~2028-06-01"):
+        with pytest.raises(ValueError):
+            parse_period(bad)
+
+
+def test_span_chart_daily_and_monthly():
+    p = parse_period("2027-03-10~2027-03-24")
+    for system in ("bazi", "ziwei"):
+        c = period_chart(system, MEI, p)
+        assert len([f for f in c.facts if f.group == "流日"]) == 15, system
+    z = period_chart("ziwei", MEI, p)
+    assert not any(i.startswith(("ziwei.palace.", "ziwei.liuyue.", "ziwei.layer.")) for i in z.fact_ids())   # 流日組，逐日事實已寫明三層
+    long = period_chart("ziwei", MEI, parse_period("2027-02-01~2028-01-31"))
+    assert not any(f.group == "流日" for f in long.facts)
+    assert {"ziwei.liuyue.2027.01", "ziwei.liuyue.2027.12"} <= long.fact_ids()
+    assert all(".sihua." in i for i in long.fact_ids() if i.startswith("ziwei.layer."))   # 跨很多月只留四化落點
+    b = period_chart("bazi", MEI, parse_period("2027-12-20~2028-02-20"))                   # 跨年：兩年的流年都帶
+    assert {"bazi.liunian.2027", "bazi.liunian.2028"} <= b.fact_ids()
+
+
+def test_span_reading_sections_and_days(client):
+    r = client.post("/api/reading", json={"system": "bazi", "birth": B, "period": "2027-03-10~2027-03-24", "focus": "去日本旅行"}).json()
+    assert [s["title"] for s in r["sections"]] == ["整體", "事業財務", "人際感情", "出行安全", "宜忌建議"]
+    assert "較順的日子" in r["sections"][0]["direction_reason"] and r["period"] == "2027-03-10~2027-03-24"
+    z = client.post("/api/reading", json={"system": "ziwei", "birth": B, "period": "2027-03-10~2027-03-24"}).json()
+    assert "出行安全" in [s["title"] for s in z["sections"]] and all(s["direction"] == "" for s in z["sections"])
+    co = client.post("/api/reading", json={"system": "ziwei", "birth": {**B, "kind": "company"}, "period": "2027-03-10~2027-03-24"}).json()
+    assert "出行安全" not in [s["title"] for s in co["sections"]]
+    bad = client.post("/api/reading", json={"system": "bazi", "birth": B, "period": "2027-03-10~2028-06-24"})
+    assert bad.status_code == 400 and bad.json()["error"] == "bad_period"
+
+
+def test_chat_recasts_a_span(client):
+    r = client.post("/api/chat", json={"birth": B, "message": "2027/3/10 到 2027/3/14 去日本要注意什麼"}).json()
+    ids = [e["id"] for e in r["evidence_facts"]]
+    assert len([i for i in ids if i.startswith("ziwei.liuri.")]) == 5 and len([i for i in ids if i.startswith("bazi.liuri.")]) == 5

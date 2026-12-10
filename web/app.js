@@ -1474,16 +1474,19 @@ function updatePeriodRow() {
   const m = ok ? mode.value : '';
   dxSel.hidden = m !== 'daxian';
   input.hidden = !m || m === 'daxian';
+  $('#period-span').hidden = m !== 'span';
+  input.title = m === 'span' ? '起日（國曆）' : '';
   if (m === 'daxian') {
     fillDaxianSelect();
     $('#reading-form').elements.focus.placeholder = '想問的重點（可留空），例：這十年適合創業嗎？';
     return;
   }
   if (!m) return;
-  const type = m === 'day' ? 'date' : 'month';
+  const type = m === 'day' || m === 'span' ? 'date' : 'month';
   if (input.type !== type) { input.value = ''; input.type = type; }
-  input.placeholder = m === 'day' ? '國曆，例：2027-03-15' : '國曆，例：2027-03';
-  $('#reading-form').elements.focus.placeholder = m === 'day' ? '想問的重點（可留空），例：這天適合簽約嗎？' : '想問的重點（可留空），例：這個月適合談合作嗎？';
+  input.placeholder = m === 'month' ? '國曆，例：2027-03' : m === 'span' ? '起日，例：2027-03-10' : '國曆，例：2027-03-15';
+  $('#reading-form').elements.focus.placeholder = m === 'day' ? '想問的重點（可留空），例：這天適合簽約嗎？'
+    : m === 'span' ? '想問的重點（可留空），例：這段期間去日本旅行，要注意什麼？' : '想問的重點（可留空），例：這個月適合談合作嗎？';
 }
 /** 讀時段：沒選回空字串；看不懂丟錯 */
 function readPeriod() {
@@ -1494,6 +1497,14 @@ function readPeriod() {
     if (state.readingSystem !== 'ziwei') return '';
     if (!fillDaxianSelect()) throw new Error('要先排出紫微盤（需要出生時辰與性別）才能選大限。');
     return $('#period-daxian').value;
+  }
+  if (m === 'span') {
+    const a = toYMD(raw), b = toYMD($('#period-end').value);
+    if (!String(raw).trim() || !String($('#period-end').value).trim()) throw new Error('請填期間的起日和訖日（國曆），例：2027-03-10 到 2027-03-24。');
+    if (!a || !b) throw new Error('日期看不懂，請寫成像 2027-03-10 這樣。');
+    if (b < a) throw new Error('訖日早於起日，請再確認。');
+    if ((new Date(b) - new Date(a)) / 86400000 + 1 > 366) throw new Error('指定期間最長 12 個月；更長請看一般解讀的流年，或紫微的指定大限。');
+    return a === b ? a : `${a}~${b}`;
   }
   if (!String(raw).trim()) throw new Error(m === 'day' ? '請填要看的國曆日期，例：2027-03-15。' : '請填要看的國曆月份，例：2027-03。');
   const v = m === 'day' ? toYMD(raw) : toYM(raw);
@@ -2283,7 +2294,10 @@ function openJournalDialog(type, prefill = {}) {
   const pullEvent = () => { const w = eventWhen(); if (w) pull(form.elements.date.value, true, w); };
   if (isTrack) dateField.addEventListener('change', () => { if (!fromPrefill) pull(dateField.value, true); });
   else { dateField.addEventListener('change', pullEvent); form.elements.day.addEventListener('change', pullEvent); }
-  if (isTrack && /^\d{4}-\d{2}/.test(prefill.period || '')) { form.elements.period_from.value = prefill.period.slice(0, 7); form.elements.period_to.value = prefill.period.slice(0, 7); }
+  if (isTrack && /^\d{4}-\d{2}/.test(prefill.period || '')) {      // 期間「2027-03-10~2027-05-02」：預計從起日的月份到訖日的月份
+    const [from, to] = prefill.period.split('~');
+    form.elements.period_from.value = from.slice(0, 7); form.elements.period_to.value = (to || from).slice(0, 7);
+  }
   if (isTrack) form.elements.period_from.addEventListener('change', () => { const to = form.elements.period_to; if (!to.value || to.value < form.elements.period_from.value) to.value = form.elements.period_from.value; });
   form.addEventListener('submit', (ev) => {
     ev.preventDefault();

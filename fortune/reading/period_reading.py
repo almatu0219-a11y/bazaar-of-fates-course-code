@@ -25,10 +25,14 @@ COMPANY = [("overview", "整體"), ("career", "營運財務"), ("love", "合作�
 NO_JUDGE = "這一段不判吉凶：照盤面事實說明哪裡要留意、哪裡可以把握"
 
 
-def sections(system: str, kind: str) -> list[tuple[str, str]]:
+SAFETY = ("safety", "出行安全")      # 指定期間（出國、搬家、計畫）：車關、意外、出行要留意的地方（個人盤）
+
+
+def sections(system: str, kind: str, span: bool = False) -> list[tuple[str, str]]:
     if kind == "company":
         return COMPANY
-    return PERSON if system == "ziwei" else [s for s in PERSON if s[0] != "health"]   # 八字盤沒有健康事實
+    out = PERSON if system == "ziwei" else [s for s in PERSON if s[0] != "health"]   # 八字盤沒有健康事實
+    return out[:-1] + [SAFETY] + out[-1:] if span else out
 
 
 def _tone_dir(tones: list[str]) -> str:
@@ -42,16 +46,24 @@ def _tone_dir(tones: list[str]) -> str:
 def directions(chart: ChartData, period: Period) -> list[Direction]:
     kind = chart_kind(chart)
     out = []
-    targets = [f for f in chart.facts if f.group == ("流日" if period.day else "流月") and not f.id.endswith(".start")]
+    what = "流日" if period.daily else "流月"
+    targets = [f for f in chart.facts if f.group == what and not f.id.endswith(".start")]
     if period.daxian:
         targets = []
-    for key, _ in sections(chart.system, kind):
+    for key, _ in sections(chart.system, kind, period.span):
         if key == "overview" and chart.system == "bazi":
-            tones = [t for f in targets for t in ("喜用到位", "部分喜用", "非喜用") if f"而言：{t}" in f.note]
+            pairs = [(f, t) for f in targets for t in ("喜用到位", "部分喜用", "非喜用") if f"而言：{t}" in f.note]
+            tones = [t for _, t in pairs]
             d = _tone_dir(tones)
-            what = "流日" if period.day else "流月"
-            reason = (f"規則：{what}干支五行對喜用——都喜用到位為吉、都非喜用為凶、其他為平；本段{what}："
-                      + "、".join(f"{f.label.split(' ', 1)[-1]}{t}" for f, t in zip(targets, tones)))
+            if period.span:                                   # 期間：列出較順與要留意的日子（月份）
+                name = lambda f: f.label.split(" ", 1)[0][5:] if period.daily else f.label  # noqa: E731 — 日子寫 03/15，月份寫完整標籤
+                good = "、".join(name(f) for f, t in pairs if t == "喜用到位") or "無"
+                bad = "、".join(name(f) for f, t in pairs if t == "非喜用") or "無"
+                reason = (f"規則：{what}干支五行對喜用——都喜用到位為吉、都非喜用為凶、其他為平；"
+                          f"較順的{'日子' if period.daily else '月份'}（喜用到位）：{good}；要留意的（非喜用）：{bad}")
+            else:
+                reason = (f"規則：{what}干支五行對喜用——都喜用到位為吉、都非喜用為凶、其他為平；本段{what}："
+                          + "、".join(f"{f.label.split(' ', 1)[-1]}{t}" for f, t in pairs))
             out.append(Direction(key, d, reason, [f.id for f in targets]))
         else:
             out.append(Direction(key, "", NO_JUDGE, []))
@@ -67,6 +79,16 @@ PERIOD_RULE = (
     "有方向的段落照抄方向。\n"
     "- 流日的算法：八字是那一天的日柱；紫微照文墨天機的取法（流月命宮起初一、順行一日一宮），程式已算好，不要自己推算。\n"
 )
+SPAN_RULE = (
+    "- 這是「指定期間」（例如出國、搬家、一段計畫）：盤面事實逐日（31 天以內）或逐月列出，"
+    "請點出期間裡較順、可以安排重要事情的日子（月份），以及要留意的日子（月份），日期照事實寫。"
+    "「整體」段有方向時，照方向理由裡程式列出的「較順」「要留意」日子寫，不要自己另判。\n"
+)
+SAFETY_RULE = (
+    "- 「出行安全」段談車關、意外、出行與交通要留意的地方：只依盤面事實（例如煞星、化忌落在命宮、遷移、疾厄，"
+    "或八字流日與本命、大運的沖刑），點出哪幾天要多留意交通、行程與身體，給具體的預防建議（行程留餘裕、不趕路、注意交通安全等）。"
+    "這是提醒不是預言：不可說「一定出事」「有血光之災」之類的話，不談生死；盤面沒有明顯的訊號就說「沒有特別的警訊，照一般安全習慣即可」。\n"
+)
 DAXIAN_RULE = (
     "- 這是「指定大限」解讀：只談這個大限的十年（盤面事實的「指定時段」一條寫明起訖），不要談一生的性格，也不要逐月逐日談。\n"
     "- 依據以大限十二宮疊本命、大限四化與生年四化為主，小限只用來指出十年裡哪幾年特別被引動；小限沒有四化，不要自己替小限起四化。\n"
@@ -74,8 +96,8 @@ DAXIAN_RULE = (
 )
 
 
-def output_format(system: str, kind: str) -> str:
-    secs = sections(system, kind)
+def output_format(system: str, kind: str, span: bool = False) -> str:
+    secs = sections(system, kind, span)
     first, rest = secs[0][1], "\n".join(f"## {t}\n...（同上）" for _, t in secs[1:])
     return f"""輸出格式（嚴格遵守，{len(secs)} 段都要有，順序固定，不加其他標題）：
 
@@ -89,12 +111,12 @@ def output_format(system: str, kind: str) -> str:
 """
 
 
-def system_prompt(persona: Persona, system: str, kind: str, group: str = "liuyue") -> str:
+def system_prompt(persona: Persona, system: str, kind: str, group: str = "liuyue", span: bool = False) -> str:
     from fortune.ziwei import layers as LY
     rules = "\n".join(f"- {r}" for r in persona.tone_rules) or "- 只根據提供的事實與知識卡說話"
     avoid = persona.avoid({"醫療": "醫療診斷", "投資": "投資標的或進出時機", "法律": "法律結論", "生死": "壽命生死"})
     extra = (LY.rule_text(group) + P.BRIGHTNESS_RULE + ("" if kind == "company" else P.HEALTH_RULE)) if system == "ziwei" else ""
-    period_rule = DAXIAN_RULE if group == "daxian" else PERIOD_RULE
+    period_rule = DAXIAN_RULE if group == "daxian" else PERIOD_RULE + (SPAN_RULE + ("" if kind == "company" else SAFETY_RULE) if span else "")
     comp = ("\n" + P.company_rule(system) + "\n" + P.COMPANY_ADVICE_RULE) if kind == "company" else ""
     return f"""你是命理師「{persona.name}」。{persona.style}
 
@@ -107,11 +129,11 @@ def system_prompt(persona: Persona, system: str, kind: str, group: str = "liuyue
 {period_rule}{extra}{P.depth_rule(system)}- 盤面事實末尾列出的「流派歧見」是換一派會得到的不同結果；提到那些格子時要說明本盤依哪一派，不可自行換派。
 - 用繁體中文，口語但不輕浮，每段獨立成文。{comp}
 
-{output_format(system, kind)}"""
+{output_format(system, kind, span)}"""
 
 
 def user_prompt(chart: ChartData, period: Period, cards: list[Card], dirs: list[Direction], focus: str | None) -> str:
-    titles = dict(sections(chart.system, chart_kind(chart)))
+    titles = dict(sections(chart.system, chart_kind(chart), period.span))
     dir_lines = "\n".join(f"- {titles[d.key]}（{d.key}）：{d.direction or '（空白，不判吉凶）'}　理由：{d.reason}" for d in dirs)
     cards_text = "\n\n".join(c.brief() for c in cards) or "（無）"
     focus_line = f"\n\n{P.ai_subject(chart)}特別想問：{focus}（請在相關段落多著墨，但仍只用上面的事實與卡）" if focus else ""
@@ -133,10 +155,10 @@ def user_prompt(chart: ChartData, period: Period, cards: list[Card], dirs: list[
 
 
 # ---------------------------------------------------------------- 解析
-def parse(text: str, dirs: list[Direction], system: str, kind: str):
+def parse(text: str, dirs: list[Direction], system: str, kind: str, span: bool = False):
     import re
     from fortune.reading.report import Section, _split_by_titles
-    secs = sections(system, kind)
+    secs = sections(system, kind, span)
     dmap = {d.key: d for d in dirs}
     split = lambda s: [x.strip() for x in re.split(r"[,，、\s]+", s) if x.strip() and x.strip() != "無"]  # noqa: E731
     found: dict[str, Any] = {}
@@ -157,15 +179,15 @@ def parse(text: str, dirs: list[Direction], system: str, kind: str):
 # ---------------------------------------------------------------- 離線示範
 def mock_text(chart: ChartData, period: Period, dirs: list[Direction], persona: Persona) -> str:
     kind = chart_kind(chart)
-    titles = dict(sections(chart.system, kind))
+    titles = dict(sections(chart.system, kind, period.span))
     tgt = chart.fact(f"{chart.system}.period.target")
     months = [f for f in chart.facts if f.group == "流月" and not f.id.endswith(".start")]
-    day = next((f for f in chart.facts if f.group == "流日"), None)
+    days = [f for f in chart.facts if f.group == "流日"]
     dx = chart.fact("bazi.dayun.current") or chart.fact("ziwei.daxian.current")
     years = [f for f in chart.facts if f.group == "流年" and f.id.rsplit(".", 1)[-1].isdigit()]
     xiao = [f for f in chart.facts if f.group == "小限"]
     layer = [f for f in chart.facts if f.group == "三層疊宮" and ".sihua." in f.id]
-    main = [day] if day else (months or (layer + xiao[:2]))
+    main = days[:5] if days else (months or (layer + xiao[:2]))
     base_ev = [x.id for x in [tgt] + main + years[:1] + ([dx] if dx else []) if x]
     say = lambda f: f"{f.label}：{f.value}（{f.note[:80]}…）"  # noqa: E731
     bodies = {
@@ -173,6 +195,7 @@ def mock_text(chart: ChartData, period: Period, dirs: list[Direction], persona: 
         "career": "工作與錢的方面，先看" + "、".join(f.label for f in main) + "的落點，配合流年" + ("、".join(f.label for f in years) or "") + "一起看。",
         "love": "人際方面，留意" + "、".join(f.label for f in main) + "牽動到的宮位或合沖，與人相處多留餘地。",
         "health": "健康方面請看下方的健康提醒（程式依健康表判定），作息規律為先；這不是醫療診斷。",
+        "safety": "出行方面，留意" + "、".join(f.label for f in main) + "這幾天的落點；行程留餘裕、不趕路，這是提醒不是預言。",
         "advice": "宜：依盤面較順的日期安排重要的事。忌：在要留意的日期做倉促的決定。",
     }
     out = [f"（離線示範・指定時段・{persona.name}）\n"]
@@ -190,7 +213,7 @@ def _prepare(system: str, birth: BirthInput, period_s: str, focus, school):
     cards = select_cards(chart)
     dirs = directions(chart, period)
     persona = load_persona()
-    sp = system_prompt(persona, system, kind, period.group)
+    sp = system_prompt(persona, system, kind, period.group, period.span)
     fallback = lambda: mock_text(chart, period, dirs, persona)  # noqa: E731
     return chart, period, cards, dirs, persona, sp, user_prompt(chart, period, cards, dirs, focus), fallback
 
@@ -202,7 +225,7 @@ def _finish(chart: ChartData, period: Period, dirs, persona, res: llm.LLMResult,
     from fortune.ziwei.health import reminders, wants_health
     kind = chart_kind(chart)
     r = Reading(system=chart.system, system_zh=f"{chart.system_zh}・指定時段", subject=chart.subject, persona=persona.name,
-                sections=parse(res.text, dirs, chart.system, kind), disclaimer=persona.disclaimer, raw_text=res.text,
+                sections=parse(res.text, dirs, chart.system, kind, period.span), disclaimer=persona.disclaimer, raw_text=res.text,
                 cost_usd=res.cost_usd, backend=res.backend, model=res.model, byok=res.byok,
                 usage={"input_tokens": res.input_tokens, "output_tokens": res.output_tokens, "cache_read_tokens": res.cache_read_tokens},
                 warnings=list(chart.warnings), period=period.key, period_text=period.text)

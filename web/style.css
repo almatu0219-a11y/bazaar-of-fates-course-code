@@ -164,6 +164,9 @@ input:focus, select:focus { outline: none; border-color: var(--gold); box-shadow
 .period-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; flex: 1 1 100%; }
 .period-row label { display: flex; gap: 6px; align-items: center; white-space: nowrap; }
 .period-row input { flex: 0 1 180px; }
+.period-row .period-span { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.period-row .period-span[hidden] { display: none; }
+.period-row .period-span::before { content: "到"; }
 .period-row[hidden] { display: none; }
 .reading-period { font-weight: 600; }
 

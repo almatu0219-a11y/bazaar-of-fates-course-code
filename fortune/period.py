@@ -4,6 +4,8 @@
 - 以時段的第一天為「當時」排盤：大運／大限、流年都是那時候的；八字、紫微的流月只留下和這段國曆日期有重疊的月份
   （一個國曆月通常跨兩個農曆月、兩個節月），跨年就把另一年的流年與流月一起帶上。
 - 指定日期再加流日：八字是那一天的日柱，紫微照文墨天機的取法（流月命宮起初一，順行一日一宮）。
+- 指定期間（國曆起訖，最長 366 天）：31 天以內逐日列流日（紫微流日組：流年、流月、流日），
+  超過就逐月列流月（紫微流月組：大限、流年、流月）。出國、搬家、短期計畫用。
 - 只排盤、不呼叫 AI。
 """
 from __future__ import annotations
@@ -22,6 +24,9 @@ _PAT = re.compile(r"^\s*(\d{4})\s*[-/.年]\s*(\d{1,2})\s*(?:月)?\s*(?:[-/.]?\s*
 
 
 _DAXIAN = re.compile(r"^\s*(?:daxian|大限)\s*[:：]?\s*(\d{4})\s*$", re.I)
+_RANGE_SEP = re.compile(r"\s*(?:~|～|至|到|—|–)\s*")
+SPAN_DAYS_MAX = 366            # 指定期間最長 12 個月
+SPAN_DAILY_MAX = 31            # 31 天以內逐日看流日，超過改逐月看流月
 
 
 @dataclass
@@ -31,23 +36,40 @@ class Period:
     day: date | None              # 指定日期才有
     daxian: bool = False          # 指定大限（紫微）：start 是指定年份的年中，排盤時再換成那個大限的起訖
     label: str = ""               # 大限排完盤後填：「大限（2025–2034 年，虛歲 36–45）」
+    span: bool = False            # 指定期間（國曆起訖）
+
+    @property
+    def days(self) -> int:
+        return (self.end - self.start).days + 1
+
+    @property
+    def daily(self) -> bool:
+        """要逐日列流日：指定日期，或 31 天以內的期間。"""
+        return bool(self.day) or (self.span and self.days <= SPAN_DAILY_MAX)
+
+    def each_day(self) -> list[date]:
+        return [self.day] if self.day else [self.start + timedelta(days=i) for i in range(self.days)]
 
     @property
     def key(self) -> str:
         """2027-03、2027-03-15，或 daxian:2027。"""
         if self.daxian:
             return f"daxian:{self.start.year}"
+        if self.span:
+            return f"{self.start.isoformat()}~{self.end.isoformat()}"
         return self.day.isoformat() if self.day else f"{self.start:%Y-%m}"
 
     @property
     def group(self) -> str:
         """紫微要疊的三層組：大限／流月／流日（fortune.ziwei.layers.GROUPS）。"""
-        return "daxian" if self.daxian else ("liuri" if self.day else "liuyue")
+        return "daxian" if self.daxian else ("liuri" if self.daily else "liuyue")
 
     @property
     def text(self) -> str:
         if self.daxian:
             return self.label or f"{self.start.year} 年所在的大限"
+        if self.span:
+            return f"國曆 {self.start:%Y/%m/%d}–{self.end:%Y/%m/%d}（{self.days} 天）"
         return f"國曆 {self.day:%Y/%m/%d}" if self.day else f"國曆 {self.start:%Y/%m/%d}–{self.end:%m/%d}（{self.start.year} 年 {self.start.month} 月）"
 
 
@@ -61,9 +83,25 @@ def parse_period(s: str, birth: BirthInput | None = None) -> Period:
         if birth and y < birth.birth_date.year:
             raise ValueError("時段早於出生（成立）日期")
         return Period(date(y, 7, 1), date(y, 7, 1), None, daxian=True)
+    parts = _RANGE_SEP.split((s or "").strip())
+    if len(parts) == 2:                                        # 指定期間：起訖都要寫到日
+        a, b = (parse_period(x) for x in parts)
+        if not (a.day and b.day):
+            raise ValueError("指定期間的起訖都要寫到日，例：2027-03-10~2027-03-24")
+        if b.day < a.day:
+            raise ValueError("指定期間的訖日早於起日")
+        if a.day == b.day:
+            p = a
+        else:
+            p = Period(a.day, b.day, None, span=True)
+            if p.days > SPAN_DAYS_MAX:
+                raise ValueError("指定期間最長 12 個月；更長請看流年或指定大限")
+        if birth and p.end < birth.birth_date:
+            raise ValueError("時段早於出生（成立）日期")
+        return p
     m = _PAT.match(s or "")
     if not m:
-        raise ValueError("時段請寫成國曆「2027-03」（整個月）、「2027-03-15」（某一天），或「daxian:2027」（2027 年所在的大限）")
+        raise ValueError("時段請寫成國曆「2027-03」（整個月）、「2027-03-15」（某一天）、「2027-03-10~2027-03-24」（一段期間），或「daxian:2027」（2027 年所在的大限）")
     y, mo = int(m.group(1)), int(m.group(2))
     if not YEAR_MIN <= y <= YEAR_MAX:
         raise ValueError(f"年份要在 {YEAR_MIN}–{YEAR_MAX} 之間")
@@ -90,10 +128,15 @@ def _clean(f: Fact, label_when: str) -> Fact:
                                 "note": (f.note or "").replace("・今年", "").replace("・本月", "").replace("・目前所在", "・當時所在")})
 
 
+def _years_in(p: Period, year_of) -> list[int]:
+    """這段日期碰到的年份（農曆年或節氣年）：每 10 天取樣一次，加上最後一天。"""
+    return sorted({year_of(p.start + timedelta(days=i)) for i in range(0, p.days, 10)} | {year_of(p.end)})
+
+
 def _ziwei_months(p: Period, leap_rule: str) -> dict[int, list[int]]:
     """這段國曆日期碰到的紫微流月：{農曆年: [流月…]}。"""
     out: dict[int, list[int]] = {}
-    for ly in sorted({_lunar_year_of(p.start), _lunar_year_of(p.end)}):
+    for ly in _years_in(p, _lunar_year_of):
         for n, rs in _lunar_month_ranges(ly, leap_rule).items():
             if any(a <= p.end and p.start <= e for a, e in rs):
                 out.setdefault(ly, []).append(n)
@@ -103,7 +146,7 @@ def _ziwei_months(p: Period, leap_rule: str) -> dict[int, list[int]]:
 def _bazi_months(p: Period, tz) -> dict[int, list[int]]:
     """這段國曆日期碰到的八字節月：{八字年: [第幾月…]}（以當天中午判斷屬於哪個節月）。"""
     out: dict[int, list[int]] = {}
-    for by in sorted({_bazi_year_of(p.start), _bazi_year_of(p.end)}):
+    for by in _years_in(p, _bazi_year_of):
         st = _bazi_month_starts(by, tz)
         for i in range(12):
             a, e = st[i].date(), (st[i + 1] - timedelta(days=1)).date()
@@ -149,8 +192,10 @@ def period_chart(system: str, birth: BirthInput, period: Period, school=None) ->
             if (f.id == f"{system}.liunian.{y}" or f.id.startswith(f"{system}.overlay.{y}.")
                     or (f.id.startswith(f"{system}.liuyue.{y}.") and not _drop(system, f.id, years, months))):
                 facts.append(_clean(f, label_when))
-    if period.day:
-        facts += (bazi_liuri_facts if system == "bazi" else ziwei_liuri_facts)(birth, period.day, school)
+    if period.daily:                                           # 指定日期，或 31 天以內的期間：逐日列流日
+        for d in period.each_day():
+            if d >= birth.birth_date:
+                facts += (bazi_liuri_facts if system == "bazi" else ziwei_liuri_facts)(birth, d, school)
     covered = "、".join(f.label for f in facts if f.group == "流月" and not f.id.endswith(".start"))
     warnings: list[str] = []
     if system == "ziwei":                                      # 紫微只疊三層：流月組（大限、流年、流月）或流日組（流年、流月、流日）
@@ -158,16 +203,18 @@ def period_chart(system: str, birth: BirthInput, period: Period, school=None) ->
         if period.day:
             add, warn = LY.day_layers(birth, period.day, school)
             facts += add; warnings += warn
-        else:
+        elif not period.daily:                                 # 期間逐日時，每天的流日事實已寫明三層，不另列十二宮疊法
+            many = sum(len(ns) for ns in months.values()) > 2
             for y, ns in months.items():
                 for n in ns:
                     mid = max(_first_day_in(period, "ziwei", y), birth.birth_date)
                     add, warn = LY.month_layers(birth, y, n, mid, school)
-                    facts += add; warnings += warn
+                    facts += [f for f in add if not many or ".sihua." in f.id]   # 跨很多個月：只留四化落點，十二宮疊法太長
+                    warnings += warn
         facts = [f for f in facts if LY.keep_for(period.group, f.id)]
     target = Fact(id=f"{system}.period.target", group="指定時段", label="指定時段",
                   value=period.text + (f"（{lunar_text(period.day)}）" if period.day else ""),
-                  note=f"涵蓋流月：{covered or '無'}" + ("；另有流日一條" if period.day else ""),
+                  note=f"涵蓋流月：{covered or '無'}" + (f"；另有流日 {sum(f.group == '流日' for f in facts)} 條（逐日）" if period.daily else ""),
                   how="使用者以國曆指定的時段；流月依節氣（八字）或農曆月（紫微）換算，程式只留下和這段日期重疊的月份。")
     return base.model_copy(update={"facts": [target] + facts, "warnings": list(dict.fromkeys(base.warnings + warnings))})
 
