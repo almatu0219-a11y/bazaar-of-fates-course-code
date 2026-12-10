@@ -34,6 +34,12 @@ class BirthInput(BaseModel):
     tz_offset_hours: float = Field(default=8.0, description="出生地時區（台灣 +8；日光節約時間那幾年 +9）")
     dst_hours: float = Field(default=0.0, ge=0, le=2, description="時區裡有幾小時是日光節約時間（查出生地時自動填）；不換算真太陽時，日柱時柱照標準時排")
     use_true_solar_time: bool | None = Field(default=None, description="有經度時是否換算真太陽時；空＝照流派設定")
+    birth_order: int | None = Field(default=None, ge=1, le=2, description="雙胞胎出生順序：1＝先出生（用原盤）、2＝後出生（紫微以原盤兄弟宮立太極為命宮）；空＝不是雙胞胎。只影響紫微、只用在個人盤")
+
+    @property
+    def twin_second(self) -> bool:
+        """雙胞胎後出生：紫微以原盤兄弟宮立太極（公司、問事不適用）。"""
+        return self.birth_order == 2 and self.kind == "person"
 
     @field_validator("gender")
     @classmethod

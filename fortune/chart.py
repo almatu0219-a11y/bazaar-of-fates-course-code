@@ -258,8 +258,17 @@ def ziwei_chart(birth: BirthInput, *, today: date | None = None, years_ahead: in
                       note=lunar["note"]))
     life = c.palace("命宮")
     body = next(p for p in c.palaces if p.is_body)
+    twin = birth.twin_second
     facts.append(Fact(id="ziwei.life_palace", group="基本", label="命宮", value=f"{life.stem}{life.branch}",
-                      note=_stars_text(life), how="寅宮起正月順數到生月，再從該宮起子時逆數到生時；宮干用五虎遁。生月以農曆為準（閏月規則可設定）。"))
+                      note=(f"雙胞胎後出生：以原盤兄弟宮（{life.branch}）立太極為命宮；" if twin else "") + _stars_text(life),
+                      how="寅宮起正月順數到生月，再從該宮起子時逆數到生時；宮干用五虎遁。生月以農曆為準（閏月規則可設定）。"
+                          + ("雙胞胎後出生依本流派以原盤兄弟宮立太極：十二宮宮名、大限起點、命主星從新命宮起，星曜位置與五行局照原盤。" if twin else "")))
+    if birth.birth_order == 1 and birth.kind == "person":
+        facts.append(Fact(id="ziwei.twin", group="基本", label="雙胞胎", value="先出生，用原盤",
+                          note="本流派：雙胞胎先出生用原盤，後出生以原盤兄弟宮立太極"))
+    elif twin:
+        facts.append(Fact(id="ziwei.twin", group="基本", label="雙胞胎", value="後出生，以原盤兄弟宮立太極為命宮",
+                          note="星曜位置、五行局、身宮地支照原盤；十二宮宮名、大限、命主星從新命宮起"))
     facts.append(Fact(id="ziwei.body_palace", group="基本", label="身宮", value=f"在{body.name}（{body.branch}）",
                       note=_stars_text(body)))
     laiyin = next(p for p in c.palaces if p.is_laiyin)

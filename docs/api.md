@@ -16,6 +16,7 @@
   `kind: "question"`（問事）：`birth_date`／`birth_time` 填問事當下，只能用 `meihua`、`xiaoliuren`、`liuren`（其他回 `422 question_divination_only`）；`focus` 填所問之事，六段都圍繞這件事回答，梅花六段改為總論、自己（體卦）、過程（互卦）、雙方（本卦體用）、結果（變卦）、時機（吉凶規則不變）；問題觸及人設婉拒的主題時，`/api/reading` 在扣用量之前回 `400 refused`。
   小六壬（`xiaoliuren`）把 `birth_date`＋`birth_time` 當成起課時刻：填生辰就是以生辰起課，問事請填問事當下；省略時辰不報錯，時上改列十二時辰候選。
   有 `place` 但沒 `longitude` 時，伺服器用離線城市表補經度與時區（含台灣日光節約時間）。
+  `birth_order`（雙胞胎，選填，只用在個人盤、只影響紫微）：`1`＝先出生，用原盤；`2`＝後出生，以原盤兄弟宮立太極為命宮——十二宮宮名、大限起點、命主星從新命宮起，星曜位置、五行局、身宮地支照原盤；盤面事實多一條 `ziwei.twin`。八字不受影響。
 - 錯誤格式：`{"error": "<code>", "message": "<中文說明>", ...}`
   - `422 needs_birth_time`：紫微缺時辰，附 `candidates`（十二時辰的命宮主星，給使用者對照）
   - `400 system_removed`：`system` 是已刪除的 `xingming`（姓名學）或 `astrology`（西洋占星），在扣用量之前擋

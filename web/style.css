@@ -684,6 +684,7 @@ input:focus, select:focus { outline: none; border-color: var(--gold); box-shadow
 .birth-form .profile-bar .hint { flex-basis: 100%; }
 .birth-form label.dst-check { flex-direction: row; align-items: flex-start; gap: 6px; cursor: pointer; color: var(--gold); font-size: 0.78rem; line-height: 1.4; }
 .birth-form label.dst-check[hidden] { display: none; }
+.twin-field[hidden] { display: none; }
 .birth-form label.dst-check input { width: auto; padding: 0; margin: 2px 0 0; flex: none; accent-color: var(--gold); }
 .birth-form label.dst-check span { flex: 1; min-width: 0; }
 .birth-form label.dst-check small { display: block; color: var(--ink-mute); font-size: 0.72rem; }

@@ -67,3 +67,20 @@ def test_health_does_not_borrow_blocked_empty_palace():
     c = cast("ziwei", BirthInput(birth_date="1972-01-20", birth_time="18:10", gender="male"), today=date(2026, 12, 10))
     notes = " ".join(f.note for f in c.facts if f.group == "健康")
     assert "空宮，內有陀羅，不借對宮" in notes
+
+
+# ---------------------------------------------------------------- 雙胞胎（使用者流派 2026-12）：後出生以原盤兄弟宮立太極
+def test_twin_second_uses_brother_palace_as_life():
+    base = Z.cast(BirthInput(birth_date="1990-06-15", birth_time="10:00", gender="male"))
+    first = Z.cast(BirthInput(birth_date="1990-06-15", birth_time="10:00", gender="male", birth_order=1))
+    second = Z.cast(BirthInput(birth_date="1990-06-15", birth_time="10:00", gender="male", birth_order=2))
+    assert first.life_branch == base.life_branch == "丑"
+    assert second.life_branch == base.palace("兄弟宮").branch == "子"
+    assert second.palace("命宮").major == ["武曲", "天府"] and second.soul_star == "貪狼"
+    assert {p.branch: p.major + p.minor for p in second.palaces} == {p.branch: p.major + p.minor for p in base.palaces}   # 星曜不動
+    assert second.five_class == base.five_class and second.body_branch == base.body_branch
+    assert second.palace("命宮").daxian == (6, 15)                                       # 大限從新命宮起
+    chart = cast("ziwei", BirthInput(birth_date="1990-06-15", birth_time="10:00", gender="male", birth_order=2))
+    assert chart.fact("ziwei.twin") and "立太極" in chart.fact("ziwei.life_palace").note
+    co = Z.cast(BirthInput(kind="company", birth_date="1990-06-15", birth_time="10:00", gender="male", birth_order=2))
+    assert co.life_branch == "丑"                                                         # 公司盤不適用

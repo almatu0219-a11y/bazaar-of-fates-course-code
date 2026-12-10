@@ -437,6 +437,8 @@ function applyKind(form) {
   if (nh) nh.hidden = company;
   const hint = form.querySelector('.kind-hint');
   if (hint) hint.hidden = !company;
+  const twin = form.querySelector('.twin-field');
+  if (twin) twin.hidden = company;                   // 公司盤沒有雙胞胎
 }
 
 /** 讀表單 → birth 物件（契約格式；空欄位不送）。place 照送；前端已填經度就以前端為準（後端只在缺經度時補） */
@@ -455,6 +457,7 @@ function readBirth(form) {
   const sc = SHICHEN_OPTS.find(([v]) => v === fd.get('shichen'));
   if (sc) { birth.shichen = sc[0]; birth.birth_time = sc[2]; }   // 時辰優先：照時辰排（日光節約照送，後端會把時區退回標準時）
   if (fd.get('gender')) birth.gender = fd.get('gender');
+  if (['1', '2'].includes(fd.get('birth_order')) && birth.kind !== 'company') birth.birth_order = Number(fd.get('birth_order'));   // 雙胞胎：只影響紫微
   const place = (fd.get('place') || '').trim();
   if (place) birth.place = place;
   const lng = fd.get('longitude');
@@ -490,8 +493,9 @@ function openReport(form) {
 }
 
 function describeBirth(b) {
-  return `${b.kind === 'company' ? '🏢 ' : ''}${b.name || (b.kind === 'company' ? '公司' : '命主')}・${b.birth_date}${b.shichen ? ' ' + shichenName(b.shichen) : b.birth_time ? ' ' + b.birth_time : '（時辰不明）'}${b.place ? '・' + b.place : ''}`;
+  return `${b.kind === 'company' ? '🏢 ' : ''}${b.name || (b.kind === 'company' ? '公司' : '命主')}・${b.birth_date}${b.shichen ? ' ' + shichenName(b.shichen) : b.birth_time ? ' ' + b.birth_time : '（時辰不明）'}${b.place ? '・' + b.place : ''}${TWIN_TEXT[b.birth_order] || ''}`;
 }
+const TWIN_TEXT = { 1: '・雙胞胎先出生', 2: '・雙胞胎後出生' };
 
 /** 記住第一個人的表單（純方便，失敗就算了） */
 function rememberForm(form, key) {
@@ -510,7 +514,7 @@ function restoreForm(form, key) {
 // 兩個出生資料表單共用一份名單。每個人用內部編號 id 辨認（姓名可以重複）；選單顯示姓名。匯出／匯入是 JSON 檔，給備份與換裝置用。
 // 舊版用「稱呼」當名字、另有「姓名」欄：第一次打開時自動轉換（有姓名用姓名，沒有用稱呼），驗證日誌接到對應的 id。
 const PROFILE_KEY = 'bof.profiles';
-const PROFILE_TEXT_FIELDS = ['id', 'kind', 'name', 'birth_date', 'birth_time', 'shichen', 'gender', 'place', 'longitude', 'tz_offset_hours'];
+const PROFILE_TEXT_FIELDS = ['id', 'kind', 'name', 'birth_date', 'birth_time', 'shichen', 'gender', 'birth_order', 'place', 'longitude', 'tz_offset_hours'];
 const newProfileId = () => `p_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
 
 /** 只留認得的欄位；沒有姓名或日期格式不對就不要（匯入的檔案也走這裡）。舊格式：姓名＝full_name 或稱呼；沒有 id 就配一個 */

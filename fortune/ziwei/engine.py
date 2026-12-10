@@ -251,6 +251,12 @@ def cast(birth: BirthInput, *, leap_rule: str | None = None, today: date | None 
                              zuofu=pos["左輔"], youbi=pos["右弼"], wenchang=pos["文昌"], wenqu=pos["文曲"])
 
     palaces: list[Palace] = []
+    # 雙胞胎後出生（使用者流派 2026-12）：以原盤兄弟宮立太極為命宮。星曜、五行局、身宮地支都不動，
+    # 只有十二宮宮名、大限起點、命主星跟著新命宮；先出生用原盤。
+    orig_life_b = life_b
+    if birth.twin_second:
+        life_b = (orig_life_b - 1) % 12
+        warnings.append(f"雙胞胎後出生：以原盤兄弟宮（{BRANCHES[life_b]}）立太極為命宮，十二宮宮名與大限從這裡起；星曜位置、五行局照原盤")
     for b in range(12):
         name = PALACE_NAMES[(life_b - b) % 12]
         p = Palace(name=name, branch=BRANCHES[b], stem=stem_at(b), is_body=(b == body_b), is_laiyin=(b == laiyin_b))
