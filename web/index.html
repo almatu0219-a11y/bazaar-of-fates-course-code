@@ -210,7 +210,8 @@
         </div>
         <input name="focus" autocomplete="off" placeholder="想問的重點（可留空），例：今年換工作合適嗎？">
         <button type="submit" class="btn primary" id="reading-btn">請命理師解讀</button>
-        <button type="button" class="btn" id="consistency-btn" title="同一張盤問三次模型，看方向與依據是否一致（會呼叫三次）">同盤問三次</button>
+        <!-- 同盤問三次：使用者 2026-12-10 要求隱藏（一次呼叫三次模型，免費方案容易到上限）；功能保留，拿掉 hidden 就恢復 -->
+        <button type="button" class="btn" id="consistency-btn" hidden title="同一張盤問三次模型，看方向與依據是否一致（會呼叫三次）">同盤問三次</button>
         <button type="button" class="btn" id="print-reading" disabled>列印／存 PDF</button>
       </form>
       <div id="consistency-area" class="consistency-area"></div>
