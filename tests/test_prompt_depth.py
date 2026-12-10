@@ -113,3 +113,12 @@ def test_bazi_reading_order():
     assert "①日主" in period_reading.system_prompt(load_persona(), "bazi", None, "liuyue", False, False)
     sess = session.start_session(BirthInput(birth_date="1990-06-15", birth_time="10:00", gender="female"))
     assert "①日主" in session._chat_system(sess, load_persona())[0]
+
+
+def test_hecan_follows_both_orders():
+    """使用者 2026-12-10：合參也照八字、紫微兩個固定順序，「合參」小段依序對照四步。"""
+    from fortune.reading import hecan
+    p = hecan.system_prompt(load_persona(), None)
+    assert "①本宮" in p and "①日主" in p
+    i = [p.index(k) for k in ("①天生個性與底氣", "②需要的平衡", "③做事模式", "④運勢與前因後果")]
+    assert i == sorted(i)
