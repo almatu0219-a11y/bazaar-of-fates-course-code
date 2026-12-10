@@ -97,3 +97,19 @@ def test_ziwei_palace_reading_order():
     assert order not in system_prompt(load_persona(), "bazi")
     sess = session.start_session(BirthInput(birth_date="1990-06-15", birth_time="10:00", gender="female"))
     assert order in session._chat_system(sess, load_persona())[0]
+
+
+def test_bazi_reading_order():
+    """使用者 2026-12-10：八字旺衰優先的固定順序（解讀、指定時段、合參、對話都有；紫微單看不帶）。"""
+    from fortune.chat import session
+    from fortune.birth import BirthInput
+    from fortune.reading import hecan, period_reading
+    bz = system_prompt(load_persona(), "bazi")
+    keys = ("①日主", "②月令", "③旺衰", "④喜用忌", "⑤格局", "⑥十神組合", "⑦干支刑沖合害", "⑧大運", "⑨流年")
+    i = [bz.index(k) for k in keys]
+    assert i == sorted(i)
+    assert "①日主" not in system_prompt(load_persona(), "ziwei")
+    assert "①日主" in hecan.system_prompt(load_persona(), None)
+    assert "①日主" in period_reading.system_prompt(load_persona(), "bazi", None, "liuyue", False, False)
+    sess = session.start_session(BirthInput(birth_date="1990-06-15", birth_time="10:00", gender="female"))
+    assert "①日主" in session._chat_system(sess, load_persona())[0]
