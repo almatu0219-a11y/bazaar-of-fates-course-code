@@ -988,6 +988,8 @@ input:focus, select:focus { outline: none; border-color: var(--gold); box-shadow
 .journal-title { margin: 8px 0 4px; font-size: 1rem; }
 .journal-conclusion { margin: 4px 0; color: var(--ink-soft); }
 .journal-basis { margin: 6px 0; padding-left: 18px; font-size: 0.82rem; color: var(--ink-soft); }
+.journal-snapshot { white-space: pre-wrap; max-height: 420px; overflow: auto; margin: 6px 0; padding: 8px 10px; font-size: 0.8rem; line-height: 1.6; color: var(--ink-soft); border: 1px solid var(--line, rgba(255,255,255,.12)); border-radius: 6px; }
+.journal-snapshot-pick { margin: 8px 0; }
 .journal-basis li { margin: 3px 0; }
 .journal-basis .linkish { margin-left: 6px; }
 .journal-fill { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; }

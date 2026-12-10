@@ -1402,7 +1402,7 @@ function renderReading(reading) {
     trackButton(() => ({ question: state.readingFocus || (reading.period_text ? `${reading.period_text}的運勢（${reading.system_zh || ''}）` : `${reading.system_zh || ''}完整解盤`),
       period: reading.period || '',
       conclusion: firstSentence(((reading.sections || [])[0] || {}).parts ? (((reading.sections[0].parts || []).find((x) => x.key === 'hecan') || {}).text) : ((reading.sections || [])[0] || {}).text),
-      basis: resolveBasis((reading.sections || []).flatMap((s) => s.evidence || []), charts), source: '解盤' })),
+      basis: resolveBasis((reading.sections || []).flatMap((s) => s.evidence || []), charts), source: '解盤', snapshot: readingSnapshot(reading) })),
     sectionCards(reading.sections, charts),
     healthBlock(reading.health),
     reading.disclaimer && el('p', { class: 'disclaimer', text: reading.disclaimer }),
@@ -1762,7 +1762,8 @@ function chatMessage(role, text, extra = {}) {
     extra.checks && chatChecks(extra.checks),
     extra.health && healthBlock(extra.health, { compact: true }),
     extra.question && extra.action !== 'refuse' && trackButton(() => ({ question: extra.question, conclusion: firstSentence(text),
-      basis: resolveBasis(extra.evidence || [], [{ facts: extra.evidence_facts || [] }, state.charts.bazi, state.charts.ziwei]), source: '對話' })),
+      basis: resolveBasis(extra.evidence || [], [{ facts: extra.evidence_facts || [] }, state.charts.bazi, state.charts.ziwei]), source: '對話',
+      snapshot: `問：${extra.question}\n\n答（${new Date().toISOString().slice(0, 10)}）：\n${text}`.slice(0, SNAPSHOT_MAX) })),
     (extra.evidence || extra.cards) && evidenceBar(
       (extra.evidence || []).map((id) => ({ key: id, label: factLabel(id, [state.charts.bazi, state.charts.ziwei]), resolve: () => findFact(id, [state.charts.bazi, state.charts.ziwei]) })),
       extra.cards));
@@ -2172,7 +2173,30 @@ function cleanEntry(e) {
     basis: (Array.isArray(e.basis) ? e.basis : []).map(cleanBasis).filter(Boolean).slice(0, 60),
     result: JOURNAL_RESULTS.includes(e.result) ? e.result : '', result_note: str(e.result_note, 500), result_at: str(e.result_at, 40),
     category: JOURNAL_CATEGORIES.includes(e.category) ? e.category : '',
+    snapshot: str(e.snapshot, SNAPSHOT_MAX),           // 當時整份解讀（或對話回答）的原文，只存在這台電腦
   };
+}
+
+/** 整份解讀的原文快照：各段標題、方向、內文、依據，加上健康提醒；存進日誌，日後驗證時對照當時怎麼說 */
+const SNAPSHOT_MAX = 30000;
+function readingSnapshot(r) {
+  if (!r) return '';
+  const when = new Date().toISOString().slice(0, 10);
+  const who = r.backend === 'mock' ? '離線示範' : (r.model || r.backend || '');
+  const out = [`【${r.system_zh || ''}】${r.period_text ? `${r.period_text}・` : ''}命理師 ${r.persona || ''}${who ? `・${who}` : ''}・解讀於 ${when}`];
+  for (const s of r.sections || []) {
+    out.push('', `## ${s.title}${s.direction ? `（方向：${s.direction}）` : ''}`);
+    if (s.direction && s.direction_reason) out.push(`方向理由：${s.direction_reason}`);
+    if (Array.isArray(s.parts) && s.parts.length) for (const p of s.parts) out.push(`### ${p.title || p.key}`, String(p.text || '').trim());
+    else out.push(String(s.text || '').trim());
+    if ((s.evidence || []).length) out.push(`依據：${s.evidence.join('、')}`);
+  }
+  if ((r.health || []).length) {
+    out.push('', '## 健康提醒（程式判定）');
+    for (const h of r.health) out.push(`・${h.level_text || h.level || ''}${h.label ? `｜${h.label}` : ''}：${h.value || ''}`);
+  }
+  if (r.checks) out.push('', `查核：${r.checks.passed ? '通過' : '有待確認的地方'}`);
+  return out.join('\n').trim().slice(0, SNAPSHOT_MAX);
 }
 function loadJournal() {
   try { const raw = JSON.parse(localStorage.getItem(JOURNAL_KEY) || '[]'); return Array.isArray(raw) ? raw.map(cleanEntry).filter(Boolean) : []; }
@@ -2280,6 +2304,10 @@ function openJournalDialog(type, prefill = {}) {
     el('div', { class: 'journal-basis-head' }, el('b', { text: '當時盤上的依據（自動帶入，存的是當下的快照）' }),
       fromPrefill && el('button', { type: 'button', class: 'linkish', text: '再加上預計年份的依據', onclick: () => pull(form.elements.period_from.value, false) })),
     status, box,
+    prefill.snapshot && el('div', { class: 'journal-snapshot-pick' },
+      el('label', { class: 'check' }, el('input', { type: 'checkbox', name: 'keep_snapshot', checked: true }),
+        ` 連同整份${prefill.source === '對話' ? '回答' : '解讀'}的原文一起存（約 ${prefill.snapshot.length} 字），日後驗證可以對照當時怎麼說`),
+      el('details', {}, el('summary', { text: '先看要存的原文' }), el('div', { class: 'journal-snapshot', text: prefill.snapshot }))),
     el('div', { class: 'journal-actions' },
       el('button', { type: 'submit', class: 'btn primary', text: '儲存' }),
       el('button', { type: 'button', class: 'btn', text: '取消', onclick: () => $('#card-dialog').close() })));
@@ -2319,7 +2347,8 @@ function openJournalDialog(type, prefill = {}) {
     }
     const entry = cleanEntry({ profile_id: owner.id, profile: owner.name, type, created_at: new Date().toISOString(), source: prefill.source || '手動',
       date, title: fd.get('title'), conclusion: fd.get('conclusion') || '', category: fd.get('category') || '',
-      period_from: from, period_to: to, basis, result: isTrack ? '還在觀察' : '' });
+      period_from: from, period_to: to, basis, result: isTrack ? '還在觀察' : '',
+      snapshot: prefill.snapshot && form.elements.keep_snapshot && form.elements.keep_snapshot.checked ? prefill.snapshot : '' });
     if (!entry) { status.textContent = '資料不完整。'; return; }
     if (saveJournal(loadJournal().concat(entry))) { $('#card-dialog').close(); renderJournal(); notice(`已記到「${owner.name}」的驗證日誌。`, 'ok'); }
   });
@@ -2363,6 +2392,9 @@ function journalEntryCard(e) {
     el('p', { class: 'journal-title', text: e.title }),
     e.conclusion && el('p', { class: 'journal-conclusion' }, el('b', { text: '當時的推論：' }), e.conclusion),
     el('details', { class: 'journal-basis-wrap' }, el('summary', { text: `當時的依據（${e.basis.length} 條${e.source && e.source !== '手動' ? `，來自${e.source}` : ''}）` }), basisView(e.basis)),
+    e.snapshot && el('details', { class: 'journal-basis-wrap' }, el('summary', { text: `當時的${e.source === '對話' ? '回答' : '解讀'}原文（${e.snapshot.length} 字）` }),
+      el('button', { type: 'button', class: 'linkish', text: '複製全文', onclick: () => navigator.clipboard.writeText(e.snapshot).then(() => notice('已複製。', 'ok'), () => notice('複製失敗，請手動選取。', 'error')) }),
+      el('div', { class: 'journal-snapshot', text: e.snapshot })),
     isTrack && el('div', { class: 'journal-fill' }, el('span', { text: '預計：' }), pf, el('span', { text: '～' }), pt),
     isTrack && el('div', { class: 'journal-fill' }, el('span', { text: '結果：' }), res, note,
       el('button', { type: 'button', class: 'btn small', text: '儲存', onclick: save }),
