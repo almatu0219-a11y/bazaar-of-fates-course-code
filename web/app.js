@@ -2539,56 +2539,6 @@ function renderJournalStats(area) {
         })))));
 }
 
-// ------------------------------------------------------------------ 語音輸入（使用者 2026-12-10）
-// 瀏覽器內建語音辨識：聲音會送到瀏覽器的語音服務（Chrome＝Google、Safari＝Apple）轉成文字，不經過本站伺服器。
-// 不支援的瀏覽器（例如 Firefox）不顯示按鈕。辨識結果填進輸入框，送出前可以再改。
-const VOICE_TARGETS = ['#reading-form input[name="focus"]', '#chat-form input[name="message"]', '#ask-form input[name="question"]'];
-const VOICE_NOTE = '聆聽中…再按一次 🎤 結束。聲音會送到瀏覽器的語音服務（Google 或 Apple）轉成文字，請不要說出名字。';
-
-function setupVoice() {
-  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (!SR) return;
-  let active = null;                                       // 同一時間只開一個
-  for (const sel of VOICE_TARGETS) {
-    const input = $(sel);
-    if (!input || input.dataset.voice) continue;
-    input.dataset.voice = '1';
-    const btn = el('button', { type: 'button', class: 'btn voice-btn', text: '🎤', title: '語音輸入（聲音會送到瀏覽器的語音服務轉文字，請不要說出名字）', 'aria-label': '語音輸入' });
-    const note = el('small', { class: 'hint voice-note', text: VOICE_NOTE });
-    note.hidden = true;
-    if (input.parentElement.tagName === 'LABEL') {          // 問事：輸入框在 label 裡（上下排），包一層讓 🎤 排在框的右邊
-      const wrap = el('span', { class: 'voice-wrap' });
-      input.replaceWith(wrap);
-      wrap.append(input, btn);
-      wrap.after(note);
-    } else input.after(btn, note);
-    btn.addEventListener('click', () => {
-      if (active) { const was = active.btn; active.rec.stop(); if (was === btn) return; }
-      const rec = new SR();
-      rec.lang = 'zh-TW';
-      rec.interimResults = true;
-      rec.continuous = false;
-      const base = input.value ? input.value.replace(/\s+$/, '') + ' ' : '';
-      rec.onresult = (e) => {
-        const text = Array.from(e.results).map((r) => r[0].transcript).join('');
-        input.value = (base + text).slice(0, Number(input.maxLength) > 0 ? input.maxLength : 500);
-      };
-      const done = () => { btn.classList.remove('listening'); note.hidden = true; if (active && active.rec === rec) active = null; input.focus(); };
-      rec.onend = done;
-      rec.onerror = (e) => {
-        done();
-        const why = { 'not-allowed': '麥克風沒有開放權限，請在瀏覽器網址列左邊允許使用麥克風', 'service-not-allowed': '這個瀏覽器不允許語音辨識', 'no-speech': '沒有聽到聲音，再試一次', network: '語音服務連不上，請檢查網路' }[e.error];
-        if (why) notice(`語音輸入：${why}。`, 'error');
-      };
-      active = { rec, btn };
-      btn.classList.add('listening');
-      note.hidden = false;
-      try { rec.start(); } catch (err) { done(); }
-    });
-  }
-}
-
-
 function init() {
   if (MOCK) notice('mock 模式：使用 web/mock-data.js 的假資料，不會呼叫後端。', 'ok');
   loadPillarOrder();
@@ -2603,7 +2553,6 @@ function init() {
   // 分頁
   $$('.tab').forEach((t) => t.addEventListener('click', () => switchTab(t.dataset.tab)));
   setupAsk();                                             // 問事分頁
-  setupVoice();                                           // 語音輸入（瀏覽器支援才出現）
   // 排盤系統切換
   $$('#chart-system-seg .seg-btn').forEach((b) => b.addEventListener('click', () => {
     state.chartSystem = b.dataset.system;
