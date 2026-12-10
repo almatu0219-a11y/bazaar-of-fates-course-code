@@ -342,6 +342,10 @@ def _chat_system(sess: dict[str, Any], persona) -> tuple[str, str]:
         fixed += "\n" + CHAT_HEALTH_RULE
     wd = "一二三四五六日"[date.today().weekday()]
     context = f"今天是國曆 {date.today():%Y-%m-%d}（星期{wd}），使用者說「下週三」「這個月」時以此換算成國曆日期。\n\n" + "=== 盤面事實 ===\n" + _facts_block(sess) + "\n\n=== 知識卡 ===\n" + "\n\n".join(c.brief() for c in cards)
+    from fortune.reading.prompt import minor_rule
+    zw = _charts(sess).get("ziwei")
+    if zw:
+        context += minor_rule(zw, date.today())          # 紫微未成年：官祿宮看學業
     return fixed, context
 
 

@@ -131,7 +131,7 @@ def user_prompt(bz: ChartData, zw: ChartData, cards: list[Card], db: list[Direct
 {chr(10).join(lines)}
 
 === 知識卡（唯一可引用的卡）===
-{cards_text}{focus_line}
+{cards_text}{focus_line}{P.minor_rule(zw).replace("紫微官祿宮", "「紫微看法」裡的官祿宮")}
 
 請依格式輸出六段合參解讀。"""
 

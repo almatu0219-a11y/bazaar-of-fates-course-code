@@ -149,7 +149,7 @@ def user_prompt(chart: ChartData, period: Period, cards: list[Card], dirs: list[
 {dir_lines}
 
 === 知識卡（唯一可引用的卡）===
-{cards_text}{focus_line}
+{cards_text}{focus_line}{P.minor_rule(chart, period.start)}
 
 請依格式輸出指定時段的解讀。"""
 

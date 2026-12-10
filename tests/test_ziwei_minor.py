@@ -84,3 +84,20 @@ def test_twin_second_uses_brother_palace_as_life():
     assert chart.fact("ziwei.twin") and "立太極" in chart.fact("ziwei.life_palace").note
     co = Z.cast(BirthInput(kind="company", birth_date="1990-06-15", birth_time="10:00", gender="male", birth_order=2))
     assert co.life_branch == "丑"                                                         # 公司盤不適用
+
+
+# ---------------------------------------------------------------- 未成年：紫微官祿宮解讀學校表現（使用者流派 2026-12）
+def test_minor_rule_in_prompts():
+    from datetime import date
+    from fortune.reading.persona import load_persona
+    from fortune.reading.prompt import minor_rule, user_prompt
+    from fortune.reading.sections import directions
+    kid = BirthInput(birth_date="2014-05-01", birth_time="10:00", gender="female")
+    c = cast("ziwei", kid, today=date(2026, 12, 10))
+    assert "實歲 12 歲" in minor_rule(c, date(2026, 12, 10)) and "學校的表現" in user_prompt(c, [], directions(c))
+    assert minor_rule(c, date(2032, 5, 1)) == ""                                        # 滿 18 歲就不套
+    assert minor_rule(cast("bazi", kid, today=date(2026, 12, 10)), date(2026, 12, 10)) == ""   # 只限紫微
+    assert minor_rule(cast("ziwei", MEI), date(2026, 12, 10)) == ""                     # 成年人
+    co = cast("ziwei", BirthInput(kind="company", birth_date="2014-05-01", birth_time="10:00", gender="male"))
+    assert minor_rule(co, date(2026, 12, 10)) == ""                                     # 公司盤不適用
+    _ = load_persona()

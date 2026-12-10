@@ -153,6 +153,31 @@ def ai_subject(chart: ChartData) -> str:
     return {"company": "本公司", "question": "問事人"}.get(chart_kind(chart), "命主")
 
 
+ADULT_AGE = 18      # 台灣民法：滿 18 歲成年
+
+
+def minor_age(chart: ChartData, when=None) -> int | None:
+    """個人盤命主在 when（預設排盤當天）未滿 18 歲時回實歲，否則 None。"""
+    from datetime import date as _date
+    b = chart.birth or {}
+    if (b.get("kind") or "person") != "person" or not b.get("birth_date"):
+        return None
+    bd = _date.fromisoformat(str(b["birth_date"])[:10])
+    when = when or (chart.cast_at.date() if chart.cast_at else _date.today())
+    age = when.year - bd.year - ((when.month, when.day) < (bd.month, bd.day))
+    return age if 0 <= age < ADULT_AGE else None
+
+
+def minor_rule(chart: ChartData, when=None) -> str:
+    """紫微未成年（使用者流派 2026-12）：官祿宮一律解讀成在學校的表現。八字、公司盤、成年人回空字串。"""
+    age = minor_age(chart, when)
+    if age is None or chart.system != "ziwei":
+        return ""
+    return (f"\n\n=== 未成年規則 ===\n命主當時未成年（實歲 {age} 歲）：紫微官祿宮看的是學業。凡是談到官祿宮（「事業」段、事業財務段等），"
+            "都要解讀在學校的表現——學習態度、成績與考試、和老師同學的相處、適合發展的科目或才藝方向；"
+            "不要談職場、升遷、創業、收入。")
+
+
 def user_prompt(chart: ChartData, cards: list[Card], dirs: list[Direction], focus: str | None = None) -> str:
     dir_lines = "\n".join(f"- {t}（{d.key}）：{d.direction}　理由：{d.reason}　相關事實：{', '.join(d.evidence)}"
                           for (k, t), d in zip(sections_for(chart.system, chart_kind(chart)), dirs))
@@ -172,6 +197,6 @@ def user_prompt(chart: ChartData, cards: list[Card], dirs: list[Direction], focu
 {dir_lines}
 
 === 知識卡（唯一可引用的卡）===
-{cards_text}{focus_line}
+{cards_text}{focus_line}{minor_rule(chart)}
 
 請依格式輸出六段解讀。"""
