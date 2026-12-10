@@ -11,7 +11,7 @@
   ```
   `birth_time`、`gender`、`place`、`longitude` 都可省略。省略時辰：八字只排三柱；紫微回 `needs_birth_time`。
   只知道時辰時改送 `shichen`（`早子`、`丑`、`寅`…`亥`、`晚子`，也收「丑時」寫法）：以該時辰正中間的時刻排盤，不換算真太陽時、不扣日光節約時間（時區退回標準時），並蓋過 `birth_time`。
-  `kind`：`person`（預設）或 `company`（公司命盤：日期填成立日、時間填開幕時辰、`gender` 填負責人性別，只決定大運方向）。公司盤排八字與紫微，六段改為總論、經營體質、營運管理、合作與團隊、財務、流年；八字十神引用 `qiye.` 公司卡，紫微十二宮改用公司的意思、引用 `qiye.gong.` 公司宮位卡（合作與團隊看夫妻宮＋交友宮）。其他系統回 `422 company_bazi_only`（代碼沿用舊名；解讀類在扣用量之前擋），`/api/cast/all` 只回八字與紫微並附 `company_only` 說明。
+  `kind`：`person`（預設）或 `company`（公司命盤：日期填成立日、時間填開幕時辰、`gender` 填負責人性別，只決定大運方向）。公司盤排八字與紫微，六段改為總論、經營體質、營運管理、合作與團隊、財務、流年；八字十神引用 `qiye.` 公司卡，紫微十二宮改用公司的意思、引用 `qiye.gong.` 公司宮位卡（合作與團隊以夫妻宮的三方四正判吉凶，交友宮只作描述）。其他系統回 `422 company_bazi_only`（代碼沿用舊名；解讀類在扣用量之前擋），`/api/cast/all` 只回八字與紫微並附 `company_only` 說明。
   個資：網站前端送出的出生資料**一律不帶 `name`**（姓名只留在使用者的瀏覽器，畫面上的名字由前端把回傳的「命主・…」換掉；姓名學已刪除，姓名沒有任何理由送出）。送給 AI 的 prompt 一律寫「命主」（公司「本公司」、問事「問事人」）。一頁式報告的出生資料經 `localStorage`（`bof.report`）交給 `report.html`，網址不帶個資（舊的網址參數仍可用）。
   `kind: "question"`（問事）：`birth_date`／`birth_time` 填問事當下，只能用 `meihua`、`xiaoliuren`、`liuren`（其他回 `422 question_divination_only`）；`focus` 填所問之事，六段都圍繞這件事回答，梅花六段改為總論、自己（體卦）、過程（互卦）、雙方（本卦體用）、結果（變卦）、時機（吉凶規則不變）；問題觸及人設婉拒的主題時，`/api/reading` 在扣用量之前回 `400 refused`。
   小六壬（`xiaoliuren`）把 `birth_date`＋`birth_time` 當成起課時刻：填生辰就是以生辰起課，問事請填問事當下；省略時辰不報錯，時上改列十二時辰候選。
@@ -91,6 +91,7 @@
 | `ziwei.palace.{命宮…父母宮}` | 十二宮主星 |
 | `ziwei.hua.{化祿,化權,化科,化忌}` | 生年四化 |
 | `ziwei.daxian.current` `ziwei.liunian.{YYYY}` | 大限、流年 |
+| `ziwei.sanfang.{宮名}` | 三方四正：`value` 是「本宮X＋對宮Y＋三合A、B」，`note` 列出四宮星曜；宮位 note 另有「五行：星五行入宮支五行（關係）」的描述（只描述、不計分）。方向規則見 `fortune/ziwei/judge.py` |
 | `ziwei.bright.{太陽,太陰}` `ziwei.geju.{日月並明,日月反背}` | 廟旺利陷：本流派只論太陽、太陰（本站亮度表，`fortune/ziwei/brightness.py`），其他星不論；命宮三方四正見日月皆廟旺＝日月並明、皆陷＝日月反背。畫面 `palaces[].brightness` 也只有日月 |
 | `meihua.lunar` `meihua.sum.upper` `meihua.sum.lower` | 起卦用的農曆年月日時；上卦數（年＋月＋日）、下卦數（再加時辰），note 寫算式 |
 | `meihua.upper` `meihua.lower` `meihua.moving` | 上卦、下卦、動爻（note 寫除法與餘數，餘 0 的處理也寫出來） |

@@ -1,4 +1,4 @@
-"""公司紫微：盤照個人的算法排，十二宮改用公司的意思解讀（qiye.gong. 卡），六段同公司八字；合作與團隊看夫妻宮＋交友宮。"""
+"""公司紫微：盤照個人的算法排，十二宮改用公司的意思解讀（qiye.gong. 卡），六段同公司八字；合作與團隊看夫妻宮的三方四正（使用者 2026-12-10 改，不再加交友宮）。"""
 
 from datetime import date
 
@@ -45,7 +45,7 @@ def test_sections_rules_and_reading():
     assert sections_for("ziwei", "company") == COMPANY_SECTIONS
     c = cast("ziwei", BirthInput(**CO), today=TODAY)
     love = next(d for d in directions(c) if d.key == "love")
-    assert love.evidence == ["ziwei.palace.夫妻宮", "ziwei.palace.交友宮"] and "兩宮分數相加" in love.reason
+    assert love.evidence == ["ziwei.palace.夫妻宮", "ziwei.sanfang.夫妻宮"] and "夫妻宮）三方四正" in love.reason and "交友宮" not in love.reason
     r, _ = make_reading("ziwei", BirthInput(**CO), today=TODAY)
     assert r.checks["passed"], r.checks
     assert [s.title for s in r.sections] == [t for _, t in COMPANY_SECTIONS]

@@ -288,7 +288,23 @@ def ziwei_chart(birth: BirthInput, *, today: date | None = None, years_ahead: in
             note += f"；空宮內有{'、'.join(Z.borrow_blockers(p))}，不借對宮（本流派：空宮有四煞或文昌、文曲不借），以宮內的星論"
         elif not p.major:
             note += f"；對宮{opp.name}主星 {'、'.join(opp.major) or '亦空'}，借對宮看"
+        from fortune.ziwei.judge import element_lines
+        el = element_lines(p.major, p.branch)
+        if el:
+            note += "；五行：" + "、".join(el)
         facts.append(Fact(id=f"ziwei.palace.{name}", group="宮位", label=f"{name}（{p.stem}{p.branch}）", value=majors, note=note))
+
+    # 三方四正：每一宮的本宮、對宮、兩個三合宮（使用者流派：談任何一宮都要對照）
+    from fortune.ziwei.judge import sanfang
+    at = {Z.BRANCHES.index(p.branch): p for p in c.palaces}
+    for name in Z.PALACE_NAMES:
+        p = c.palace(name)
+        b = Z.BRANCHES.index(p.branch)
+        opp, h1, h2 = (at[x] for x in sanfang(b))
+        facts.append(Fact(id=f"ziwei.sanfang.{name}", group="三方四正", label=f"{name}的三方四正",
+                          value=f"本宮{name}＋對宮{opp.name}＋三合{h1.name}、{h2.name}",
+                          note="；".join(f"{tag}{q.name}（{q.branch}）：{_stars_text(q)}" for tag, q in (("本宮", p), ("對宮", opp), ("三合", h1), ("三合", h2))),
+                          how="三方四正：本宮、對宮（相隔六宮）與三合的兩宮（相隔四宮）。本流派談任何一宮都要對照這四宮的星與四化。"))
 
     for star, hua in sorted(((s, h) for p in c.palaces for s, h in p.hua.items()), key=lambda x: Z.HUA_NAMES.index(x[1])):
         p = next(p for p in c.palaces if star in p.hua)

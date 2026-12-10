@@ -164,42 +164,36 @@ def _bazi_wealth_year(c: ChartData, f: dict, present: set, out: list[Direction])
 
 
 # ---------------------------------------------------------------- 紫微
-def _palace_score(p: dict) -> tuple[int, str]:
-    s = len(p["lucky"]) - len(p["unlucky"])
-    for star, h in p["hua"].items():
-        s += -1 if h == "化忌" else 1
-    if "祿存" in p["other"]:
-        s += 1
-    why = f"吉星{len(p['lucky'])}、煞星{len(p['unlucky'])}、四化{'、'.join(p['hua'].values()) or '無'}"
-    return s, why
-
-
 def _ziwei_directions(c: ChartData) -> list[Direction]:
-    pal = {p["name"]: p for p in c.payload["palaces"]}
+    """紫微吉凶（使用者流派 2026-12-10，fortune/ziwei/judge.py）：本命各段看生年＋目前大限四化，流年段看流年＋大限四化；
+    每一段都以本宮的三方四正計分。公司盤「合作與團隊」也只看夫妻宮的三方四正。"""
+    from fortune.ziwei import judge as J
+    from fortune.ziwei.engine import BRANCHES, STEMS
+    palaces = c.payload["palaces"]
+    variant = (c.school.get("settings") or {}).get("ziwei", {}).get("sihua_variant", "standard")
+    year_stem = str((c.payload.get("lunar") or {}).get("year_gz", "甲"))[0]
+    dx = next((d for d in ((c.payload.get("luck") or {}).get("daxian") or []) if d.get("current")), None)
+    dx_src = [("大限", dx["stem"])] if dx else []
+    natal_hua = J.placements(palaces, [("生年", year_stem)] + dx_src, variant)
+    note = "" if dx else "（性別未填或未起大限：只看生年四化）"
     out: list[Direction] = []
-    company = chart_kind(c) == "company"
+    by_name = {p["name"]: p for p in palaces}
     for key, name in (("overview", "命宮"), ("career", "官祿宮"), ("love", "夫妻宮"), ("wealth", "財帛宮")):
-        s, why = _palace_score(pal[name])
-        if key == "love" and company:
-            # 合作與團隊（公司盤）：夫妻宮（合作對象）＋交友宮（員工、客戶），兩宮分數相加（課程示範規則）
-            s2, why2 = _palace_score(pal["交友宮"])
-            out.append(Direction(key, _d(s + s2), f"公司盤：夫妻宮（合作對象）{why}；交友宮（員工、客戶）{why2}"
-                                 "（規則：兩宮分數相加；吉星+1、煞星-1、祿權科+1、忌-1；課程示範規則）",
-                                 ["ziwei.palace.夫妻宮", "ziwei.palace.交友宮"]))
-            continue
-        out.append(Direction(key, _d(s), f"{name}：{why}（規則：吉星+1、煞星-1、祿權科+1、忌-1）", [f"ziwei.palace.{name}"]))
-    out.insert(1, Direction("personality", "平", "性格段為描述，不判吉凶", ["ziwei.palace.命宮", "ziwei.soul_star"]))
+        b = BRANCHES.index(by_name[name]["branch"])
+        pts, why = J.score(palaces, b, natal_hua)
+        label = "公司盤合作對象（夫妻宮）" if key == "love" and chart_kind(c) == "company" else name
+        out.append(Direction(key, J.verdict(pts), f"{label}三方四正，總分 {pts:+d}：{'；'.join(why)}{note}（{J.RULE_TEXT}）".replace("+-", "−"),
+                             [f"ziwei.palace.{name}", f"ziwei.sanfang.{name}"]))
+    out.insert(1, Direction("personality", "平", "性格段為描述，不判吉凶（主星只談特質與需求）", ["ziwei.palace.命宮", "ziwei.soul_star"]))
     ln = next((x for x in c.facts if x.id.startswith("ziwei.liunian.") and "今年" in x.note), None)
     if ln:
-        branch = ln.value.split("（")[1][0]
-        p = next(p for p in c.payload["palaces"] if p["branch"] == branch)
-        s, why = _palace_score(p)
-        # 流年化忌落在流年命宮再 -1
-        ji = ln.note.split("化忌")[0].split("、")[-1] if "化忌" in ln.note else ""
-        if ji and ji in p["major"] + p["lucky"]:
-            s -= 1
-            why += f"、流年{ji}化忌入流年命宮"
-        out.append(Direction("year", _d(s), f"流年命宮（本命{p['name']}）：{why}", [ln.id, f"ziwei.palace.{p['name']}"]))
+        year = int(ln.id.rsplit(".", 1)[-1])
+        b = (year - 4) % 12
+        hua = J.placements(palaces, [("流年", STEMS[(year - 4) % 10])] + dx_src, variant)
+        pts, why = J.score(palaces, b, hua)
+        p = next(p for p in palaces if p["branch"] == BRANCHES[b])
+        out.append(Direction("year", J.verdict(pts), f"{year} 流年命宮（本命{p['name']}）三方四正，總分 {pts:+d}：{'；'.join(why)}（{J.RULE_TEXT}）".replace("+-", "−"),
+                             [ln.id, f"ziwei.palace.{p['name']}", f"ziwei.sanfang.{p['name']}"]))
     else:
         out.append(Direction("year", "平", "無流年資料", []))
     return out
