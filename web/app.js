@@ -2569,16 +2569,27 @@ function setupVoice() {
       rec.interimResults = true;
       rec.continuous = false;
       const base = input.value ? input.value.replace(/\s+$/, '') + ' ' : '';
+      let got = false, heard = false, failed = false;
+      rec.onaudiostart = () => { note.textContent = '麥克風已開啟，請說話…（再按一次 🎤 結束；聲音會送到 Google 或 Apple 的語音服務，請不要說出名字）'; };
+      rec.onspeechstart = () => { heard = true; note.textContent = '聽到聲音了，辨識中…'; };
       rec.onresult = (e) => {
+        got = true;
         const text = Array.from(e.results).map((r) => r[0].transcript).join('');
         input.value = (base + text).slice(0, Number(input.maxLength) > 0 ? input.maxLength : 500);
       };
-      const done = () => { btn.classList.remove('listening'); note.hidden = true; if (active && active.rec === rec) active = null; input.focus(); };
-      rec.onend = done;
-      rec.onerror = (e) => {
+      const done = () => { btn.classList.remove('listening'); note.hidden = true; note.textContent = VOICE_NOTE; if (active && active.rec === rec) active = null; input.focus(); };
+      rec.onend = () => {
         done();
-        const why = { 'not-allowed': '麥克風沒有開放權限，請在瀏覽器網址列左邊允許使用麥克風', 'service-not-allowed': '這個瀏覽器不允許語音辨識', 'no-speech': '沒有聽到聲音，再試一次', network: '語音服務連不上，請檢查網路' }[e.error];
-        if (why) notice(`語音輸入：${why}。`, 'error');
+        if (!got && !failed) notice(heard ? '語音輸入：有聽到聲音，但沒有辨識出文字，請靠近麥克風、講清楚一點再試。'
+          : '語音輸入：沒有收到聲音。請到「系統設定 → 隱私權與安全性 → 麥克風」確認這個瀏覽器有打開，並在「系統設定 → 聲音 → 輸入」確認有選到麥克風。', 'error');
+      };
+      rec.onerror = (e) => {
+        failed = true;
+        done();
+        const why = { 'not-allowed': '麥克風沒有開放權限，請在瀏覽器網址列左邊允許使用麥克風', 'service-not-allowed': '這個瀏覽器不允許語音辨識（Safari 要在「系統設定 → 鍵盤」打開「聽寫」）',
+          'no-speech': '沒有收到聲音。請到「系統設定 → 隱私權與安全性 → 麥克風」確認這個瀏覽器有打開，並在「系統設定 → 聲音 → 輸入」確認有選到麥克風',
+          'audio-capture': '找不到麥克風，請確認電腦有麥克風或耳機麥克風已接好', network: '語音服務連不上，請檢查網路', 'language-not-supported': '這個瀏覽器不支援台灣中文語音' }[e.error];
+        if (e.error !== 'aborted') notice(`語音輸入：${why || '辨識失敗（' + e.error + '）'}。`, 'error');
       };
       active = { rec, btn };
       btn.classList.add('listening');
