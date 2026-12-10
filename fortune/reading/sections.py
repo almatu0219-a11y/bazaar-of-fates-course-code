@@ -39,12 +39,33 @@ def chart_kind(chart: ChartData) -> str:
     return (chart.birth or {}).get("kind") or "person"
 
 
-def sections_for(system: str, kind: str | None = None) -> list[tuple[str, str]]:
+ADULT_AGE = 18      # 台灣民法：滿 18 歲成年
+
+
+def minor_age(chart: ChartData, when=None) -> int | None:
+    """個人盤命主在 when（預設排盤當天）未滿 18 歲時回實歲，否則 None。"""
+    from datetime import date as _date
+    b = chart.birth or {}
+    if (b.get("kind") or "person") != "person" or not b.get("birth_date"):
+        return None
+    bd = _date.fromisoformat(str(b["birth_date"])[:10])
+    when = when or (chart.cast_at.date() if chart.cast_at else _date.today())
+    age = when.year - bd.year - ((when.month, when.day) < (bd.month, bd.day))
+    return age if 0 <= age < ADULT_AGE else None
+
+
+def is_minor(chart: ChartData, when=None) -> bool:
+    """未成年（八字、紫微個人盤）：「事業」段改名「學業」、解讀在學校的表現（使用者流派 2026-12）。"""
+    return chart.system in ("bazi", "ziwei") and minor_age(chart, when) is not None
+
+
+def sections_for(system: str, kind: str | None = None, minor: bool = False) -> list[tuple[str, str]]:
     if kind == "company" and system in ("bazi", "ziwei"):
         return COMPANY_SECTIONS
     if kind == "question" and system == "meihua":
         return QUESTION_MEIHUA
-    return SECTIONS_BY_SYSTEM.get(system, SECTIONS)
+    secs = SECTIONS_BY_SYSTEM.get(system, SECTIONS)
+    return [(k, "學業" if k == "career" else t) for k, t in secs] if minor else secs
 
 
 @dataclass

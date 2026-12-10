@@ -96,8 +96,28 @@ def test_minor_rule_in_prompts():
     c = cast("ziwei", kid, today=date(2026, 12, 10))
     assert "實歲 12 歲" in minor_rule(c, date(2026, 12, 10)) and "學校的表現" in user_prompt(c, [], directions(c))
     assert minor_rule(c, date(2032, 5, 1)) == ""                                        # 滿 18 歲就不套
-    assert minor_rule(cast("bazi", kid, today=date(2026, 12, 10)), date(2026, 12, 10)) == ""   # 只限紫微
+    assert "學業" in minor_rule(cast("bazi", kid, today=date(2026, 12, 10)), date(2026, 12, 10))   # 八字也比照
     assert minor_rule(cast("ziwei", MEI), date(2026, 12, 10)) == ""                     # 成年人
     co = cast("ziwei", BirthInput(kind="company", birth_date="2014-05-01", birth_time="10:00", gender="male"))
     assert minor_rule(co, date(2026, 12, 10)) == ""                                     # 公司盤不適用
     _ = load_persona()
+
+
+def test_minor_section_titles():
+    from datetime import date, timedelta
+    from fortune.reading.hecan import make_hecan
+    from fortune.reading.period_reading import make_period_reading
+    from fortune.reading.report import make_reading
+    kid = BirthInput(birth_date=(date.today() - timedelta(days=365 * 12)).isoformat(), birth_time="10:00", gender="female")
+    for system in ("bazi", "ziwei"):
+        r, _ = make_reading(system, kid)
+        assert "學業" in [s.title for s in r.sections] and "事業" not in [s.title for s in r.sections], system
+        assert r.sections[[s.key for s in r.sections].index("career")].text != "（本段缺漏：模型未依格式輸出）"
+        p, _ = make_period_reading(system, kid, f"{date.today().year + 1}-03")
+        assert "學業財務" in [s.title for s in p.sections], system
+        later, _ = make_period_reading(system, kid, f"{date.today().year + 7}-03")      # 那時已成年
+        assert "事業財務" in [s.title for s in later.sections], system
+    h, _ = make_hecan(kid)
+    assert "學業" in [s.title for s in h.sections]
+    adult, _ = make_reading("ziwei", MEI)
+    assert "事業" in [s.title for s in adult.sections]

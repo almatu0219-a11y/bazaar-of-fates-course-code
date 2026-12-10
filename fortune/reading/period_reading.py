@@ -18,7 +18,7 @@ from fortune.period import Period, parse_period, period_chart
 from fortune.reading import llm
 from fortune.reading import prompt as P
 from fortune.reading.persona import Persona, load_persona
-from fortune.reading.sections import Direction, chart_kind
+from fortune.reading.sections import Direction, chart_kind, is_minor
 
 PERSON = [("overview", "整體"), ("career", "事業財務"), ("love", "人際感情"), ("health", "健康提醒"), ("advice", "宜忌建議")]
 COMPANY = [("overview", "整體"), ("career", "營運財務"), ("love", "合作人際"), ("advice", "宜忌建議")]
@@ -28,10 +28,12 @@ NO_JUDGE = "這一段不判吉凶：照盤面事實說明哪裡要留意、哪�
 SAFETY = ("safety", "出行安全")      # 指定期間（出國、搬家、計畫）：車關、意外、出行要留意的地方（個人盤）
 
 
-def sections(system: str, kind: str, span: bool = False) -> list[tuple[str, str]]:
+def sections(system: str, kind: str, span: bool = False, minor: bool = False) -> list[tuple[str, str]]:
     if kind == "company":
         return COMPANY
     out = PERSON if system == "ziwei" else [s for s in PERSON if s[0] != "health"]   # 八字盤沒有健康事實
+    if minor:                                                  # 未成年：事業財務改「學業財務」
+        out = [(k, "學業財務" if k == "career" else t) for k, t in out]
     return out[:-1] + [SAFETY] + out[-1:] if span else out
 
 
@@ -50,7 +52,7 @@ def directions(chart: ChartData, period: Period) -> list[Direction]:
     targets = [f for f in chart.facts if f.group == what and not f.id.endswith(".start")]
     if period.daxian:
         targets = []
-    for key, _ in sections(chart.system, kind, period.span):
+    for key, _ in sections(chart.system, kind, period.span, is_minor(chart, period.start)):
         if key == "overview" and chart.system == "bazi":
             pairs = [(f, t) for f in targets for t in ("喜用到位", "部分喜用", "非喜用") if f"而言：{t}" in f.note]
             tones = [t for _, t in pairs]
@@ -96,8 +98,8 @@ DAXIAN_RULE = (
 )
 
 
-def output_format(system: str, kind: str, span: bool = False) -> str:
-    secs = sections(system, kind, span)
+def output_format(system: str, kind: str, span: bool = False, minor: bool = False) -> str:
+    secs = sections(system, kind, span, minor)
     first, rest = secs[0][1], "\n".join(f"## {t}\n...（同上）" for _, t in secs[1:])
     return f"""輸出格式（嚴格遵守，{len(secs)} 段都要有，順序固定，不加其他標題）：
 
@@ -111,7 +113,7 @@ def output_format(system: str, kind: str, span: bool = False) -> str:
 """
 
 
-def system_prompt(persona: Persona, system: str, kind: str, group: str = "liuyue", span: bool = False) -> str:
+def system_prompt(persona: Persona, system: str, kind: str, group: str = "liuyue", span: bool = False, minor: bool = False) -> str:
     from fortune.ziwei import layers as LY
     rules = "\n".join(f"- {r}" for r in persona.tone_rules) or "- 只根據提供的事實與知識卡說話"
     avoid = persona.avoid({"醫療": "醫療診斷", "投資": "投資標的或進出時機", "法律": "法律結論", "生死": "壽命生死"})
@@ -129,11 +131,11 @@ def system_prompt(persona: Persona, system: str, kind: str, group: str = "liuyue
 {period_rule}{extra}{P.depth_rule(system)}- 盤面事實末尾列出的「流派歧見」是換一派會得到的不同結果；提到那些格子時要說明本盤依哪一派，不可自行換派。
 - 用繁體中文，口語但不輕浮，每段獨立成文。{comp}
 
-{output_format(system, kind, span)}"""
+{output_format(system, kind, span, minor)}"""
 
 
 def user_prompt(chart: ChartData, period: Period, cards: list[Card], dirs: list[Direction], focus: str | None) -> str:
-    titles = dict(sections(chart.system, chart_kind(chart), period.span))
+    titles = dict(sections(chart.system, chart_kind(chart), period.span, is_minor(chart, period.start)))
     dir_lines = "\n".join(f"- {titles[d.key]}（{d.key}）：{d.direction or '（空白，不判吉凶）'}　理由：{d.reason}" for d in dirs)
     cards_text = "\n\n".join(c.brief() for c in cards) or "（無）"
     focus_line = f"\n\n{P.ai_subject(chart)}特別想問：{focus}（請在相關段落多著墨，但仍只用上面的事實與卡）" if focus else ""
@@ -155,10 +157,10 @@ def user_prompt(chart: ChartData, period: Period, cards: list[Card], dirs: list[
 
 
 # ---------------------------------------------------------------- 解析
-def parse(text: str, dirs: list[Direction], system: str, kind: str, span: bool = False):
+def parse(text: str, dirs: list[Direction], system: str, kind: str, span: bool = False, minor: bool = False):
     import re
     from fortune.reading.report import Section, _split_by_titles
-    secs = sections(system, kind, span)
+    secs = sections(system, kind, span, minor)
     dmap = {d.key: d for d in dirs}
     split = lambda s: [x.strip() for x in re.split(r"[,，、\s]+", s) if x.strip() and x.strip() != "無"]  # noqa: E731
     found: dict[str, Any] = {}
@@ -179,7 +181,7 @@ def parse(text: str, dirs: list[Direction], system: str, kind: str, span: bool =
 # ---------------------------------------------------------------- 離線示範
 def mock_text(chart: ChartData, period: Period, dirs: list[Direction], persona: Persona) -> str:
     kind = chart_kind(chart)
-    titles = dict(sections(chart.system, kind, period.span))
+    titles = dict(sections(chart.system, kind, period.span, is_minor(chart, period.start)))
     tgt = chart.fact(f"{chart.system}.period.target")
     months = [f for f in chart.facts if f.group == "流月" and not f.id.endswith(".start")]
     days = [f for f in chart.facts if f.group == "流日"]
@@ -213,7 +215,7 @@ def _prepare(system: str, birth: BirthInput, period_s: str, focus, school):
     cards = select_cards(chart)
     dirs = directions(chart, period)
     persona = load_persona()
-    sp = system_prompt(persona, system, kind, period.group, period.span)
+    sp = system_prompt(persona, system, kind, period.group, period.span, is_minor(chart, period.start))
     fallback = lambda: mock_text(chart, period, dirs, persona)  # noqa: E731
     return chart, period, cards, dirs, persona, sp, user_prompt(chart, period, cards, dirs, focus), fallback
 
@@ -225,7 +227,7 @@ def _finish(chart: ChartData, period: Period, dirs, persona, res: llm.LLMResult,
     from fortune.ziwei.health import reminders, wants_health
     kind = chart_kind(chart)
     r = Reading(system=chart.system, system_zh=f"{chart.system_zh}・指定時段", subject=chart.subject, persona=persona.name,
-                sections=parse(res.text, dirs, chart.system, kind, period.span), disclaimer=persona.disclaimer, raw_text=res.text,
+                sections=parse(res.text, dirs, chart.system, kind, period.span, is_minor(chart, period.start)), disclaimer=persona.disclaimer, raw_text=res.text,
                 cost_usd=res.cost_usd, backend=res.backend, model=res.model, byok=res.byok,
                 usage={"input_tokens": res.input_tokens, "output_tokens": res.output_tokens, "cache_read_tokens": res.cache_read_tokens},
                 warnings=list(chart.warnings), period=period.key, period_text=period.text)

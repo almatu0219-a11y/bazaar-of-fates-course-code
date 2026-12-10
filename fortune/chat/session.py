@@ -243,7 +243,8 @@ def _mock_section(chart: ChartData, key: str):
     from fortune.reading.sections import chart_kind, directions
     dirs = directions(chart)
     text = mock_reading(chart, select_cards(chart), dirs, _lp())
-    return next((s for s in parse_sections(text, dirs, chart.system, chart_kind(chart)) if s.key == key), None)
+    from fortune.reading.sections import is_minor
+    return next((s for s in parse_sections(text, dirs, chart.system, chart_kind(chart), is_minor(chart)) if s.key == key), None)
 
 
 def _mock_reply(sess: dict[str, Any], message: str) -> dict[str, Any]:
@@ -343,9 +344,8 @@ def _chat_system(sess: dict[str, Any], persona) -> tuple[str, str]:
     wd = "一二三四五六日"[date.today().weekday()]
     context = f"今天是國曆 {date.today():%Y-%m-%d}（星期{wd}），使用者說「下週三」「這個月」時以此換算成國曆日期。\n\n" + "=== 盤面事實 ===\n" + _facts_block(sess) + "\n\n=== 知識卡 ===\n" + "\n\n".join(c.brief() for c in cards)
     from fortune.reading.prompt import minor_rule
-    zw = _charts(sess).get("ziwei")
-    if zw:
-        context += minor_rule(zw, date.today())          # 紫微未成年：官祿宮看學業
+    for ch in _charts(sess).values():                    # 未成年：八字、紫微的事業都看學業
+        context += minor_rule(ch, date.today())
     return fixed, context
 
 

@@ -6,11 +6,11 @@ from __future__ import annotations
 from fortune.chart import ChartData
 from fortune.knowledge.store import Card
 from fortune.reading.persona import Persona
-from fortune.reading.sections import Direction, chart_kind, sections_for
+from fortune.reading.sections import Direction, chart_kind, is_minor, minor_age, sections_for
 
 
-def output_format(system: str = "bazi", kind: str | None = None) -> str:
-    titles = [t for _, t in sections_for(system, kind)]
+def output_format(system: str = "bazi", kind: str | None = None, minor: bool = False) -> str:
+    titles = [t for _, t in sections_for(system, kind, minor)]
     rest = "\n".join(f"## {t}" for t in titles[2:])
     return f"""輸出格式（嚴格遵守，六段都要有，順序固定，不加其他標題）：
 
@@ -129,7 +129,7 @@ QUESTION_RULE = ("- 這是「占事」：起卦的時刻是命主問事的當下
                  "（這件事會怎麼發展、對方或環境如何、結果與時機、可以怎麼做），不要談命主一生的性格與命運。")
 
 
-def system_prompt(persona: Persona, system: str = "bazi", kind: str | None = None) -> str:
+def system_prompt(persona: Persona, system: str = "bazi", kind: str | None = None, minor: bool = False) -> str:
     """固定不變的部分（人設、規則、格式）放 system，可被快取。"""
     rules = "\n".join(f"- {r}" for r in persona.tone_rules) or "- 只根據提供的事實與知識卡說話"
     avoid = persona.avoid({"醫療": "醫療診斷", "投資": "投資標的或進出時機", "法律": "法律結論", "生死": "壽命生死"})
@@ -145,7 +145,7 @@ def system_prompt(persona: Persona, system: str = "bazi", kind: str | None = Non
 {_LIUYUE_RULE if system == "bazi" else ""}{_OVERLAY_RULE + _ZW_LIUYUE_RULE + BRIGHTNESS_RULE if system == "ziwei" else ""}{HEALTH_RULE if system == "ziwei" and kind != "company" else ""}{depth_rule(system)}- 盤面事實末尾列出的「流派歧見」是換一派會得到的不同結果；提到那些格子時要說明本盤依哪一派，不可自行換派。
 - 用繁體中文，口語但不輕浮，每段獨立成文。{chr(10) + company_rule(system) + chr(10) + COMPANY_ADVICE_RULE if kind == "company" and company_rule(system) else ""}{chr(10) + QUESTION_RULE if kind == "question" else ""}
 
-{output_format(system, kind)}"""
+{output_format(system, kind, minor)}"""
 
 
 def ai_subject(chart: ChartData) -> str:
@@ -153,34 +153,20 @@ def ai_subject(chart: ChartData) -> str:
     return {"company": "本公司", "question": "問事人"}.get(chart_kind(chart), "命主")
 
 
-ADULT_AGE = 18      # 台灣民法：滿 18 歲成年
-
-
-def minor_age(chart: ChartData, when=None) -> int | None:
-    """個人盤命主在 when（預設排盤當天）未滿 18 歲時回實歲，否則 None。"""
-    from datetime import date as _date
-    b = chart.birth or {}
-    if (b.get("kind") or "person") != "person" or not b.get("birth_date"):
-        return None
-    bd = _date.fromisoformat(str(b["birth_date"])[:10])
-    when = when or (chart.cast_at.date() if chart.cast_at else _date.today())
-    age = when.year - bd.year - ((when.month, when.day) < (bd.month, bd.day))
-    return age if 0 <= age < ADULT_AGE else None
-
-
 def minor_rule(chart: ChartData, when=None) -> str:
-    """紫微未成年（使用者流派 2026-12）：官祿宮一律解讀成在學校的表現。八字、公司盤、成年人回空字串。"""
+    """未成年（使用者流派 2026-12）：「學業」段（原本的事業段）一律解讀在學校的表現。公司盤、成年人回空字串。"""
     age = minor_age(chart, when)
-    if age is None or chart.system != "ziwei":
+    if age is None or chart.system not in ("bazi", "ziwei"):
         return ""
-    return (f"\n\n=== 未成年規則 ===\n命主當時未成年（實歲 {age} 歲）：紫微官祿宮看的是學業。凡是談到官祿宮（「事業」段、事業財務段等），"
+    what = "紫微官祿宮看的是學業" if chart.system == "ziwei" else "八字原本論事業的官殺、印星、食傷，這裡都看學業"
+    return (f"\n\n=== 未成年規則 ===\n命主當時未成年（實歲 {age} 歲）：{what}。「學業」段（指定時段是「學業財務」段）和其他談到這些的地方，"
             "都要解讀在學校的表現——學習態度、成績與考試、和老師同學的相處、適合發展的科目或才藝方向；"
             "不要談職場、升遷、創業、收入。")
 
 
 def user_prompt(chart: ChartData, cards: list[Card], dirs: list[Direction], focus: str | None = None) -> str:
     dir_lines = "\n".join(f"- {t}（{d.key}）：{d.direction}　理由：{d.reason}　相關事實：{', '.join(d.evidence)}"
-                          for (k, t), d in zip(sections_for(chart.system, chart_kind(chart)), dirs))
+                          for (k, t), d in zip(sections_for(chart.system, chart_kind(chart), is_minor(chart)), dirs))
     cards_text = "\n\n".join(c.brief() for c in cards) or "（無）"
     if focus and chart_kind(chart) == "question":
         focus_line = f"\n\n所問之事：{focus}（六段都圍繞這件事回答，仍只用上面的事實與卡）"

@@ -19,7 +19,7 @@ from fortune.knowledge.store import Card, select_cards
 from fortune.reading import llm
 from fortune.reading import prompt as P
 from fortune.reading.persona import Persona, load_persona
-from fortune.reading.sections import Direction, chart_kind, directions, sections_for
+from fortune.reading.sections import Direction, chart_kind, directions, is_minor, sections_for
 from fortune.ziwei.layers import filter_chart
 
 SYSTEM = "hecan"
@@ -63,8 +63,8 @@ HECAN_RULE = (
 )
 
 
-def output_format(kind: str | None) -> str:
-    titles = [t for _, t in sections_for("bazi", kind)]
+def output_format(kind: str | None, minor: bool = False) -> str:
+    titles = [t for _, t in sections_for("bazi", kind, minor)]
     rest = "\n".join(f"## {t}\n...（同上）" for t in titles[1:])
     return f"""輸出格式（嚴格遵守，六段都要有，順序固定，不加其他段落標題）：
 
@@ -87,7 +87,7 @@ def output_format(kind: str | None) -> str:
 """
 
 
-def system_prompt(persona: Persona, kind: str | None) -> str:
+def system_prompt(persona: Persona, kind: str | None, minor: bool = False) -> str:
     rules = "\n".join(f"- {r}" for r in persona.tone_rules) or "- 只根據提供的事實與知識卡說話"
     avoid = persona.avoid({"醫療": "醫療診斷", "投資": "投資標的或進出時機", "法律": "法律結論", "生死": "壽命生死"})
     company = kind == "company"
@@ -105,13 +105,13 @@ def system_prompt(persona: Persona, kind: str | None) -> str:
 {HECAN_RULE}{extra}- 盤面事實末尾列出的「流派歧見」是換一派會得到的不同結果；提到那些格子時要說明本盤依哪一派，不可自行換派。
 - 用繁體中文，口語但不輕浮，每段獨立成文。{comp}
 
-{output_format(kind)}"""
+{output_format(kind, minor)}"""
 
 
 def user_prompt(bz: ChartData, zw: ChartData, cards: list[Card], db: list[Direction], dz: list[Direction], focus: str | None) -> str:
     lines = []
     bm, zm = {d.key: d for d in db}, {d.key: d for d in dz}
-    for key, title in sections_for("bazi", chart_kind(bz)):
+    for key, title in sections_for("bazi", chart_kind(bz), is_minor(bz)):
         b, z = bm[key], zm[key]
         lines.append(f"- {title}（{key}）：八字方向 {b.direction}（理由：{b.reason}）；紫微方向 {z.direction}（理由：{z.reason}）；"
                      f"合參：{agreement(b.direction, z.direction)}")
@@ -131,7 +131,7 @@ def user_prompt(bz: ChartData, zw: ChartData, cards: list[Card], db: list[Direct
 {chr(10).join(lines)}
 
 === 知識卡（唯一可引用的卡）===
-{cards_text}{focus_line}{P.minor_rule(zw).replace("紫微官祿宮", "「紫微看法」裡的官祿宮")}
+{cards_text}{focus_line}{P.minor_rule(bz).replace("八字原本論事業", "八字看法、紫微看法（紫微官祿宮）原本論事業")}
 
 請依格式輸出六段合參解讀。"""
 
@@ -141,9 +141,9 @@ _SUB = re.compile(r"^\s*#{0,6}\s*[*_]*\s*(八字看法|紫微看法|合參)\s*[*
 _SPLIT_IDS = lambda s: [x.strip() for x in re.split(r"[,，、\s]+", s) if x.strip() and x.strip() != "無"]  # noqa: E731
 
 
-def parse(text: str, db: list[Direction], dz: list[Direction], kind: str | None):
+def parse(text: str, db: list[Direction], dz: list[Direction], kind: str | None, minor: bool = False):
     from fortune.reading.report import Section, _split_by_titles
-    sections = sections_for("bazi", kind)
+    sections = sections_for("bazi", kind, minor)
     title_to_key = {t: k for k, t in sections}
     bmap, zmap = {d.key: d for d in db}, {d.key: d for d in dz}
     found: dict[str, Section] = {}
@@ -194,14 +194,14 @@ def _section(key, title, b: Direction, z: Direction, parts, cards):
 # ---------------------------------------------------------------- 離線示範
 def mock_text(bz, zw, cards_b, cards_z, db, dz, persona, focus) -> str:
     from fortune.reading.report import mock_reading, parse_sections
-    kind = chart_kind(bz)
-    sb = {s.key: s for s in parse_sections(mock_reading(bz, cards_b, db, persona, focus), db, "bazi", kind)}
-    sz = {s.key: s for s in parse_sections(mock_reading(zw, cards_z, dz, persona, focus), dz, "ziwei", kind)}
+    kind, minor = chart_kind(bz), is_minor(bz)
+    sb = {s.key: s for s in parse_sections(mock_reading(bz, cards_b, db, persona, focus), db, "bazi", kind, minor)}
+    sz = {s.key: s for s in parse_sections(mock_reading(zw, cards_z, dz, persona, focus), dz, "ziwei", kind, minor)}
     say = {"一致": "兩個系統的方向相同，可信度較高。", "部分一致": "一邊較明確、一邊持平，先以較明確的一方為參考，再觀察。",
            "分歧": "兩個系統看法不同，建議觀察，不要急著下定論。"}
     out = [f"（離線示範合參・{persona.name}）\n"]
     bm, zm = {d.key: d for d in db}, {d.key: d for d in dz}
-    for key, title in sections_for("bazi", kind):
+    for key, title in sections_for("bazi", kind, minor):
         b, z = bm[key], zm[key]
         ag = agreement(b.direction, z.direction)
         out.append(f"## {title}\n八字方向：{b.direction}\n紫微方向：{z.direction}\n合參：{ag}\n"
@@ -226,7 +226,7 @@ def _prepare(birth: BirthInput, focus, today, school):
     persona = load_persona()
     kind = chart_kind(bz)
     fallback = lambda: mock_text(bz, zw, cards_b, cards_z, db, dz, persona, focus)  # noqa: E731
-    return bz, zw, cards, db, dz, persona, system_prompt(persona, kind), user_prompt(bz, zw, cards, db, dz, focus), fallback
+    return bz, zw, cards, db, dz, persona, system_prompt(persona, kind, is_minor(bz)), user_prompt(bz, zw, cards, db, dz, focus), fallback
 
 
 def _finish(bz, zw, db, dz, persona, res: llm.LLMResult, focus):
@@ -235,7 +235,7 @@ def _finish(bz, zw, db, dz, persona, res: llm.LLMResult, focus):
     from fortune.ziwei.health import reminders, wants_health
     kind = chart_kind(bz)
     r = Reading(system=SYSTEM, system_zh=SYSTEM_ZH, subject=bz.subject, persona=persona.name,
-                sections=parse(res.text, db, dz, kind), disclaimer=persona.disclaimer, raw_text=res.text,
+                sections=parse(res.text, db, dz, kind, is_minor(bz)), disclaimer=persona.disclaimer, raw_text=res.text,
                 cost_usd=res.cost_usd, backend=res.backend, model=res.model, byok=res.byok,
                 usage={"input_tokens": res.input_tokens, "output_tokens": res.output_tokens, "cache_read_tokens": res.cache_read_tokens},
                 warnings=list(dict.fromkeys(bz.warnings + zw.warnings)))

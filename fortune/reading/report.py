@@ -20,7 +20,7 @@ from fortune.knowledge.store import Card, select_cards
 from fortune.reading import llm
 from fortune.reading.persona import Persona, load_persona
 from fortune.reading.prompt import system_prompt, user_prompt
-from fortune.reading.sections import Direction, chart_kind, directions, sections_for
+from fortune.reading.sections import Direction, chart_kind, directions, is_minor, sections_for
 
 
 class Section(BaseModel):
@@ -79,9 +79,9 @@ def _split_by_titles(text: str, title_to_key: dict[str, str]) -> list[tuple[str,
     return [(k, "\n".join(lines)) for k, lines in out]
 
 
-def parse_sections(text: str, dirs: list[Direction], system: str = "bazi", kind: str | None = None) -> list[Section]:
+def parse_sections(text: str, dirs: list[Direction], system: str = "bazi", kind: str | None = None, minor: bool = False) -> list[Section]:
     """把「## 標題 / 方向：/ 內文 / 依據：/ 知識卡：」解析成 Section。缺段就補空段並標示。"""
-    sections = sections_for(system, kind)
+    sections = sections_for(system, kind, minor)
     titles = dict(sections)
     title_to_key = {t: k for k, t in sections}
     dmap = {d.key: d for d in dirs}
@@ -118,7 +118,7 @@ def mock_reading(chart: ChartData, cards: list[Card], dirs: list[Direction], per
     company = chart_kind(chart) == "company"
     # 同一個關鍵字有多張卡時，原本是排後面的蓋前面；公司盤反過來，讓排在最前面的 qiye. 卡優先
     by_kw = {kw: c for c in (list(reversed(cards)) if company else cards) for kw in c.keywords}
-    titles = dict(sections_for(chart.system, chart_kind(chart)))
+    titles = dict(sections_for(chart.system, chart_kind(chart), is_minor(chart)))
 
     def card_for(*words: str) -> list[str]:
         return [by_kw[w].id for w in words if w in by_kw]
@@ -381,13 +381,13 @@ def _prepare(system: str, birth: BirthInput, focus: str | None, today: date | No
     cards = select_cards(chart)
     dirs = directions(chart)
     persona = load_persona()
-    return chart, cards, dirs, persona, system_prompt(persona, chart.system, chart_kind(chart)), user_prompt(chart, cards, dirs, focus)
+    return chart, cards, dirs, persona, system_prompt(persona, chart.system, chart_kind(chart), is_minor(chart)), user_prompt(chart, cards, dirs, focus)
 
 
 def _finish(chart: ChartData, cards: list[Card], dirs: list[Direction], persona: Persona, res: llm.LLMResult,
             focus: str | None = None) -> Reading:
     from fortune.reading.checks import run_checks
-    sections = parse_sections(res.text, dirs, chart.system, chart_kind(chart))
+    sections = parse_sections(res.text, dirs, chart.system, chart_kind(chart), is_minor(chart))
     r = Reading(system=chart.system, system_zh=chart.system_zh, subject=chart.subject, persona=persona.name,
                 sections=sections, disclaimer=persona.disclaimer, raw_text=res.text,
                 cost_usd=res.cost_usd, backend=res.backend, model=res.model, byok=res.byok,
