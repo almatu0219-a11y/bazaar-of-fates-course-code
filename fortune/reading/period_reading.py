@@ -162,7 +162,7 @@ def parse(text: str, dirs: list[Direction], system: str, kind: str, span: bool =
     from fortune.reading.report import Section, _split_by_titles
     secs = sections(system, kind, span, minor)
     dmap = {d.key: d for d in dirs}
-    split = lambda s: [x.strip() for x in re.split(r"[,，、\s]+", s) if x.strip() and x.strip() != "無"]  # noqa: E731
+    from fortune.reading.report import split_ids as split
     found: dict[str, Any] = {}
     for key, body in _split_by_titles(text, {t: k for k, t in secs}):
         if key in found:

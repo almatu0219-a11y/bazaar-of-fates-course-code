@@ -79,6 +79,13 @@ def _split_by_titles(text: str, title_to_key: dict[str, str]) -> list[tuple[str,
     return [(k, "\n".join(lines)) for k, lines in out]
 
 
+def split_ids(s: str) -> list[str]:
+    """「依據」「知識卡」那一行切成 id：先拿掉 AI 順手加的括號說明「（天機化忌）」、方括號與反引號，再依逗號、頓號、空白切開。"""
+    s = re.sub(r"[（(][^）)]*[）)]", " ", s)
+    s = re.sub(r"[\[\]`【】「」]", " ", s)
+    return [x.strip() for x in re.split(r"[,，、;；\s]+", s) if x.strip() and x.strip() != "無"]
+
+
 def parse_sections(text: str, dirs: list[Direction], system: str = "bazi", kind: str | None = None, minor: bool = False) -> list[Section]:
     """把「## 標題 / 方向：/ 內文 / 依據：/ 知識卡：」解析成 Section。缺段就補空段並標示。"""
     sections = sections_for(system, kind, minor)
@@ -95,7 +102,7 @@ def parse_sections(text: str, dirs: list[Direction], system: str = "bazi", kind:
         content = re.sub(r"^(方向|依據|知識卡)[：:].*$", "", body, flags=re.M).strip()
         content = re.sub(r"^\s*#{1,6}\s*", "", content, flags=re.M)      # 段內小標題的 # 拿掉，只留文字
         content = re.sub(r"\n{3,}", "\n\n", content)
-        split = lambda s: [x.strip() for x in re.split(r"[,，、\s]+", s) if x.strip() and x.strip() != "無"]  # noqa: E731
+        split = split_ids
         found[key] = Section(
             key=key, title=titles[key],
             direction=direction.group(1) if direction else dmap[key].direction,

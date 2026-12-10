@@ -138,7 +138,9 @@ def user_prompt(bz: ChartData, zw: ChartData, cards: list[Card], db: list[Direct
 
 # ---------------------------------------------------------------- 解析
 _SUB = re.compile(r"^\s*#{0,6}\s*[*_]*\s*(八字看法|紫微看法|合參)\s*[*_]*\s*[：:]?\s*[*_]*\s*$")
-_SPLIT_IDS = lambda s: [x.strip() for x in re.split(r"[,，、\s]+", s) if x.strip() and x.strip() != "無"]  # noqa: E731
+def _SPLIT_IDS(s: str) -> list[str]:   # noqa: N802
+    from fortune.reading.report import split_ids
+    return split_ids(s)
 
 
 def parse(text: str, db: list[Direction], dz: list[Direction], kind: str | None, minor: bool = False):

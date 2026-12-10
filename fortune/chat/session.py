@@ -354,7 +354,7 @@ def _chat_system(sess: dict[str, Any], persona) -> tuple[str, str]:
 def _parse_tail(text: str) -> tuple[list[str], list[str]]:
     m1 = re.search(r"依據[：:]\s*(.*)", text)
     m2 = re.search(r"知識卡[：:]\s*(.*)", text)
-    split = lambda s: [x.strip() for x in re.split(r"[,，、\s]+", s) if x.strip() and x.strip() != "無"]  # noqa: E731
+    from fortune.reading.report import split_ids as split
     return (split(m1.group(1)) if m1 else []), (split(m2.group(1)) if m2 else [])
 
 

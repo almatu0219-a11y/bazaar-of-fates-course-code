@@ -76,3 +76,11 @@ def test_ai_prompt_has_no_name_or_place():
     assert "阿美姐" not in hp and "台中" not in hp
     co = _B(name="耀盛", kind="company", birth_date="2020-10-15", birth_time="09:00", gender="male")
     assert "命主：本公司" in _up(_cast("bazi", co), [], _dirs(_cast("bazi", co)))
+
+
+def test_evidence_line_tolerates_ai_annotations():
+    """AI 在依據行順手加括號說明、方括號、反引號時，仍切得出正確的 id（真的不存在的 id 照樣會被查核標出）。"""
+    from fortune.reading.report import split_ids
+    assert split_ids("ziwei.palace.命宮（天機化忌）, [ziwei.feihua.夫妻宮]、`bazi.day_master`；無") == \
+        ["ziwei.palace.命宮", "ziwei.feihua.夫妻宮", "bazi.day_master"]
+    assert split_ids("夫妻宮天機化忌") == ["夫妻宮天機化忌"]
