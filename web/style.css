@@ -1036,3 +1036,12 @@ input:focus, select:focus { outline: none; border-color: var(--gold); box-shadow
 .stat-table tr.stat-detail { cursor: default; }
 .stat-items { margin: 4px 0; padding-left: 18px; text-align: left; font-size: 0.8rem; }
 .stat-table td.sig { min-width: 11em; }
+
+/* 語音輸入 🎤（瀏覽器支援才出現） */
+.voice-btn, .inline-form .voice-btn, .ask-form .voice-btn { padding: 4px 10px; min-width: 2.4em; flex: 0 0 auto; width: auto; }
+.voice-btn.listening { background: #c0392b; color: #fff; border-color: #c0392b; animation: voice-pulse 1.2s ease-in-out infinite; }
+@keyframes voice-pulse { 50% { opacity: .6; } }
+.voice-note { flex-basis: 100%; color: #c0392b; }
+.voice-note[hidden] { display: none; }
+.voice-wrap { display: flex; gap: 8px; align-items: center; }
+.voice-wrap > input { flex: 1 1 auto; min-width: 0; }
