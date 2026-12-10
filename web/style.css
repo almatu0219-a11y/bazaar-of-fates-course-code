@@ -1046,3 +1046,19 @@ input:focus, select:focus { outline: none; border-color: var(--gold); box-shadow
 .pro-ref .note { color: var(--ink-soft); margin-top: 2px; }
 .pro-ref .meta { color: var(--ink-mute); font-size: 0.72rem; }
 @media print { .pro-ref:not([open]) { display: none; } }
+
+/* 依據相關性：只提醒（黃色），不算不通過 */
+.check.warn { color: #d4a72c; border-color: #d4a72c; }
+.relevance-notes li { color: var(--ink-soft); }
+.relevance-notes code { color: #d4a72c; }
+
+/* 點宮看宮干飛化 */
+.palace.flyable { cursor: pointer; }
+.palace.fly-src { outline: 2px solid var(--gold); outline-offset: -2px; }
+.palace.fly-hit { box-shadow: inset 0 0 0 1px var(--gold); }
+.palace.fly-clash { box-shadow: inset 0 0 0 1px var(--cinnabar); }
+.palace { position: relative; }
+.fly-badge { display: inline-block; margin: 2px 2px 0 0; padding: 0 5px; border-radius: 4px; font-size: 0.72rem; font-weight: 600; border: 1px solid transparent; }
+.fly-badge.clash { color: var(--cinnabar); border: 1px dashed var(--cinnabar); background: transparent; }
+.fly-line { margin-top: 6px; font-size: 0.8rem; color: var(--gold); line-height: 1.5; }
+.fly-line[hidden] { display: none; }

@@ -393,8 +393,12 @@ def ziwei_chart(birth: BirthInput, *, today: date | None = None, years_ahead: in
                                    + ("；破格：x-iztro 標記的破格／加殺平常條件成立，格照報、力量打折" if any(pt.get("broken") for pt in hits) else ""),
                               how=geju_how))
     pal_payload = []
-    for p in c.palaces:
+    from fortune.ziwei import feixing as _FX2
+    for bi, p in enumerate(c.palaces):
         d = p.as_dict()
+        # 宮干飛化（畫面點宮看飛化用；和給 AI 的飛化事實同一套計算）：{化祿: {star, to(地支)}, …}
+        d["fly"] = {h: {"star": s, "to": Z.BRANCHES[t] if t is not None else None}
+                    for h, s, t in _FX2.flies(c.palaces, bi, school.ziwei.sihua_variant)}
         d["changsheng"] = getattr(p, "changsheng", None)
         d["boshi"] = getattr(p, "boshi", None)
         d["adjective_stars"] = list(p.minor)          # 雜曜：本引擎自己排（x-iztro 只拿來互證）

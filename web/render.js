@@ -464,7 +464,8 @@ function renderPalace(p, lifeBranch, chart, { compact = false } = {}) {
   const star = (s) => starWithHua(s, p.hua, huaAlts, bright, zi);
   const adj = Array.isArray(p.adjective_stars) ? p.adjective_stars.filter(Boolean) : [];
   const shown = adj, rest = [];          // 雜曜全部列出（使用者要求照文墨天機都填入），小字排在吉煞星下面
-  return el('div', { class: `palace${isLife ? ' life' : ''}`, style: `grid-row:${row};grid-column:${col}` },
+  return el('div', { class: `palace${isLife ? ' life' : ''}${p.fly ? ' flyable' : ''}`, style: `grid-row:${row};grid-column:${col}`, 'data-branch': p.branch,
+    title: p.fly ? '點這一宮看宮干飛化；再點一次取消' : null },
     el('div', { class: 'p-head' },
       el('span', { class: 'p-name', text: p.name }, schoolMark(chart, isLife ? ['ziwei.life_palace', `ziwei.palace.${p.name}`] : `ziwei.palace.${p.name}`)),
       el('span', { class: 'p-gz', text: p.gz || `${p.stem || ''}${p.branch}` })),
@@ -602,7 +603,8 @@ function renderZiweiGrid(chart, { compact = false } = {}) {
   const row = (...pairs) => el('div', { class: 'row' }, pairs.filter(([, v]) => v != null && v !== '').map(([k, v, id]) => el('span', {}, el('b', { text: k }, id && schoolMark(chart, id)), v)));
   const huaAlts = huaAltTitles(chart);
   const huaTag = (h) => el('span', { class: `hua hua-${h}${huaAlts['化' + h] ? ' alt' : ''}`, text: h, title: huaAlts['化' + h] || null });
-  return el('div', { class: 'ziwei-wrap' }, el('div', { class: `ziwei-grid${compact ? ' compact' : ''}` },
+  const flyLine = el('div', { class: 'fly-line', hidden: true });
+  const grid = el('div', { class: `ziwei-grid${compact ? ' compact' : ''}` },
     (p.palaces || []).map((pl) => renderPalace(pl, p.life_branch, chart, { compact })),
     el('div', { class: 'ziwei-center' },
       el('div', { class: 'who', text: (chart.birth && chart.birth.name) || '命主' }),
@@ -613,9 +615,53 @@ function renderZiweiGrid(chart, { compact = false } = {}) {
       laiyin && row(['來因宮', `${laiyin.name}（${laiyin.gz || laiyin.stem + laiyin.branch}）`, 'ziwei.laiyin_palace']),
       cur && row(['目前大限', cur.value, 'ziwei.daxian.current']),
       el('div', { class: 'hint' }, huaTag('祿'), ' ', huaTag('權'), ' ', huaTag('科'), ' ', huaTag('忌'), ' 生年四化', schoolMark(chart, ['ziwei.hua.化祿', 'ziwei.hua.化權', 'ziwei.hua.化科', 'ziwei.hua.化忌']), '・', el('span', { class: 'lucky', text: '吉星' }), '・', el('span', { class: 'unlucky', text: '煞星' })),
+      (p.palaces || []).some((x) => x.fly) && el('div', { class: 'hint fly-hint', text: '點任一宮，看它的宮干飛化（祿權科忌飛到哪、忌沖哪）' }),
+      flyLine,
       renderPatterns(p.enrich),
-    ),
-  ));
+    ));
+  bindFly(grid, p.palaces || [], flyLine);
+  return el('div', { class: 'ziwei-wrap' }, grid);
+}
+
+/** 點宮看宮干飛化（使用者 2026-12-10）：在落點宮標祿權科忌、在忌沖的宮標「沖」；再點同一宮取消。資料是後端的 palaces[].fly。 */
+function bindFly(grid, palaces, line) {
+  const byBranch = Object.fromEntries(palaces.map((x) => [x.branch, x]));
+  let current = null;
+  const clear = () => {
+    grid.querySelectorAll('.fly-badge').forEach((n) => n.remove());
+    grid.querySelectorAll('.fly-src, .fly-hit, .fly-clash').forEach((n) => n.classList.remove('fly-src', 'fly-hit', 'fly-clash'));
+    line.hidden = true; line.textContent = '';
+  };
+  grid.addEventListener('click', (e) => {
+    const cell = e.target.closest('.palace.flyable');
+    if (!cell || !grid.contains(cell)) return;
+    const b = cell.dataset.branch;
+    clear();
+    if (current === b) { current = null; return; }
+    current = b;
+    const src = byBranch[b];
+    cell.classList.add('fly-src');
+    const parts = [];
+    for (const h of ['化祿', '化權', '化科', '化忌']) {
+      const f = (src.fly || {})[h];
+      if (!f) continue;
+      const k = h.slice(-1);
+      if (!f.to) { parts.push(`${k}：${f.star}（不在盤上）`); continue; }
+      const dest = grid.querySelector(`.palace[data-branch="${f.to}"]`);
+      const self = f.to === b;
+      if (dest) { dest.classList.add('fly-hit'); dest.append(el('span', { class: `fly-badge hua-${k}`, text: self ? `自${k}` : `${k}入`, title: `${src.name}（${src.stem}干）${f.star}${h}${self ? '：自化' : `入${byBranch[f.to].name}`}` })); }
+      let txt = `${k}→${self ? '本宮（自化）' : byBranch[f.to].name}（${f.star}）`;
+      if (k === '忌') {
+        const ob = BRANCHES12[(BRANCHES12.indexOf(f.to) + 6) % 12];
+        const od = grid.querySelector(`.palace[data-branch="${ob}"]`);
+        if (od) { od.classList.add('fly-clash'); od.append(el('span', { class: 'fly-badge clash', text: '沖', title: `${src.name}飛忌入${byBranch[f.to].name}，沖${byBranch[ob].name}` })); }
+        txt += `，沖${byBranch[ob].name}`;
+      }
+      parts.push(txt);
+    }
+    line.textContent = `${src.name}（${src.stem}干）飛化：${parts.join('；')}。再點一次取消。`;
+    line.hidden = false;
+  });
 }
 
 /** 盤面標示說明：框線顏色分派別（各派通用／三合派／飛星派），字色是祿權科忌。範例用的就是盤上同一套樣式 */
@@ -769,10 +815,16 @@ function renderChecks(checks) {
   const names = { chart_check: '命盤對照', citation_check: '引用查核', boundary_check: '邊界查核', consistency_check: '一致性' };
   const entries = Object.entries(checks).filter(([k, v]) => k.endsWith('_check') && v && typeof v === 'object');
   const issues = entries.flatMap(([k, v]) => (v.issues || []).map((i) => ({ check: names[k] || k, ...i })));
+  const rel = checks.relevance;                    // 依據相關性：只提醒，不算不通過（使用者 2026-12-10）
+  const relNotes = (rel && rel.issues) || [];
   return el('div', { class: 'card' },
     el('div', { class: 'checks' },
       entries.map(([k, v]) => el('span', { class: `check ${v.ok ? 'ok' : 'bad'}`, text: `${v.ok ? '✓' : '✗'} ${names[k] || k}` })),
+      rel && el('span', { class: `check ${relNotes.length ? 'warn' : 'ok'}`, title: '每段的依據有沒有對到段落主題；只提醒，不算不通過',
+        text: relNotes.length ? `⚠ 依據相關：${relNotes.length} 則提醒` : '✓ 依據相關' }),
       el('span', { class: 'check-summary', text: checks.summary || (checks.passed ? '全部通過' : '有未通過項目') })),
+    relNotes.length > 0 && el('ul', { class: 'issues relevance-notes' }, relNotes.map((i) => el('li', {},
+      el('code', { text: '提醒' }), `　段落「${i.title || i.section}」　${i.rule}`))),
     issues.length > 0 && el('ul', { class: 'issues' }, issues.map((i) => el('li', {},
       el('code', { text: i.check }), i.section ? `　段落「${i.section}」` : '', i.sentence ? `　句子：「${i.sentence}」` : '', i.rule ? `　規則：${i.rule}` : '',
       (!i.section && !i.sentence && !i.rule) ? '　' + JSON.stringify(i) : ''))));

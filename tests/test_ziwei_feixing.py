@@ -71,3 +71,13 @@ def test_check_flags_wrong_fly():
     flow = K._fly_issues(S, "x", "流年夫妻宮飛忌入財帛宮。", v)     # 流年宮名不核對
     assert ok == [] and flow == []
     assert bad and bad[0]["rule"] == "夫妻宮飛忌是入官祿宮，不是財帛宮"
+
+
+def test_payload_fly_matches_facts():
+    """畫面點宮看飛化（palaces[].fly）和給 AI 的飛化事實同一套。"""
+    c = _c()
+    pal = {p["name"]: p for p in c.payload["palaces"]}
+    br = {p["branch"]: p["name"] for p in c.payload["palaces"]}
+    f = pal["夫妻宮"]["fly"]
+    assert (f["化祿"]["star"], br[f["化祿"]["to"]]) == ("武曲", "子女宮")
+    assert br[f["化忌"]["to"]] == "官祿宮" and f["化科"]["to"] == pal["夫妻宮"]["branch"]

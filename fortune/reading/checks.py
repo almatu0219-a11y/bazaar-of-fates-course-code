@@ -459,11 +459,75 @@ def hecan_checks(reading: "Reading", bazi: ChartData, ziwei: ChartData) -> dict[
     cb = boundary_check(reading, bazi)
     passed = sum(1 for c in (chk, cit, cb) if c["ok"])
     return {"passed": passed == 3, "chart_check": chk, "citation_check": cit, "boundary_check": cb,
+            "relevance": relevance_check(reading, {"bazi": bazi, "ziwei": ziwei}),
             "summary": f"{passed}/3 通過（八字看法對八字盤、紫微看法對紫微盤、合參兩張都對）"}
+
+
+# ---------------------------------------------------------------- 依據相關性（使用者 2026-12-10：只提醒、不算不通過）
+# 內文改成生活化後，查核改看「依據」：每段至少要引用一條和段落主題相關的事實，對不上就列提醒（可能張冠李戴）。
+# 紫微：依據的 id、標籤或內容提到該宮名就算相關；八字：看事實 id 的種類。
+_ZW_TOPIC = {"overview": ("命宮",), "personality": ("命宮", "身宮"), "career": ("官祿宮",), "love": ("夫妻宮",), "wealth": ("財帛宮",)}
+_BZ_TOPIC = {"overview": ("day_master", "strength", "dayun", "favourable", "pattern", "tiaohou", "yongshen"),
+             "personality": ("day_master", "gods", "god", "pillar", "strength", "pattern"),
+             "career": ("gods", "god", "favourable", "pattern", "pillar", "yongshen"),
+             "love": ("gods", "god", "day_master", "pillar", "relations", "shensha"),
+             "wealth": ("gods", "god", "favourable", "yongshen", "pattern"),
+             "year": ("liunian", "liuyue", "dayun")}
+_TIME_PREFIX = {"ziwei": ("ziwei.liunian.", "ziwei.overlay.", "ziwei.layer.", "ziwei.liuyue.", "ziwei.liuri.", "ziwei.xiaoxian.", "ziwei.span"),
+                "bazi": ("bazi.liunian.", "bazi.liuyue.", "bazi.liuri.", "bazi.dayun.", "bazi.span")}
+
+
+def _relevant(system: str, key: str, evidence: list[str], facts: dict, period: bool) -> str | None:
+    """這段的依據有沒有一條跟主題相關；不相關回傳「缺什麼」的說明，相關或不檢查回 None。"""
+    if not evidence:
+        return None                                  # 沒依據另由引用核對標出
+    if (key == "year" and not period) or (key == "overview" and period):
+        if any(e.startswith(_TIME_PREFIX[system]) for e in evidence):
+            return None
+        return "流年（或這段時間）的依據" if key == "year" else "這段時間的流月／流日依據"
+    if period:
+        return None                                  # 指定時段多引用整月、整天的事實（涵蓋各宮），只查「整體」段有沒有時段依據
+    if system == "ziwei":
+        want = _ZW_TOPIC.get(key)
+        if not want:
+            return None
+        def text(e: str) -> str:
+            f = facts.get(e)
+            return e + ((f.label + f.value) if f else "")
+        if key == "personality" and any(e in ("ziwei.life_palace", "ziwei.body_palace") for e in evidence):
+            return None
+        if any(w in text(e) for e in evidence for w in want):
+            return None
+        return "、".join(want) + "相關的依據"
+    if system == "bazi":
+        want = _BZ_TOPIC.get(key)
+        if not want or any(e.split(".")[1] in want for e in evidence if "." in e):
+            return None
+        return "和這段主題相關的八字依據（例如十神、日主、喜用）"
+    return None
+
+
+def relevance_check(reading: "Reading", charts: dict[str, ChartData]) -> dict[str, Any]:
+    """依據相關性：只列提醒，不影響「通過」與否。charts：{"bazi": 盤, "ziwei": 盤}（單系統解讀只給一張）。"""
+    facts = {f.id: f for c in charts.values() if c for f in c.facts}
+    period = bool(getattr(reading, "period", ""))
+    notes = []
+    for s in reading.sections:
+        groups = [(p["key"], p.get("title", ""), p.get("evidence") or []) for p in s.parts if p["key"] in ("bazi", "ziwei")] \
+            if s.parts else [(reading.system, "", s.evidence)]
+        for system, part, ev in groups:
+            if system not in ("bazi", "ziwei"):
+                continue
+            miss = _relevant(system, s.key, ev, facts, period)
+            if miss:
+                notes.append({"section": s.key, "title": s.title + (f"・{part}" if part else ""),
+                              "rule": f"這段沒有引用{miss}，可能張冠李戴，請點開「專業對照」核對"})
+    return {"ok": not notes, "issues": notes, "label": "依據相關（只提醒）"}
 
 
 def run_checks(reading: "Reading", chart: ChartData) -> dict[str, Any]:
     cc, ci, cb = chart_check(reading, chart), citation_check(reading, chart), boundary_check(reading, chart)
     passed = sum(1 for c in (cc, ci, cb) if c["ok"])
     return {"passed": passed == 3, "chart_check": cc, "citation_check": ci, "boundary_check": cb,
+            "relevance": relevance_check(reading, {chart.system: chart}),
             "summary": f"{passed}/3 通過（一致性另以 /api/consistency 檢查）"}
