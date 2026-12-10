@@ -84,3 +84,16 @@ def test_evidence_line_tolerates_ai_annotations():
     assert split_ids("ziwei.palace.命宮（天機化忌）, [ziwei.feihua.夫妻宮]、`bazi.day_master`；無") == \
         ["ziwei.palace.命宮", "ziwei.feihua.夫妻宮", "bazi.day_master"]
     assert split_ids("夫妻宮天機化忌") == ["夫妻宮天機化忌"]
+
+
+def test_ziwei_palace_reading_order():
+    """使用者 2026-12-10：看宮順序 本宮 → 對宮 → 三合 → 暗合 → 四化 → 飛星（解讀與對話都有）。"""
+    from fortune.chat import session
+    from fortune.birth import BirthInput
+    order = "①本宮"
+    zw = system_prompt(load_persona(), "ziwei")
+    i = [zw.index(k) for k in ("①本宮", "②對宮", "③三合兩宮", "④暗合宮", "⑤四化", "⑥飛星")]
+    assert i == sorted(i)
+    assert order not in system_prompt(load_persona(), "bazi")
+    sess = session.start_session(BirthInput(birth_date="1990-06-15", birth_time="10:00", gender="female"))
+    assert order in session._chat_system(sess, load_persona())[0]
