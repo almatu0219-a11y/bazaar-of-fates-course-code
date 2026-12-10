@@ -187,7 +187,9 @@ def health_facts(c, cur, year: int, variant: str, *, company: bool = False, next
     def health_lines(p, ji_stars: set[str]) -> list[str]:
         major = p.major
         borrow = ""
-        if not major:
+        if not major and Z.borrow_blockers(p):               # 使用者流派：空宮有四煞或文昌、文曲就不借對宮
+            borrow = f"空宮，內有{'、'.join(Z.borrow_blockers(p))}，不借對宮"
+        elif not major:
             opp = at[(Z.BRANCHES.index(p.branch) + 6) % 12]
             major, borrow = opp.major, f"空宮，借對宮{opp.name}"
         hs = [s for s in major if s in STAR_HEALTH] + [s for s in ji_stars if s in STAR_HEALTH and s not in major]

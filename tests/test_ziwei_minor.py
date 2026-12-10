@@ -60,3 +60,10 @@ def test_check_flags_borrowing_a_blocked_palace():
     bad = Reading(system="ziwei", system_zh="紫微斗數", subject="x", persona="p", disclaimer="",
                   sections=[Section(key="wealth", title="財運", text="財帛宮是空宮，借對宮的天機巨門來看。")])
     assert any("不借對宮" in i["rule"] for i in chart_check(bad, chart)["issues"])
+
+
+def test_health_does_not_borrow_blocked_empty_palace():
+    from datetime import date
+    c = cast("ziwei", BirthInput(birth_date="1972-01-20", birth_time="18:10", gender="male"), today=date(2026, 12, 10))
+    notes = " ".join(f.note for f in c.facts if f.group == "健康")
+    assert "空宮，內有陀羅，不借對宮" in notes
