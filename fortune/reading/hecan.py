@@ -254,7 +254,8 @@ def _finish(bz, zw, db, dz, persona, res: llm.LLMResult, focus):
     r.checks = hecan_checks(r, bz, zw)
     if kind != "company" and wants_health(focus):
         r.health = reminders(zw.facts)
-    return r
+    from fortune.reading.report import attach_evidence
+    return attach_evidence(r, bz, zw)
 
 
 def make_hecan(birth: BirthInput, *, focus: str | None = None, today: date | None = None, school=None) -> tuple[Any, ChartData]:

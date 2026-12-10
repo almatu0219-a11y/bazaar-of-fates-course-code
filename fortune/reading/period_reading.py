@@ -238,7 +238,8 @@ def _finish(chart: ChartData, period: Period, dirs, persona, res: llm.LLMResult,
     r.checks = run_checks(r, chart)
     if chart.system == "ziwei" and kind != "company" and wants_health(focus):
         r.health = reminders(chart.facts)
-    return r
+    from fortune.reading.report import attach_evidence
+    return attach_evidence(r, chart)
 
 
 def make_period_reading(system: str, birth: BirthInput, period_s: str, *, focus: str | None = None, school=None) -> tuple[Any, ChartData]:

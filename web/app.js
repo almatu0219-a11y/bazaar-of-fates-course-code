@@ -1382,6 +1382,26 @@ function evidenceBar(evidence, cards) {
   return bar;
 }
 
+/**
+ * 專業對照（使用者 2026-12-10）：內文是生活化的說法，這裡一次列出這段引用的所有專業事實，方便交叉驗證。
+ * ids：事實 id 陣列；who(id)：合盤／合參時標示是誰或哪個系統（可省略）。
+ */
+function proRef(ids, charts, who) {
+  const uniq = [...new Set(ids || [])];
+  if (!uniq.length || !charts) return null;
+  const found = uniq.map((id) => [id, findFact(id, charts)]);
+  const ok = found.filter(([, f]) => f);
+  const missing = found.length - ok.length;
+  return el('details', { class: 'pro-ref' },
+    el('summary', { text: `專業對照（${ok.length} 條${missing ? `，${missing} 條找不到` : ''}）` }),
+    el('ul', {}, ok.map(([id, f]) => el('li', {},
+      who && who(id) && el('span', { class: 'meta', text: who(id) + '・' }),
+      el('b', { text: f.label }), '：', f.value,
+      f.note && el('div', { class: 'note', text: f.note }),
+      el('div', { class: 'meta', text: id })))),
+    missing > 0 && el('p', { class: 'hint', text: `找不到的：${found.filter(([, f]) => !f).map(([id]) => id).join('、')}（AI 引用了盤上沒有的事實，查核也會標出）` }));
+}
+
 
 // ------------------------------------------------------------------ 解讀
 
@@ -1390,7 +1410,7 @@ const OFFLINE_TEXT = '⚠ 這是離線示範內容，不是 AI 解讀（由程�
 const offlineBanner = (r) => (r && r.backend === 'mock') ? el('p', { class: 'notice error offline-banner', text: OFFLINE_TEXT }) : null;
 
 function renderReading(reading) {
-  const charts = [state.charts[reading.system], state.charts.bazi, state.charts.ziwei];
+  const charts = [{ facts: reading.evidence_facts || [] }, state.charts[reading.system], state.charts.bazi, state.charts.ziwei];   // 解讀附帶的事實優先（指定時段的流月、流日不在畫面的盤上）
   const area = clear($('#reading-area'));
   const cost = costLine(reading);
   // 流派：解讀本身帶 school 最準；沒有就用這張盤排盤時回傳的，再沒有就用送出時選的
@@ -1429,7 +1449,8 @@ function hecanCard(s, charts) {
     (s.parts || []).map((p) => el('div', { class: `hecan-part part-${p.key}` },
       el('h4', { text: p.title }),
       el('p', { class: 'text', text: p.text }),
-      charts && evidenceBar((p.evidence || []).map(chip), p.key === 'hecan' ? s.cards : []))));
+      charts && evidenceBar((p.evidence || []).map(chip), p.key === 'hecan' ? s.cards : []),
+      charts && proRef(p.evidence, charts))));
 }
 
 /** 六段解讀卡片（解讀分頁與問事分頁共用）；charts 給依據 chip 查事實用，問事紀錄沒有盤就不列依據 */
@@ -1437,7 +1458,8 @@ function sectionCards(sections, charts) {
   return (sections || []).map((s) => (Array.isArray(s.parts) && s.parts.length) ? hecanCard(s, charts) : el('div', { class: `card section dir-${s.direction || '平'}` },
     el('h3', {}, s.title || s.key, s.direction === '' ? null : el('span', { class: `dir dir-tag-${s.direction || '平'}`, text: s.direction || '—' })),
     el('p', { class: 'text', text: s.text }),
-    charts && evidenceBar((s.evidence || []).map((id) => ({ key: id, label: factLabel(id, charts), resolve: () => findFact(id, charts) })), s.cards)));
+    charts && evidenceBar((s.evidence || []).map((id) => ({ key: id, label: factLabel(id, charts), resolve: () => findFact(id, charts) })), s.cards),
+    charts && proRef(s.evidence, charts)));
 }
 
 /** 換了人重新排盤：上一個人的解讀、同盤問三次結果清掉，免得看錯人 */
@@ -1755,6 +1777,9 @@ function chatChecks(c) {
     dropped.length > 0 && el('div', { class: 'dropped', text: `AI 引用了 ${dropped.length} 個不存在的依據，已略過。` }));
 }
 
+/** 對話回答查事實的順序：回答附帶的事實（重算年份、指定日期的流月流日不在畫面的盤上）→ 八字盤 → 紫微盤 */
+const chatCharts = (extra) => [{ facts: extra.evidence_facts || [] }, state.charts.bazi, state.charts.ziwei];
+
 function chatMessage(role, text, extra = {}) {
   const win = $('#chat-window');
   const node = el('div', { class: `msg ${role}` },
@@ -1769,8 +1794,9 @@ function chatMessage(role, text, extra = {}) {
       basis: resolveBasis(extra.evidence || [], [{ facts: extra.evidence_facts || [] }, state.charts.bazi, state.charts.ziwei]), source: '對話',
       snapshot: `問：${extra.question}\n\n答（${new Date().toISOString().slice(0, 10)}）：\n${text}`.slice(0, SNAPSHOT_MAX) })),
     (extra.evidence || extra.cards) && evidenceBar(
-      (extra.evidence || []).map((id) => ({ key: id, label: factLabel(id, [state.charts.bazi, state.charts.ziwei]), resolve: () => findFact(id, [state.charts.bazi, state.charts.ziwei]) })),
-      extra.cards));
+      (extra.evidence || []).map((id) => ({ key: id, label: factLabel(id, chatCharts(extra)), resolve: () => findFact(id, chatCharts(extra)) })),
+      extra.cards),
+    hasItems(extra.evidence) && proRef(extra.evidence, chatCharts(extra)));
   win.append(node);
   win.scrollTop = win.scrollHeight;
   return node;

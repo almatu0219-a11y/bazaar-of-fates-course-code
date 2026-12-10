@@ -122,3 +122,17 @@ def test_hecan_follows_both_orders():
     assert "①本宮" in p and "①日主" in p
     i = [p.index(k) for k in ("①天生個性與底氣", "②需要的平衡", "③做事模式", "④運勢與前因後果")]
     assert i == sorted(i)
+
+
+def test_readings_carry_evidence_facts():
+    """專業對照：解讀附帶引用事實的內容（指定時段的流月、流日不在畫面的盤上，也要查得到）。"""
+    from datetime import date as _d
+    from fortune.birth import BirthInput as _B
+    from fortune.reading.report import make_reading
+    b = _B(birth_date="1985-11-02", birth_time="10:30", gender="male")
+    for system, period in (("ziwei", None), ("ziwei", "2027-03"), ("bazi", "2027-03-15"), ("hecan", None)):
+        r, _ = make_reading(system, b, today=_d(2026, 12, 10), period=period)
+        cited = {e for s in r.sections for e in s.evidence + [x for p in s.parts for x in (p.get("evidence") or [])]}
+        got = {f["id"] for f in r.evidence_facts}
+        assert got and got <= cited and all(f["label"] and "value" in f for f in r.evidence_facts)
+        assert cited - got == set()                    # 離線示範只引用盤上有的事實：全部都要帶上

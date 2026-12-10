@@ -55,6 +55,17 @@ class Reading(BaseModel):
     health: list[dict[str, Any]] = Field(default_factory=list)   # 紫微健康提醒（程式依自訂健康表判定，不靠 AI）
     period: str = ""                                          # 指定時段解讀才有：2027-03 或 2027-03-15（國曆）
     period_text: str = ""                                     # 給人看的時段，例如「國曆 2027/03/15」
+    # 引用到的事實內容（專業對照用）：指定時段的流月、流日、三層疊宮等不在畫面上的命盤裡，一併回傳才查得到
+    evidence_facts: list[dict[str, Any]] = Field(default_factory=list)
+
+
+def attach_evidence(r: "Reading", *charts: ChartData) -> "Reading":
+    """把各段（含合參三小段）引用的事實 id 對到盤上的內容，存進 r.evidence_facts；找不到的 id 不列（查核另外會標）。"""
+    by_id = {f.id: f for c in charts if c for f in c.facts}
+    ids = [e for s in r.sections for e in s.evidence + [x for p in s.parts for x in (p.get("evidence") or [])]]
+    r.evidence_facts = [{"id": i, "label": by_id[i].label, "value": by_id[i].value, "note": by_id[i].note or "", "how": by_id[i].how or ""}
+                        for i in dict.fromkeys(ids) if i in by_id]
+    return r
 
 
 # ---------------------------------------------------------------- 解析固定格式
@@ -408,7 +419,7 @@ def _finish(chart: ChartData, cards: list[Card], dirs: list[Direction], persona:
     from fortune.ziwei.health import reminders, wants_health
     if chart.system == "ziwei" and wants_health(focus):       # 完整解讀，或問題和健康／流年有關：一定附上
         r.health = reminders(chart.facts)
-    return r
+    return attach_evidence(r, chart)
 
 
 def make_reading(system: str, birth: BirthInput, *, focus: str | None = None, today: date | None = None, school=None,

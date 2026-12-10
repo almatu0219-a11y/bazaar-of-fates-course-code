@@ -1036,3 +1036,13 @@ input:focus, select:focus { outline: none; border-color: var(--gold); box-shadow
 .stat-table tr.stat-detail { cursor: default; }
 .stat-items { margin: 4px 0; padding-left: 18px; text-align: left; font-size: 0.8rem; }
 .stat-table td.sig { min-width: 11em; }
+
+/* 專業對照：一次列出這段引用的專業事實（內文生活化，術語在這裡交叉驗證） */
+.pro-ref { margin-top: 8px; font-size: 0.85rem; }
+.pro-ref > summary { cursor: pointer; color: var(--gold); letter-spacing: 0.05em; }
+.pro-ref ul { list-style: none; margin: 6px 0 0; padding: 0; }
+.pro-ref li { margin: 0 0 6px; padding: 6px 10px; border-left: 2px solid var(--gold); background: rgba(0,0,0,0.12); border-radius: 0 6px 6px 0; }
+.pro-ref li b { color: var(--gold); font-weight: 600; }
+.pro-ref .note { color: var(--ink-soft); margin-top: 2px; }
+.pro-ref .meta { color: var(--ink-mute); font-size: 0.72rem; }
+@media print { .pro-ref:not([open]) { display: none; } }
