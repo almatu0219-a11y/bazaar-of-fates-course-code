@@ -328,6 +328,8 @@ def _chat_system(sess: dict[str, Any], persona) -> tuple[str, str]:
              "- 只根據盤面事實與知識卡回答；程式算得出來的不要自己算，需要某年流年就呼叫 recast_year，問到某個月、某一天或一段期間（出國、搬家、計畫）就把日期換成國曆再呼叫 recast_date（流月、流日不要自己算；期間會逐日或逐月列出，問到車關、出行安全時只能依那些事實提醒，不可預言出事），問到紫微大限、這十年就呼叫 recast_daxian，需要名詞解釋就呼叫 lookup_card。\n"
              f"- 不談{persona.avoid({'醫療': '醫療', '投資': '投資標的', '法律': '法律結論', '生死': '生死'})}；不用「保證」「一定」。資料不足就說資料不足。\n"
              "- 內文不要夾帶任何 id；只在回答末尾用一行「依據：id, id」列出用到的事實 id，再一行「知識卡：id」列出用到的卡，沒有就寫無。繁體中文，400 字內。")
+    from fortune.reading.prompt import PLAIN_RULE         # 生活化：內文不寫術語，專業根據放在「依據」
+    fixed += "\n" + PLAIN_RULE.rstrip("\n")
     for name, c in _charts(sess).items():                 # 公司盤：八字、紫微各加一條公司規則
         if (c.birth or {}).get("kind") == "company" and company_rule(name):
             fixed += "\n" + company_rule(name)

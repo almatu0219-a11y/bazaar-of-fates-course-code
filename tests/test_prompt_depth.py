@@ -7,8 +7,8 @@ from fortune.reading.prompt import system_prompt
 def test_longer_sections_and_four_steps():
     sp = system_prompt(load_persona(), "bazi")
     assert "300–500 字" in sp and "120–200" not in sp
-    assert "白話結論" in sp and "盤面分析" in sp and "時間點" in sp and "具體建議" in sp
-    assert "括號附白話解釋" in sp
+    assert "結論 → 原因 → 時間點 → 具體建議" in sp
+    assert "括號附白話解釋" not in sp and "內文不要出現命理術語" in sp     # 生活化：術語只放在依據
 
 
 def test_depth_rule_per_system():
@@ -25,10 +25,11 @@ def test_company_gets_business_advice_only_for_company():
     assert "可以執行的經營建議" not in system_prompt(p, "ziwei")
 
 
-def test_personal_persona_allows_terms_with_explanation():
+def test_personal_persona_plain_language():
+    """使用者 2026-12-10：解讀與對話生活化，術語只放在「依據」供交叉驗證。"""
     p = load_persona("persona/personal.yaml")
-    assert "一段最多一兩個術語" not in p.style
-    assert "白話解釋" in p.style
+    assert "括號附白話解釋" not in p.style and "內文不寫命理術語" in p.style
+    assert "依據" in p.style
 
 
 def test_reading_token_budget_default_is_16000():
@@ -49,6 +50,7 @@ def test_chat_allows_400_chars_and_20_cards():
     sess = session.start_session(BirthInput(name="小美", birth_date="1990-06-15", birth_time="10:00", gender="female", place="台北"))
     fixed, context = session._chat_system(sess, load_persona())
     assert "400 字內" in fixed and "200 字內" not in fixed
+    assert "內文不要出現命理術語" in fixed
     assert session.CHAT_CARD_LIMIT == 20
     assert context.count("【") > 20                      # 八字＋紫微各最多 20 張，另加健康卡
 
