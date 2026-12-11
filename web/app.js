@@ -602,6 +602,27 @@ async function fillFormFromProfile(form, p) {
 function synastryKey() {
   try { return chatKey(readBirth($('#birth-form')), readBirth($('#birth-form-b'))); } catch { return null; }
 }
+/** 上方的人換了：合盤分頁「第二個人」的欄位一起清空（使用者 2026-12-11），名單選單、記住的表單也清掉 */
+function clearSecondPerson() {
+  const f = $('#birth-form-b');
+  if (!f) return;
+  f.reset();
+  const sel = $('.profile-select', f); if (sel) sel.value = '';
+  showDst(f, false);
+  try { localStorage.removeItem('bof.birth.b'); } catch { /* 忽略 */ }
+  checkSynastryStale();
+}
+/** 認人只看姓名、類型、日期、時間、時辰、性別（經度、時區會在查地點後才補上，不拿來比） */
+function personKey(form) {
+  const v = (k) => ((form.elements[k] || {}).value || '').trim();
+  return v('birth_date') ? JSON.stringify(['name', 'kind', 'birth_date', 'birth_time', 'shichen', 'gender'].map(v)) : null;
+}
+/** 上方的人跟上次比是不是換了；換了就清空第二個人（只在本機比對） */
+function noteFirstPerson() {
+  const k = personKey($('#birth-form'));
+  if (k && state.firstKey && k !== state.firstKey) clearSecondPerson();
+  if (k) state.firstKey = k;
+}
 function checkSynastryStale() {
   if (!state.synastry || synastryKey() === state.synastryKey) return;
   state.synastry = null;
@@ -721,6 +742,7 @@ function setupProfileBar(form) {
     const p = profileById(sel.value);
     if (!p) { if (form.id === 'birth-form') renderJournal(); return; }
     await fillFormFromProfile(form, p);
+    if (form.id === 'birth-form') noteFirstPerson();
     notice(`已填入「${p.name}」的資料，按「${form.id === 'birth-form' ? '排盤' : '合盤'}」即可。`, 'ok');
     if (form.id === 'birth-form') renderJournal();
   });
@@ -1292,6 +1314,7 @@ async function castAll(birth) {
     learnSchool(state.charts.liuren);
     state.candidates = data.ziwei ? null : (data.ziwei_candidates || null);
     if (state.readingKey && state.readingKey !== birthKey(birth)) resetReadingFor(birth);     // 換了人：舊解讀清掉
+    noteFirstPerson();                               // 換了人：第二個人的欄位清空
     checkSynastryStale();                            // 換了人：舊的合盤結果清掉
     if (state.chat.birthKey && state.chat.birthKey !== birthKey(birth)) resetChatFor(birth);   // 換了人：對話重新開始
     else state.chat.sessionId = null;             // 同一個人重排（例如換流派）：也重開 session，畫面保留
@@ -2661,6 +2684,7 @@ function init() {
   formA.elements.kind.addEventListener('change', () => applyKind(formA));              // 先放好時辰選項，restoreForm 才填得回去
   restoreForm(formA, 'bof.birth.a');
   restoreForm(formB, 'bof.birth.b');
+  state.firstKey = personKey(formA);                       // 開頁時的第一個人：之後換人才清第二個人
   applyKind(formA);                                       // 上次存的是公司就換回公司的欄位名稱
   migrateProfiles();                                      // 舊名單補編號、姓名欄合併；日誌改接編號
   setupProfileBar(formA);
