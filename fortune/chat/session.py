@@ -104,19 +104,63 @@ def delete_session(sid: str) -> bool:
     return existed
 
 
-def start_session(birth: BirthInput, today: date | None = None, school=None) -> dict[str, Any]:
-    from fortune.school import resolve as _resolve_school
-    purge_expired()                                       # 順手清掉過期的對話（含程式重開前留下的檔）
-    school = school or _resolve_school()
+def _cast_pair(birth: BirthInput, today, school) -> dict[str, ChartData]:
     charts: dict[str, ChartData] = {"bazi": cast("bazi", birth, today=today, school=school)}
     try:
         charts["ziwei"] = cast("ziwei", birth, today=today, school=school)   # 公司盤也排紫微（宮位用公司的意思讀）
     except NeedsBirthTime:
         pass
+    return charts
+
+
+# ---------------------------------------------------------------- 合盤對話（使用者 2026-12-11）
+# 對方（乙方）的盤：事實 id 前面加「B.」，和命主的事實分開；只有本命與今年，工具（重算流年、流月）只算命主；不給對方的健康事實。
+PARTNER = "B."
+
+
+def _partner_data(birth: BirthInput, partner: BirthInput, today, school, mine: dict[str, ChartData]) -> dict[str, Any]:
+    from fortune.bazi.synastry import compare, compare_ziwei
+    theirs = _cast_pair(partner, today, school)
+    items = compare(mine["bazi"], theirs["bazi"])
+    if "ziwei" in mine and "ziwei" in theirs:
+        items += compare_ziwei(mine["ziwei"], theirs["ziwei"])
+    return {"birth": partner.model_dump(mode="json"),
+            "charts": {k: v.model_dump(mode="json") for k, v in theirs.items()},
+            "items": [{"kind": i.kind, "title": i.title, "text": i.text} for i in items]}
+
+
+def _partner_charts(sess: dict[str, Any]) -> dict[str, ChartData]:
+    """對方的盤（事實 id 加 B.、標籤加「對方・」；不含健康事實）；不是合盤對話回空。"""
+    pt = sess.get("partner")
+    if not pt:
+        return {}
+    out = {}
+    for k, v in pt["charts"].items():
+        c = ChartData.model_validate(v)
+        facts = [f.model_copy(update={"id": PARTNER + f.id, "label": "對方・" + f.label}) for f in c.facts if f.group != "健康"]
+        out[k] = c.model_copy(update={"facts": facts})
+    return out
+
+
+PARTNER_RULE = ("- 這是合盤對話：盤面事實有兩個人。命主（合盤比對裡的甲方）就是正在問問題的使用者，事實 id 照常；"
+                "對方（乙方）的事實 id 前面都加了「B.」。談對方只能引用 B. 開頭的事實，談命主只能引用沒有 B. 的事實，不可混用，"
+                "內文要講清楚是在說命主還是對方。「合盤比對」是程式算好的兩人比對結果，照著說，不要自己另外推。"
+                "不判合不合、配不配，不打分數，不說「注定」「一定會分開」；只說哪裡容易契合、哪裡需要磨合、原因與可以怎麼做。"
+                "對方只有本命與今年的資料：重算流年、流月、大限的工具只算命主，問到對方其他年份或月份，就說目前只有對方今年的資料。"
+                "不談對方的健康。")
+
+
+def start_session(birth: BirthInput, today: date | None = None, school=None, partner: BirthInput | None = None) -> dict[str, Any]:
+    from fortune.school import resolve as _resolve_school
+    purge_expired()                                       # 順手清掉過期的對話（含程式重開前留下的檔）
+    school = school or _resolve_school()
+    charts = _cast_pair(birth, today, school)
     sid = uuid.uuid4().hex[:12]
     _SESSIONS[sid] = {"id": sid, "created": time.time(), "birth": birth.model_dump(mode="json"),
                       "school": {"name": school.name, "settings": {"bazi": school.bazi.model_dump(), "ziwei": school.ziwei.model_dump()}},
                       "charts": {k: v.model_dump(mode="json") for k, v in charts.items()}, "history": []}
+    if partner is not None:
+        _SESSIONS[sid]["partner"] = _partner_data(birth, partner, today, school, charts)
     _persist(sid)
     return _SESSIONS[sid]
 
@@ -208,6 +252,12 @@ def _facts_block(sess: dict[str, Any]) -> str:
         if c.system == "ziwei":          # 一開始給 AI 的紫微盤只疊本命、大限、流年；其他三層要用工具另算
             c = c.model_copy(update={"facts": [f for f in c.facts if keep_for("liunian", f.id)]})
         out.append(f"=== {c.system_zh} ===\n{c.facts_text()}")
+    for c in _partner_charts(sess).values():           # 合盤對話：對方的盤（id 前加 B.）
+        if c.system == "ziwei":
+            c = c.model_copy(update={"facts": [f for f in c.facts if keep_for("liunian", f.id[len(PARTNER):])]})
+        out.append(f"=== 對方的{c.system_zh}（id 前加 B.）===\n{c.facts_text()}")
+    if (pt := sess.get("partner")) and pt.get("items"):
+        out.append("=== 合盤比對（程式算好；甲方＝命主，乙方＝對方）===\n" + "\n".join(f"- [{i['kind']}] {i['title']}：{i['text']}" for i in pt["items"]))
     return "\n\n".join(out)
 
 
@@ -285,6 +335,14 @@ def _mock_reply(sess: dict[str, Any], message: str) -> dict[str, Any]:
         for c in load_cards().values():
             if any(k and k in message for k in c.keywords):
                 return {"action": "lookup", "reply": f"（離線示範）{_card_prose(c)}\n\n{persona.closing}", "evidence": [], "cards": [c.id]}
+    # 合盤對話：問到兩人關係就列程式的合盤比對（離線不判合不合）
+    pt = sess.get("partner")
+    if pt and re.search(r"我們|對方|兩人|兩個人|合不合|相處|另一半|伴侶|他|她", message):
+        good = [i for i in pt["items"] if i["kind"] in ("合", "生", "同")]
+        bad = [i for i in pt["items"] if i["kind"] in ("沖", "剋")]
+        fmt = lambda xs: "\n".join(f"・{i['text']}" for i in xs) or "・沒有特別的項目"   # noqa: E731
+        return {"action": "answer", "reply": f"（離線示範）合盤比對（甲方＝你、乙方＝對方）：\n容易契合的地方：\n{fmt(good)}\n需要磨合的地方：\n{fmt(bad)}\n\n{persona.closing}",
+                "evidence": ["bazi.day_master", PARTNER + "bazi.day_master"], "cards": [], "topic": "synastry"}
     # 直接回答：依問題主題，從六段解讀裡挑對應的段落（八字＋紫微都有就兩段都給）
     key = next((k for k, words in TOPIC_WORDS.items() if any(w in message for w in words)), "overview")
     reply, ev, cd = [], [], []
@@ -324,6 +382,9 @@ def _chat_system(sess: dict[str, Any], persona) -> tuple[str, str]:
     cards = []
     for c in _charts(sess).values():
         cards += select_cards(c, limit=CHAT_CARD_LIMIT)
+    for c in _partner_charts(sess).values():             # 對方的盤也挑卡（名額減半），挑卡看的是去掉 B. 的原始事實
+        raw = ChartData.model_validate(sess["partner"]["charts"][c.system])
+        cards += [x for x in select_cards(raw, limit=CHAT_CARD_LIMIT // 2) if x.id not in {y.id for y in cards}]
     rules = "\n".join(f"- {r}" for r in persona.tone_rules)
     fixed = (f"你是命理師「{persona.name}」。{persona.style}\n硬規則：\n{rules}\n"
              + ("" if judging("bazi") else "- 不下吉凶結論（不寫「吉」「凶」「大吉」「不利」這類定論，也不打分數），只說明哪裡有利、哪裡要留意、原因與可以怎麼做（使用者 2026-12-11）。\n") +
@@ -332,6 +393,8 @@ def _chat_system(sess: dict[str, Any], persona) -> tuple[str, str]:
              "- 內文不要夾帶任何 id；只在回答末尾用一行「依據：id, id」列出用到的事實 id，再一行「知識卡：id」列出用到的卡，沒有就寫無。繁體中文，400 字內。")
     from fortune.reading.prompt import PLAIN_RULE         # 生活化：內文不寫術語，專業根據放在「依據」
     fixed += "\n" + PLAIN_RULE.rstrip("\n")
+    if sess.get("partner"):
+        fixed += "\n" + PARTNER_RULE
     for name, c in _charts(sess).items():                 # 公司盤：八字、紫微各加一條公司規則
         if (c.birth or {}).get("kind") == "company" and company_rule(name):
             fixed += "\n" + company_rule(name)
@@ -385,7 +448,7 @@ def _llm_reply(sess: dict[str, Any], message: str, situation: str | None = None)
     return out
 
 
-_ID = r"(?:bazi|ziwei)\.[\w.\u4e00-\u9fff]+|(?:shishen|wangshuai|gong|star|hua)\.[a-z_]+"
+_ID = r"(?:B\.)?(?:bazi|ziwei)\.[\w.\u4e00-\u9fff]+|(?:shishen|wangshuai|gong|star|hua)\.[a-z_]+"   # B.＝合盤對話裡對方的事實
 
 
 def _strip_ids(text: str) -> tuple[str, list[str], list[str]]:
@@ -396,7 +459,7 @@ def _strip_ids(text: str) -> tuple[str, list[str], list[str]]:
     ev, cd = [], []
     def collect(ids: list[str]):
         for i in ids:
-            (ev if i.startswith(("bazi.", "ziwei.")) else cd).append(i)
+            (ev if i.startswith(("bazi.", "ziwei.", PARTNER)) else cd).append(i)
     # 內文括號
     def repl(m):
         ids = re.findall(_ID, m.group(0))
@@ -485,12 +548,13 @@ def _openai_loop(sess, p, fixed: str, context: str, messages: list[dict[str, Any
             "usage": {"input_tokens": usage_in, "output_tokens": usage_out}, "backend": p.backend, "model": p.model}
 
 
-def chat(session_id: str | None, message: str, birth: BirthInput | None = None, school=None, situation: str | None = None) -> dict[str, Any]:
+def chat(session_id: str | None, message: str, birth: BirthInput | None = None, school=None, situation: str | None = None,
+         partner: BirthInput | None = None) -> dict[str, Any]:
     sess = _load(session_id) if session_id else None
     if sess is None:
         if birth is None:
             raise KeyError("session 不存在或已過期，請重新提供出生資料")
-        sess = start_session(birth, school=school)
+        sess = start_session(birth, school=school, partner=partner)
     persona = load_persona()
     refusal = persona.match_refusal(message)
     if refusal:
@@ -509,18 +573,27 @@ def chat(session_id: str | None, message: str, birth: BirthInput | None = None, 
     else:
         out = _mock_reply(sess, message)
     # 引用核對：回覆引用的 id 要真的存在
-    valid_f = {f["id"] for c in sess["charts"].values() for f in c["facts"]}
+    pcharts = _partner_charts(sess)
+    valid_f = {f["id"] for c in sess["charts"].values() for f in c["facts"]} | {f.id for c in pcharts.values() for f in c.facts}
     dropped = [e for e in out["evidence"] if e not in valid_f] + [c for c in out["cards"] if not get_card(c)]
     out["evidence"] = [e for e in out["evidence"] if e in valid_f]
     out["cards"] = [c for c in out["cards"] if get_card(c)]
     # 依據的內容（驗證日誌「加入追蹤」存快照用；重算年份的事實不在畫面上的命盤裡，所以一併回傳）
-    by_id = {f["id"]: f for c in sess["charts"].values() for f in c["facts"]}
+    by_id = {f["id"]: f for c in sess["charts"].values() for f in c["facts"]} | {f.id: f.model_dump() for c in pcharts.values() for f in c.facts}
     out["evidence_facts"] = [{"id": e, "label": by_id[e].get("label", ""), "value": by_id[e].get("value", ""), "note": by_id[e].get("note") or ""}
                              for e in out["evidence"]]
     card_only = out.get("action") == "lookup" and not out.get("backend")   # 離線的名詞解釋：整段是知識卡原文，不是對本盤的宣稱
     if out.get("action") != "refuse" and not card_only:  # 盤面核對＋越界檢查（與解讀同一套規則，不多問 AI）
         from fortune.reading.checks import chat_check
         out["checks"] = chat_check(out.get("reply", ""), _charts(sess), dropped)
+        if pcharts:                                       # 合盤對話：講對方的句子會跟命主的盤對不上；兩張盤都對不上才算有問題
+            raw = {k: ChartData.model_validate(v) for k, v in sess["partner"]["charts"].items()}
+            other = {i["sentence"] for i in chat_check(out.get("reply", ""), raw, [])["chart_check"]["issues"]}
+            cc = out["checks"]["chart_check"]
+            cc["issues"] = [i for i in cc["issues"] if i["sentence"] in other]
+            cc["ok"] = not cc["issues"]
+            out["checks"]["passed"] = cc["ok"] and out["checks"]["boundary_check"]["ok"]
+            out["checks"]["summary"] = "命盤對照、邊界查核通過" if out["checks"]["passed"] else "有需要留意的句子"
     from fortune.ziwei.health import HEALTH_ASK, reminders
     zw = _charts(sess).get("ziwei")
     if zw and out.get("action") != "refuse" and HEALTH_ASK.search(message):   # 問到健康、流年、整體運勢：一定附上健康提醒
@@ -531,4 +604,7 @@ def chat(session_id: str | None, message: str, birth: BirthInput | None = None, 
     out.update({"session_id": sess["id"], "persona": persona.name,
                 "chart_summary": {k: (f"命宮{c.payload['life_branch']}・{c.fact('ziwei.palace.命宮').value}" if k == "ziwei"
                                       else f"日主{c.fact('bazi.day_master').value}・{c.fact('bazi.strength').value.split('（')[0]}") for k, c in charts.items()}})
+    if sess.get("partner"):
+        pb = ChartData.model_validate(sess["partner"]["charts"]["bazi"])
+        out["chart_summary"]["partner"] = f"對方日主{pb.fact('bazi.day_master').value}（合盤對話）"
     return out

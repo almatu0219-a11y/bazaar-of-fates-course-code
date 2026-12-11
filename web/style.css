@@ -1070,3 +1070,7 @@ input:focus, select:focus { outline: none; border-color: var(--gold); box-shadow
 .situation textarea { width: 100%; box-sizing: border-box; font: inherit; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; resize: vertical; }
 .situation .hint { margin: 4px 0 0; }
 .situation-used { border-left: 3px solid var(--gold); padding-left: 8px; }
+
+/* 合盤對話切換 */
+.chat-partner { display: inline-flex; align-items: center; gap: 6px; margin: 0 0 8px; font-size: 0.9rem; cursor: pointer; }
+.chat-partner input { width: auto; margin: 0; }

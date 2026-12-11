@@ -1830,6 +1830,7 @@ function resetChatFor(birth) {
   }
 }
 const birthKey = (b) => JSON.stringify(b);
+const chatKey = (b, partner) => birthKey(b) + (partner ? `|合盤|${birthKey(partner)}` : '');
 
 // ------------------------------------------------------------------ 現況背景（使用者 2026-12-11 選 A）
 // 選填、預設不勾；每個人的文字存在這台電腦（localStorage），勾了才隨解讀／對話送出。大事紀不送 AI。
@@ -1873,10 +1874,16 @@ async function sendChat(message) {
   // 出生資料跟這段對話開始時不一樣（例如從名單換了人、沒按排盤）→ 先換人再問
   let current = null;
   try { current = readBirth($('#birth-form')); } catch { /* 下面沒有 session 時會提示 */ }
-  if (state.chat.birthKey && current && birthKey(current) !== state.chat.birthKey) resetChatFor(current);
+  let partner = null;                              // 合盤對話：第二個人（合盤分頁的表單）
+  if ($('#chat-partner') && $('#chat-partner').checked) {
+    try { partner = readBirth($('#birth-form-b')); } catch (e) { notice('合盤對話要先在「合盤」分頁填好第二個人的出生資料。', 'error'); return; }
+  }
+  const key = current ? chatKey(current, partner) : null;
+  if (state.chat.birthKey && key && key !== state.chat.birthKey) resetChatFor(current);
   if (state.chat.sessionId) body.session_id = state.chat.sessionId;
   else {
     try { current = readBirth($('#birth-form')); body.birth = serverBirth(current); } catch (e) { notice('對話前請先在上方填好出生資料。', 'error'); $('#birth-panel').open = true; return; }
+    if (partner) body.partner = serverBirth(partner);   // 只在開新對話時送；姓名不送
     Object.assign(body, schoolPayload());          // 第一句才排盤，流派跟著送；之後只靠 session_id
   }
   if (!llmGuard()) return;
@@ -1891,7 +1898,7 @@ async function sendChat(message) {
     pending.remove();
     const firstReply = !state.chat.sessionId;
     state.chat.sessionId = r.session_id || state.chat.sessionId;
-    if (firstReply && body.birth) state.chat.birthKey = birthKey(current);      // 記住這段對話是誰的盤（含姓名，只在本機比對）
+    if (firstReply && body.birth) state.chat.birthKey = chatKey(current, partner);   // 記住這段對話是誰的盤（含姓名，只在本機比對；合盤對話連第二個人一起記）
     if (firstReply && r.chart_summary) {
       const cs = r.chart_summary;
       const txt = typeof cs === 'string' ? cs : Object.values(cs).join('　');
@@ -2658,6 +2665,13 @@ function init() {
   formB.addEventListener('submit', (e) => { e.preventDefault(); rememberForm(formB, 'bof.birth.b'); requestSynastry(); });
   $('#reading-form').addEventListener('submit', (e) => { e.preventDefault(); requestReading(new FormData(e.target).get('focus').trim()); });
   document.querySelectorAll('[data-situation]').forEach(bindSituation);
+  $('#chat-partner').addEventListener('change', (e) => {   // 切換一個人／兩個人：對話重新開始
+    const old = state.chat.sessionId;
+    state.chat.sessionId = null; state.chat.birthKey = null;
+    if (old) request(`${API.chat}/${encodeURIComponent(old)}`, { method: 'DELETE' }).catch(() => {});
+    $('#chat-window').replaceChildren();
+    chatMessage('sys', e.target.checked ? '已切到合盤對話：上方的人＋「合盤」分頁的第二個人一起看，對話重新開始。' : '已切回一個人的對話，對話重新開始。');
+  });
   $('#chat-form').addEventListener('submit', (e) => {
     e.preventDefault();
     const input = e.target.elements.message;

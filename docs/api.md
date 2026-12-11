@@ -150,7 +150,7 @@
 | POST | `/api/reading` | `{system, birth, focus?}` → `Reading`（含 `checks`） |
 | POST | `/api/reading/stream` | 同上，SSE：`event: delta`（文字片段）、`event: done`（完整 `Reading` JSON）、`event: error` |
 | POST | `/api/synastry` | `{a: birth, b: birth}` → `Synastry` |
-| POST | `/api/chat` | `{session_id?, birth?, message, situation?}` → `{session_id, reply, action, evidence, cards, chart_summary, checks}` |
+| POST | `/api/chat` | `{session_id?, birth?, message, situation?, partner?}` → `{session_id, reply, action, evidence, cards, chart_summary, checks}` |
 | POST | `/api/check` | `{reading, chart}` → `checks`（獨立查核，教學用） |
 | POST | `/api/consistency` | `{system, birth, runs: 3}` → 同盤問三次的一致性報告 |
 | GET | `/api/geo?place=台北&date=1975-07-01` | 出生地 → 經緯度、時區（台灣日光節約時間依日期套用並附說明）；查不到回 `{name:null,message}` |
@@ -177,6 +177,8 @@
 `kind` ∈ `合 / 沖 / 生 / 剋 / 同`。每一項都能追回兩張盤的哪一格。
 
 ### 對話 `/api/chat`
+
+合盤對話（2026-12-11）：開新對話時另帶 `partner`（第二個人的出生資料）。對方的盤事實 id 前加 `B.`、標籤加「對方・」，和命主分開；另附程式算好的合盤比對（甲方＝命主、乙方＝對方）。對方只有本命與今年，重算工具只算命主；不給對方的健康事實。盤面核對：一句話跟兩張盤都對不上才列出。`chart_summary.partner` 是對方的一行摘要。合盤（`/api/synastry`）不再打分數：`score` 一律空，`reading` 分「兩人的互動、容易契合的地方、需要磨合的地方、相處建議」四段。
 
 - 第一次呼叫帶 `birth`，後端排盤並建立 session（命盤只算一次，7-1）；之後只帶 `session_id` 與 `message`。
 - `action` ∈ `answer`（直接回答）、`recast`（重算某年流年）、`lookup`（查知識卡）、`refuse`（越界婉拒）。

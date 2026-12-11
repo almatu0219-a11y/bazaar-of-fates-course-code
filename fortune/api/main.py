@@ -190,6 +190,7 @@ class ChatRequest(SchoolMixin):
     birth: BirthInput | None = None
     message: str
     situation: str | None = Field(default=None, max_length=2000)   # 現況背景（選填；有勾才帶）
+    partner: BirthInput | None = None                            # 合盤對話：對方的出生資料（只在第一句、開新對話時用）
 
 
 def _school(req: SchoolMixin):
@@ -409,7 +410,7 @@ def api_chat(req: ChatRequest, request: Request):
         return r
     try:
         with _LLMCtx(req.llm):
-            out = do_chat(req.session_id, req.message, req.birth, school=_school(req) if (req.school or req.overrides) else None, situation=req.situation)
+            out = do_chat(req.session_id, req.message, req.birth, school=_school(req) if (req.school or req.overrides) else None, situation=req.situation, partner=req.partner)
     except AIFailed as e:
         return _ai_failed(request, e)
     except KeyError as e:
