@@ -595,6 +595,19 @@ async function fillFormFromProfile(form, p) {
   } else if (p.tz_offset_hours) {
     form.elements.tz_offset_hours.value = p.tz_offset_hours;
   }
+  checkSynastryStale();                              // 從名單換了人：舊的合盤結果作廢
+}
+
+/** 合盤結果是哪兩個人算的；上方的人或第二個人換了，就把舊結果清掉、提示重新按「合盤」（2026-12-11 修） */
+function synastryKey() {
+  try { return chatKey(readBirth($('#birth-form')), readBirth($('#birth-form-b'))); } catch { return null; }
+}
+function checkSynastryStale() {
+  if (!state.synastry || synastryKey() === state.synastryKey) return;
+  state.synastry = null;
+  state.synastryKey = null;
+  const area = $('#synastry-area');
+  if (area) clear(area).append(el('p', { class: 'empty', text: '出生資料換了，舊的合盤結果已清除。確認兩個人的資料後，再按「合盤」重新比對。' }));
 }
 
 /** 重畫所有名單選單；target 那個選單改選 id，其他保留原本選的 */
@@ -1279,6 +1292,7 @@ async function castAll(birth) {
     learnSchool(state.charts.liuren);
     state.candidates = data.ziwei ? null : (data.ziwei_candidates || null);
     if (state.readingKey && state.readingKey !== birthKey(birth)) resetReadingFor(birth);     // 換了人：舊解讀清掉
+    checkSynastryStale();                            // 換了人：舊的合盤結果清掉
     if (state.chat.birthKey && state.chat.birthKey !== birthKey(birth)) resetChatFor(birth);   // 換了人：對話重新開始
     else state.chat.sessionId = null;             // 同一個人重排（例如換流派）：也重開 session，畫面保留
     $('#birth-brief').textContent = describeBirth(birth);
@@ -1739,6 +1753,7 @@ async function requestSynastry() {
     const syn = await request(API.synastry, { method: 'POST', body: { a: serverBirth(a), b: serverBirth(b), ...schoolPayload(), ...llmPayload() } });
     localize(syn.a, a); localize(syn.b, b);
     state.synastry = syn;
+    state.synastryKey = chatKey(a, b);             // 記住這份合盤是哪兩個人（只在本機比對）
     renderSynastry(syn);
   } catch (e) {
     notice(explainError(e), 'error');
@@ -2662,6 +2677,9 @@ function init() {
     e.preventDefault();
     try { const birth = readBirth(formA); rememberForm(formA, 'bof.birth.a'); castAll(birth); } catch (err) { notice(err.message, 'error'); }
   });
+  for (const f of [formA, formB]) {                       // 手動改了出生資料：舊的合盤結果作廢
+    f.addEventListener('change', checkSynastryStale);
+  }
   formB.addEventListener('submit', (e) => { e.preventDefault(); rememberForm(formB, 'bof.birth.b'); requestSynastry(); });
   $('#reading-form').addEventListener('submit', (e) => { e.preventDefault(); requestReading(new FormData(e.target).get('focus').trim()); });
   document.querySelectorAll('[data-situation]').forEach(bindSituation);
