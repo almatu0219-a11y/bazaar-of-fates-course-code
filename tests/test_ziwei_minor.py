@@ -27,7 +27,9 @@ def test_only_card_stars_go_to_ai_and_cards_exist():
     chart = cast("ziwei", MEI)
     text = chart.facts_text()
     assert "雜曜 天刑" in chart.fact("ziwei.palace.命宮").note
-    assert not any(s in text for s in ("恩光", "天廚", "天巫", "三台", "截路"))   # 沒有知識卡的只畫在盤上
+    assert "截路" not in text                                                    # 舊名截路已合稱截空
+    from fortune.ziwei.minor import shown
+    assert set(shown(ORDER)) <= set(CARD_STARS)                                 # 2026-12-11 第四批後雜曜全部有卡
     assert "空亡" not in text.replace("空亡破庫", "")                          # 舊名空亡已合稱截空
     assert "截空" in chart.fact("ziwei.palace.遷移宮").note                     # 第三批：天空、旬空、截空
     assert "台輔" in chart.fact("ziwei.palace.夫妻宮").note                     # 第二批有卡的雜曜會給 AI
@@ -125,3 +127,24 @@ def test_minor_section_titles():
     assert "學業" in [s.title for s in h.sections]
     adult, _ = make_reading("ziwei", MEI)
     assert "事業" in [s.title for s in adult.sections]
+
+
+
+def test_zaiyao_card_brief_only_gives_this_charts_palace():
+    """十二宮作用（使用者 2026-12-11 選 A）：挑卡時只給這顆星在本盤所在宮的那一行；查名詞時才給整張表。"""
+    from fortune.knowledge.store import get_card
+    chart = cast("ziwei", MEI)
+    pal = {p["name"]: p for p in chart.payload["palaces"]}
+    for c in select_cards(chart):
+        if not c.palace_rows():
+            continue
+        assert c.where and all(c.name in pal[w]["minor"] for w in c.where)
+        b = c.brief()
+        assert "本盤所在宮的作用" in b and all(f"{w}：" in b for w in c.where)
+        assert sum(f"{p}：" in b for p in pal if p not in c.where) == 0
+    full = get_card("zaiyao.tianchu").brief()
+    assert "十二宮作用" in full and "父母宮：長輩飲食照顧" in full
+    for cid in ("zaiyao.tianyue", "zaiyao.tianshi"):                            # 健康只照程式的健康提醒
+        assert "不可自己升級成提醒" in get_card(cid).brief()
+    for cid in ("zaiyao.tianshang", "zaiyao.tianshi"):                          # 本站沒有傷使夾宮事實
+        assert "不可自己推算或引用傷使夾宮" in get_card(cid).brief()

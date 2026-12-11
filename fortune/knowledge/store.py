@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from functools import lru_cache
 from pathlib import Path
 
@@ -24,13 +24,25 @@ class Card:
     body: str                       # frontmatter 之後的 Markdown
     sections: dict[str, str] = field(default_factory=dict)   # 意義/正面/負面/常見組合/出處
     kind: str = ""                  # 空＝通用；company＝只給公司命盤用（qiye. 卡）
+    # 「宮位」欄（十二宮作用，雜曜卡才有）：挑卡時填這顆星在本盤落的宮，brief 只給那幾宮的那一行（使用者 2026-12-11 選 A）；
+    # None＝沒有指定盤（例如對話查名詞），十二宮整張給
+    where: tuple[str, ...] | None = None
+
+    def palace_rows(self) -> list[str]:
+        """「宮位」欄的每一行（「命宮：…」）；沒有這欄回空。"""
+        return [ln.strip().lstrip("-").strip() for ln in self.sections.get("宮位", "").splitlines() if "：" in ln]
 
     def brief(self) -> str:
-        """給 AI 讀的精簡版：意義＋正面＋負面。"""
+        """給 AI 讀的精簡版：意義＋正面＋負面＋常見組合＋實務提醒；雜曜卡另加本盤所在宮的十二宮作用。"""
         parts = [f"【{self.id}】{self.name}（{self.type}）"]
         for k in ("意義", "正面", "負面", "常見組合", "實務提醒"):
             if k in self.sections:
                 parts.append(f"{k}：{self.sections[k].strip()}")
+                if k == "意義" and (rows := self.palace_rows()):
+                    if self.where is None:
+                        parts.append("十二宮作用（C 級事件映射）：" + "；".join(rows))
+                    elif picked := [r for r in rows if r.split("：", 1)[0] in self.where]:
+                        parts.append("本盤所在宮的作用（C 級事件映射，只看這一宮）：" + "；".join(picked))
         return "\n".join(parts)
 
     def as_dict(self) -> dict:
@@ -133,4 +145,17 @@ def select_cards(chart: ChartData, limit: int = 30) -> list[Card]:
     limit += sum(1 for _, c in hits if extra(c))
     hits.sort(key=lambda x: -x[0])
     allc = load_cards()
+    if chart.system == "ziwei":                  # 雜曜卡：記下這顆星在本盤落在哪幾宮（brief 只給那一宮的十二宮作用）
+        zaiyao = [replace(c, where=_star_palaces(chart, c.keywords)) if c.palace_rows() else c for c in zaiyao]
     return [c for _, c in hits[:limit]] + zaiyao + [allc[i] for i in health_ids if i in allc]
+
+
+def _star_palaces(chart: ChartData, stars: list[str]) -> tuple[str, ...]:
+    """星曜在本盤落的宮名（依 payload 十二宮；沒有 payload 時看宮位事實 note 的「雜曜 …」）。"""
+    pals = (chart.payload or {}).get("palaces") or []
+    if pals:
+        return tuple(p["name"] for p in pals
+                     if any(s in (p.get("minor") or []) + (p.get("adjective_stars") or []) + (p.get("major") or []) + (p.get("lucky") or [])
+                            + (p.get("unlucky") or []) + (p.get("other") or []) for s in stars))
+    return tuple(f.id.split(".", 2)[2] for f in chart.facts
+                 if f.id.startswith("ziwei.palace.") and any(s in (f.note or "") for s in stars))
