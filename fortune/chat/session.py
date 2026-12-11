@@ -363,13 +363,14 @@ def _parse_tail(text: str) -> tuple[list[str], list[str]]:
     return (split(m1.group(1)) if m1 else []), (split(m2.group(1)) if m2 else [])
 
 
-def _llm_reply(sess: dict[str, Any], message: str) -> dict[str, Any]:
+def _llm_reply(sess: dict[str, Any], message: str, situation: str | None = None) -> dict[str, Any]:
     from fortune.reading import providers
     p = providers.resolve()
     persona = load_persona()
     fixed, context = _chat_system(sess, persona)
     history = [{"role": h["role"], "content": h["content"]} for h in sess["history"][-10:]]
-    history.append({"role": "user", "content": message})
+    from fortune.reading.prompt import situation_block      # 現況背景只附在這一句（不存進對話紀錄）
+    history.append({"role": "user", "content": message + situation_block(situation, chat=True)})
     if p.kind == "anthropic":
         out = _anthropic_loop(sess, p, fixed, context, history)
     else:
@@ -484,7 +485,7 @@ def _openai_loop(sess, p, fixed: str, context: str, messages: list[dict[str, Any
             "usage": {"input_tokens": usage_in, "output_tokens": usage_out}, "backend": p.backend, "model": p.model}
 
 
-def chat(session_id: str | None, message: str, birth: BirthInput | None = None, school=None) -> dict[str, Any]:
+def chat(session_id: str | None, message: str, birth: BirthInput | None = None, school=None, situation: str | None = None) -> dict[str, Any]:
     sess = _load(session_id) if session_id else None
     if sess is None:
         if birth is None:
@@ -496,7 +497,7 @@ def chat(session_id: str | None, message: str, birth: BirthInput | None = None, 
         out = {"action": "refuse", "reply": refusal.reply, "evidence": [], "cards": [], "topic": refusal.topic}
     elif get_settings().llm_ready:
         try:
-            out = _llm_reply(sess, message)
+            out = _llm_reply(sess, message, situation)
         except Exception as e:  # noqa: BLE001
             from fortune.reading import llm, providers
             p = providers.resolve()

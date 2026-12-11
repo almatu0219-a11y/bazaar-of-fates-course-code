@@ -209,6 +209,14 @@
           <select name="period_daxian" id="period-daxian" hidden title="紫微大限只疊本命、大限、小限三層"></select>
         </div>
         <input name="focus" autocomplete="off" placeholder="想問的重點（可留空），例：今年換工作合適嗎？">
+        <!-- 現況背景（使用者 2026-12-11 選 A）：選填、預設不帶；大事紀不送 AI -->
+        <div class="situation" data-situation id="reading-situation">
+          <label class="situation-toggle"><input type="checkbox" data-situation-use> 帶入現況背景（選填）</label>
+          <div class="situation-body" hidden>
+            <textarea data-situation-text rows="3" maxlength="400" placeholder="寫你現在的狀況，例：已婚、做業務第五年、正在考慮換工作、住台北。"></textarea>
+            <p class="hint">只在勾選時送給 AI，每個人的內容只存在這台電腦。AI 會先照命盤推論，再拿這段對照；現況不會當成依據。</p>
+          </div>
+        </div>
         <button type="submit" class="btn primary" id="reading-btn">請命理師解讀</button>
         <!-- 同盤問三次：使用者 2026-12-10 要求隱藏（一次呼叫三次模型，免費方案容易到上限）；功能保留，拿掉 hidden 就恢復 -->
         <button type="button" class="btn" id="consistency-btn" hidden title="同一張盤問三次模型，看方向與依據是否一致（會呼叫三次）">同盤問三次</button>
@@ -280,6 +288,13 @@
         <input name="message" autocomplete="off" placeholder="問命理師一個問題…" required>
         <button type="submit" class="btn primary" id="chat-btn">送出</button>
       </form>
+      <div class="situation" data-situation id="chat-situation">
+          <label class="situation-toggle"><input type="checkbox" data-situation-use> 帶入現況背景（選填）</label>
+          <div class="situation-body" hidden>
+            <textarea data-situation-text rows="3" maxlength="400" placeholder="寫你現在的狀況，例：已婚、做業務第五年、正在考慮換工作、住台北。"></textarea>
+            <p class="hint">只在勾選時送給 AI，每個人的內容只存在這台電腦。AI 會先照命盤推論，再拿這段對照；現況不會當成依據。</p>
+          </div>
+        </div>
     </section>
 
     <!-- 驗證日誌：每個個案（名單裡的稱呼）一本，存在這個瀏覽器 -->

@@ -269,17 +269,20 @@ def _finish(bz, zw, db, dz, persona, res: llm.LLMResult, focus):
     return attach_evidence(r, bz, zw)
 
 
-def make_hecan(birth: BirthInput, *, focus: str | None = None, today: date | None = None, school=None) -> tuple[Any, ChartData]:
+def make_hecan(birth: BirthInput, *, focus: str | None = None, today: date | None = None, school=None,
+               situation: str | None = None) -> tuple[Any, ChartData]:
+    from fortune.reading.report import with_situation
     bz, zw, cards, db, dz, persona, sp, up, fallback = _prepare(birth, focus, today, school)
-    res = llm.complete(sp, up, fallback=fallback, max_tokens=max_tokens())
-    return _finish(bz, zw, db, dz, persona, res, focus), zw
+    res = llm.complete(sp, up + P.situation_block(situation), fallback=fallback, max_tokens=max_tokens())
+    return with_situation(_finish(bz, zw, db, dz, persona, res, focus), situation), zw
 
 
 def stream_hecan(birth: BirthInput, *, focus: str | None = None, today: date | None = None, school=None,
-                 provider=None) -> Iterator[Any]:
+                 provider=None, situation: str | None = None) -> Iterator[Any]:
+    from fortune.reading.report import with_situation
     bz, zw, cards, db, dz, persona, sp, up, fallback = _prepare(birth, focus, today, school)
-    for item in llm.stream(sp, up, fallback=fallback, max_tokens=max_tokens(), provider=provider):
+    for item in llm.stream(sp, up + P.situation_block(situation), fallback=fallback, max_tokens=max_tokens(), provider=provider):
         if isinstance(item, llm.LLMResult):
-            yield _finish(bz, zw, db, dz, persona, item, focus), zw
+            yield with_situation(_finish(bz, zw, db, dz, persona, item, focus), situation), zw
         else:
             yield item

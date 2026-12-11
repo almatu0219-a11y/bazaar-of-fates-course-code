@@ -177,6 +177,7 @@ class ReadingRequest(SchoolMixin):
     birth: BirthInput
     focus: str | None = None
     period: str | None = None                                    # 指定時段（國曆）：2027-03（整個月）或 2027-03-15（某一天）；只支援八字、紫微
+    situation: str | None = Field(default=None, max_length=2000)   # 現況背景（選填，命主自述；不是盤面事實，不當依據）
 
 
 class SynastryRequest(SchoolMixin):
@@ -188,6 +189,7 @@ class ChatRequest(SchoolMixin):
     session_id: str | None = None
     birth: BirthInput | None = None
     message: str
+    situation: str | None = Field(default=None, max_length=2000)   # 現況背景（選填；有勾才帶）
 
 
 def _school(req: SchoolMixin):
@@ -331,7 +333,7 @@ def api_reading(req: ReadingRequest, request: Request):
         return r
     try:
         with _LLMCtx(req.llm):
-            reading, _chart = make_reading(req.system, req.birth, focus=req.focus, school=_school(req), period=req.period)
+            reading, _chart = make_reading(req.system, req.birth, focus=req.focus, school=_school(req), period=req.period, situation=req.situation)
     except AIFailed as e:
         return _ai_failed(request, e)
     except HecanNeedsTime as e:                   # 八字＋紫微合參沒有時辰：退回這次額度，請改用單獨解八字
@@ -367,7 +369,7 @@ def api_reading_stream(req: ReadingRequest, request: Request):
 
     def gen() -> Iterator[str]:
         try:
-            for item in stream_reading(req.system, req.birth, focus=req.focus, school=school, provider=provider, period=req.period):
+            for item in stream_reading(req.system, req.birth, focus=req.focus, school=school, provider=provider, period=req.period, situation=req.situation):
                 if isinstance(item, tuple):
                     reading, _chart = item
                     _charge(reading, "reading_stream")
@@ -407,7 +409,7 @@ def api_chat(req: ChatRequest, request: Request):
         return r
     try:
         with _LLMCtx(req.llm):
-            out = do_chat(req.session_id, req.message, req.birth, school=_school(req) if (req.school or req.overrides) else None)
+            out = do_chat(req.session_id, req.message, req.birth, school=_school(req) if (req.school or req.overrides) else None, situation=req.situation)
     except AIFailed as e:
         return _ai_failed(request, e)
     except KeyError as e:

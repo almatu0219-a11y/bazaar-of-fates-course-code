@@ -235,3 +235,27 @@ def user_prompt(chart: ChartData, cards: list[Card], dirs: list[Direction], focu
 {cards_text}{focus_line}{minor_rule(chart)}
 
 請依格式輸出六段解讀。"""
+
+
+# ---------------------------------------------------------------- 現況背景（使用者 2026-12-11 選 A）
+# 命主自己寫的目前狀況，選填、畫面預設不帶。只放在使用者訊息尾端（系統提示不變），不是盤面事實、不可當依據。
+# 驗證日誌（大事紀）不送 AI：避免 AI 事後倒推、污染驗證統計。
+SITUATION_MAX = 400
+
+
+def clean_situation(text: str | None) -> str:
+    """去頭尾空白、壓掉多餘換行，最多 SITUATION_MAX 字；沒寫回空字串。"""
+    t = " ".join((text or "").split())
+    return t[:SITUATION_MAX]
+
+
+def situation_block(text: str | None, *, chat: bool = False) -> str:
+    t = clean_situation(text)
+    if not t:
+        return ""
+    how = ("回答先只照盤面事實推論；推論完可以用一兩句對照這段現況"
+           if chat else "各段先只照盤面事實推論；每段推論寫完後，可以用一兩句對照這段現況")
+    return (f"\n\n=== 命主自述的現況（選填背景：命主自己寫的，不是盤面事實）===\n「{t}」\n"
+            f"- {how}：說盤上的看法和現況哪裡對得上、哪裡對不上，並把建議寫得更貼近他的處境。\n"
+            "- 現況不可當依據：依據行只能列盤面事實 id，不可寫現況的內容，也不可從現況倒推盤面（例如因為他說換了工作，就說盤上一定有變動）。\n"
+            "- 對不上就照實說「盤上看起來是…，跟你說的…不太一樣」，不可為了配合現況改寫盤面推論；現況沒提到的事不要猜。")

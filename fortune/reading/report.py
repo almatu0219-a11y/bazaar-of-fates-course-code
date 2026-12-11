@@ -57,6 +57,7 @@ class Reading(BaseModel):
     period_text: str = ""                                     # 給人看的時段，例如「國曆 2027/03/15」
     # 引用到的事實內容（專業對照用）：指定時段的流月、流日、三層疊宮等不在畫面上的命盤裡，一併回傳才查得到
     evidence_facts: list[dict[str, Any]] = Field(default_factory=list)
+    situation: str = ""                                       # 有帶「現況背景」才有：命主自己寫的狀況（不是盤面事實）
 
 
 def attach_evidence(r: "Reading", *charts: ChartData) -> "Reading":
@@ -422,33 +423,41 @@ def _finish(chart: ChartData, cards: list[Card], dirs: list[Direction], persona:
     return attach_evidence(r, chart)
 
 
+def with_situation(r: Reading, situation: str | None) -> Reading:
+    from fortune.reading.prompt import clean_situation
+    r.situation = clean_situation(situation)
+    return r
+
+
 def make_reading(system: str, birth: BirthInput, *, focus: str | None = None, today: date | None = None, school=None,
-                 period: str | None = None) -> tuple[Reading, ChartData]:
+                 period: str | None = None, situation: str | None = None) -> tuple[Reading, ChartData]:
     if period:                                                # 指定時段（國曆某月或某天）：另一條流程（fortune/reading/period_reading.py）
         from fortune.reading.period_reading import make_period_reading
-        return make_period_reading(system, birth, period, focus=focus, school=school)
+        return make_period_reading(system, birth, period, focus=focus, school=school, situation=situation)
     if system == "hecan":                                     # 八字＋紫微合參：另一條流程（fortune/reading/hecan.py）
         from fortune.reading.hecan import make_hecan
-        return make_hecan(birth, focus=focus, today=today, school=school)
+        return make_hecan(birth, focus=focus, today=today, school=school, situation=situation)
+    from fortune.reading.prompt import situation_block
     chart, cards, dirs, persona, sp, up = _prepare(system, birth, focus, today, school)
-    res = llm.complete(sp, up, fallback=lambda: mock_reading(chart, cards, dirs, persona, focus))
-    return _finish(chart, cards, dirs, persona, res, focus), chart
+    res = llm.complete(sp, up + situation_block(situation), fallback=lambda: mock_reading(chart, cards, dirs, persona, focus))
+    return with_situation(_finish(chart, cards, dirs, persona, res, focus), situation), chart
 
 
 def stream_reading(system: str, birth: BirthInput, *, focus: str | None = None, today: date | None = None, school=None,
-                   provider=None, period: str | None = None) -> Iterator[str | tuple[Reading, ChartData]]:
+                   provider=None, period: str | None = None, situation: str | None = None) -> Iterator[str | tuple[Reading, ChartData]]:
     """逐字 yield 文字；最後 yield (Reading, ChartData)。provider：自帶金鑰時明確傳入（串流跨執行緒，不能靠 contextvar）。"""
     if period:
         from fortune.reading.period_reading import stream_period_reading
-        yield from stream_period_reading(system, birth, period, focus=focus, school=school, provider=provider)
+        yield from stream_period_reading(system, birth, period, focus=focus, school=school, provider=provider, situation=situation)
         return
     if system == "hecan":
         from fortune.reading.hecan import stream_hecan
-        yield from stream_hecan(birth, focus=focus, today=today, school=school, provider=provider)
+        yield from stream_hecan(birth, focus=focus, today=today, school=school, provider=provider, situation=situation)
         return
+    from fortune.reading.prompt import situation_block
     chart, cards, dirs, persona, sp, up = _prepare(system, birth, focus, today, school)
-    for item in llm.stream(sp, up, fallback=lambda: mock_reading(chart, cards, dirs, persona, focus), provider=provider):
+    for item in llm.stream(sp, up + situation_block(situation), fallback=lambda: mock_reading(chart, cards, dirs, persona, focus), provider=provider):
         if isinstance(item, llm.LLMResult):
-            yield _finish(chart, cards, dirs, persona, item, focus), chart
+            yield with_situation(_finish(chart, cards, dirs, persona, item, focus), situation), chart
         else:
             yield item

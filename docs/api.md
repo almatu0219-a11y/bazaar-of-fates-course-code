@@ -150,7 +150,7 @@
 | POST | `/api/reading` | `{system, birth, focus?}` → `Reading`（含 `checks`） |
 | POST | `/api/reading/stream` | 同上，SSE：`event: delta`（文字片段）、`event: done`（完整 `Reading` JSON）、`event: error` |
 | POST | `/api/synastry` | `{a: birth, b: birth}` → `Synastry` |
-| POST | `/api/chat` | `{session_id?, birth?, message}` → `{session_id, reply, action, evidence, cards, chart_summary, checks}` |
+| POST | `/api/chat` | `{session_id?, birth?, message, situation?}` → `{session_id, reply, action, evidence, cards, chart_summary, checks}` |
 | POST | `/api/check` | `{reading, chart}` → `checks`（獨立查核，教學用） |
 | POST | `/api/consistency` | `{system, birth, runs: 3}` → 同盤問三次的一致性報告 |
 | GET | `/api/geo?place=台北&date=1975-07-01` | 出生地 → 經緯度、時區（台灣日光節約時間依日期套用並附說明）；查不到回 `{name:null,message}` |
@@ -195,6 +195,8 @@
 查核（`checks`）分小段：八字看法對八字盤、紫微看法對紫微盤、合參兩張都對（講紫微的句子不拿八字規則查）；另查跨系統用語（八字看法寫了紫微的宮位、星曜、四化，或紫微看法寫了十神、大運、日主）、合參裡沒寫明系統的「七殺」（要寫「十神七殺」或「七殺星」）、引用了另一系統的依據。紫微的健康提醒照常附上（公司盤沒有）。沒有出生時辰回 `422 hecan_needs_time`（退回額度，請改用單獨解八字）；`/api/consistency` 暫不支援，回 `422 hecan_unsupported`。
 
 ### 指定時段（`period`，國曆某月或某天）
+
+`/api/reading`、`/api/reading/stream`、`/api/chat` 可帶 `situation`（現況背景，選填，命主自己寫的目前狀況，最多取 400 字）：只附在給 AI 的使用者訊息尾端（系統提示不變），規則是先照盤面推論、再拿現況對照，現況不可當依據、不可倒推盤面；解讀回傳 `situation`（實際用到的文字），沒帶就是空字串。對話只附在那一句，不存進對話紀錄。畫面預設不勾，每人的文字只存在瀏覽器（`bof.situation`）。驗證日誌（大事紀）不送 AI。
 
 `/api/reading`、`/api/reading/stream` 可帶 `period`：`"2027-03"`（整個國曆三月）或 `"2027-03-15"`（那一天），只支援 `bazi`、`ziwei`（其他回 `422 period_unsupported`，看不懂或早於出生回 `400 bad_period`，都在扣次數之前擋）。
 

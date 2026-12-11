@@ -1062,3 +1062,11 @@ input:focus, select:focus { outline: none; border-color: var(--gold); box-shadow
 .fly-badge.clash { color: var(--cinnabar); border: 1px dashed var(--cinnabar); background: transparent; }
 .fly-line { margin-top: 6px; font-size: 0.8rem; color: var(--gold); line-height: 1.5; }
 .fly-line[hidden] { display: none; }
+
+/* 現況背景（選填） */
+.situation { margin: 6px 0; flex: 1 1 100%; }
+.situation label.situation-toggle { display: inline-flex; align-items: center; gap: 6px; font-size: 0.9rem; cursor: pointer; }
+.situation input[type=checkbox] { flex: none; width: auto; margin: 0; }
+.situation textarea { width: 100%; box-sizing: border-box; font: inherit; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; resize: vertical; }
+.situation .hint { margin: 4px 0 0; }
+.situation-used { border-left: 3px solid var(--gold); padding-left: 8px; }

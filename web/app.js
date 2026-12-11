@@ -1422,6 +1422,7 @@ function renderReading(reading) {
       schoolTitle(school),
       cost && el('span', { class: 'cost', text: cost, title: reading.usage && reading.usage.cache_read_tokens ? `快取讀取 ${fmtTok(reading.usage.cache_read_tokens)} tok` : null })),
     offlineBanner(reading),
+    reading.situation && el('p', { class: 'hint situation-used', text: `這份解讀有參考你寫的現況：「${reading.situation}」。現況只用來對照與調整建議，依據仍然只來自命盤。` }),
     renderChecks(reading.checks),
     trackButton(() => ({ question: state.readingFocus || (reading.period_text ? `${reading.period_text}的運勢（${reading.system_zh || ''}）` : `${reading.system_zh || ''}完整解盤`),
       period: reading.period || '',
@@ -1549,6 +1550,8 @@ async function requestReading(focus) {
   let period;
   try { period = readPeriod(); } catch (e) { notice(e.message, 'error'); $('#period-input').focus(); return; }
   if (period) body.period = period;
+  const situation = situationFor('#reading-situation', birth);
+  if (situation) body.situation = situation;
   state.readingFocus = focus || '';
   const sentSchool = schoolCurrentInfo();
   setBusy(btn, true, '命理師思考中…');
@@ -1834,6 +1837,42 @@ function resetChatFor(birth) {
 }
 const birthKey = (b) => JSON.stringify(b);
 
+// ------------------------------------------------------------------ 現況背景（使用者 2026-12-11 選 A）
+// 選填、預設不勾；每個人的文字存在這台電腦（localStorage），勾了才隨解讀／對話送出。大事紀不送 AI。
+const SITUATION_KEY = 'bof.situation';
+const loadSituations = () => { try { return JSON.parse(localStorage.getItem(SITUATION_KEY) || '{}') || {}; } catch { return {}; } };
+function currentBirthKey() { try { return birthKey(readBirth($('#birth-form'))); } catch { return ''; } }
+function bindSituation(box) {
+  const use = box.querySelector('[data-situation-use]');
+  const text = box.querySelector('[data-situation-text]');
+  const body = box.querySelector('.situation-body');
+  use.addEventListener('change', () => {
+    body.hidden = !use.checked;
+    if (use.checked) {                                  // 打開時帶入這個人上次寫的
+      const k = currentBirthKey();
+      if (box.dataset.owner !== k) { text.value = loadSituations()[k] || ''; box.dataset.owner = k; }   // 換了人：帶這個人自己的
+      text.focus();
+    }
+  });
+  text.addEventListener('input', () => {
+    const k = currentBirthKey();
+    if (!k) return;
+    box.dataset.owner = k;
+    const all = loadSituations();
+    if (text.value.trim()) all[k] = text.value.trim().slice(0, 400); else delete all[k];
+    try { localStorage.setItem(SITUATION_KEY, JSON.stringify(all)); } catch { /* 存不了就只用這一次 */ }
+  });
+}
+/** 有勾而且有寫才回傳文字；寫的不是目前這個人（換了人）就改帶這個人自己的 */
+function situationFor(sel, birth) {
+  const box = $(sel);
+  if (!box || !box.querySelector('[data-situation-use]').checked) return null;
+  const text = box.querySelector('[data-situation-text]');
+  const k = birthKey(birth);
+  if (box.dataset.owner !== k) { text.value = loadSituations()[k] || ''; box.dataset.owner = k; }   // 不同人不混用
+  return text.value.trim().slice(0, 400) || null;
+}
+
 async function sendChat(message) {
   const btn = $('#chat-btn');
   const body = { message };
@@ -1848,6 +1887,8 @@ async function sendChat(message) {
   }
   if (!llmGuard()) return;
   Object.assign(body, llmPayload());               // 自帶金鑰：伺服器不保存，所以每一句都要帶
+  const situation = current && situationFor('#chat-situation', current);
+  if (situation) body.situation = situation;       // 有勾才帶，每一句都要帶（伺服器不保存）
   chatMessage('user', message);
   const pending = chatMessage('bot pending', '…');
   setBusy(btn, true);
@@ -2214,6 +2255,7 @@ function readingSnapshot(r) {
   const when = new Date().toISOString().slice(0, 10);
   const who = r.backend === 'mock' ? '離線示範' : (r.model || r.backend || '');
   const out = [`【${r.system_zh || ''}】${r.period_text ? `${r.period_text}・` : ''}命理師 ${r.persona || ''}${who ? `・${who}` : ''}・解讀於 ${when}`];
+  if (r.situation) out.push(`（這份解讀有帶入現況背景：「${r.situation}」，AI 看過這段現況）`);
   for (const s of r.sections || []) {
     out.push('', `## ${s.title}${s.direction ? `（方向：${s.direction}）` : ''}`);
     if (s.direction && s.direction_reason) out.push(`方向理由：${s.direction_reason}`);
@@ -2621,6 +2663,7 @@ function init() {
   });
   formB.addEventListener('submit', (e) => { e.preventDefault(); rememberForm(formB, 'bof.birth.b'); requestSynastry(); });
   $('#reading-form').addEventListener('submit', (e) => { e.preventDefault(); requestReading(new FormData(e.target).get('focus').trim()); });
+  document.querySelectorAll('[data-situation]').forEach(bindSituation);
   $('#chat-form').addEventListener('submit', (e) => {
     e.preventDefault();
     const input = e.target.elements.message;

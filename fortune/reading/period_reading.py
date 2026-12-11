@@ -247,18 +247,21 @@ def _finish(chart: ChartData, period: Period, dirs, persona, res: llm.LLMResult,
     return attach_evidence(r, chart)
 
 
-def make_period_reading(system: str, birth: BirthInput, period_s: str, *, focus: str | None = None, school=None) -> tuple[Any, ChartData]:
+def make_period_reading(system: str, birth: BirthInput, period_s: str, *, focus: str | None = None, school=None,
+                        situation: str | None = None) -> tuple[Any, ChartData]:
+    from fortune.reading.report import with_situation
     chart, period, cards, dirs, persona, sp, up, fallback = _prepare(system, birth, period_s, focus, school)
-    res = llm.complete(sp, up, fallback=fallback)
-    return _finish(chart, period, dirs, persona, res, focus), chart
+    res = llm.complete(sp, up + P.situation_block(situation), fallback=fallback)
+    return with_situation(_finish(chart, period, dirs, persona, res, focus), situation), chart
 
 
 def stream_period_reading(system: str, birth: BirthInput, period_s: str, *, focus: str | None = None, school=None,
-                          provider=None) -> Iterator[Any]:
+                          provider=None, situation: str | None = None) -> Iterator[Any]:
+    from fortune.reading.report import with_situation
     chart, period, cards, dirs, persona, sp, up, fallback = _prepare(system, birth, period_s, focus, school)
-    for item in llm.stream(sp, up, fallback=fallback, provider=provider):
+    for item in llm.stream(sp, up + P.situation_block(situation), fallback=fallback, provider=provider):
         if isinstance(item, llm.LLMResult):
-            yield _finish(chart, period, dirs, persona, item, focus), chart
+            yield with_situation(_finish(chart, period, dirs, persona, item, focus), situation), chart
         else:
             yield item
 
