@@ -231,3 +231,15 @@ def test_chat_recasts_a_span(client):
     r = client.post("/api/chat", json={"birth": B, "message": "2027/3/10 到 2027/3/14 去日本要注意什麼"}).json()
     ids = [e["id"] for e in r["evidence_facts"]]
     assert len([i for i in ids if i.startswith("ziwei.liuri.")]) == 5 and len([i for i in ids if i.startswith("bazi.liuri.")]) == 5
+
+
+def test_period_format_drops_direction_line_when_not_judging():
+    """不判吉凶（預設）時，指定時段的輸出格式不留「方向：吉／平／凶」那一行（2026-12-11 健檢）。"""
+    from fortune.reading.period_reading import output_format
+    assert "方向：" not in output_format("bazi", "person") and "方向：" not in output_format("ziwei", "person", span=True)
+
+
+def test_ziwei_rules_have_no_judgement_words():
+    from fortune.reading import prompt as P
+    for text in (P.BRIGHTNESS_RULE, P.COMPANY_ZIWEI_RULE):
+        assert "吉凶關鍵" not in text and "凶性" not in text and "判吉凶" not in text

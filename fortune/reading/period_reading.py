@@ -106,11 +106,12 @@ DAXIAN_RULE = (
 def output_format(system: str, kind: str, span: bool = False, minor: bool = False) -> str:
     secs = sections(system, kind, span, minor)
     first, rest = secs[0][1], "\n".join(f"## {t}\n...（同上）" for _, t in secs[1:])
+    from fortune.reading.sections import judging
+    head = "方向：吉／平／凶（照我給的；我給的方向是空白就不要寫這一行）\n" if judging(system, kind) else ""   # 不判吉凶時整行拿掉（和一般解讀一致）
     return f"""輸出格式（嚴格遵守，{len(secs)} 段都要有，順序固定，不加其他標題）：
 
 ## {first}
-方向：吉／平／凶（照我給的；我給的方向是空白就不要寫這一行）
-（內文 150–300 字，生活化、不寫術語：結論 → 原因 → 日期或年份 → 具體建議）
+{head}（內文 150–300 字，生活化、不寫術語：結論 → 原因 → 日期或年份 → 具體建議）
 依據：事實id, 事實id, ...
 知識卡：卡id, 卡id（沒有就寫「無」）
 
