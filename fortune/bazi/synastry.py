@@ -181,6 +181,9 @@ def _reading(s: Synastry) -> str:
         bad = "；".join(i.text for i in allitems if i.kind in ("沖", "剋")) or "無"
         return f"（離線示範）{s.summary}\n契合：{good}\n張力：{bad}\n相處建議：張力處靠溝通與分工化解，契合處多加運用。\n{persona.closing}"
     import re
-    text = llm.complete(sysmsg, user, fallback=fallback, max_tokens=800).text
+    # 上限跟一般解讀一樣：思考型模型（例如 Gemini 2.5）的推理 token 也算在內，原本 800 常常寫到一半就被截斷（2026-12-11 修）
+    from fortune.config import get_settings
+    res = llm.complete(sysmsg, user, fallback=fallback, max_tokens=get_settings().reading_max_tokens)
+    text = res.text + ("\n（AI 這次輸出達到長度上限被截斷，內容可能不完整，請再按一次「合盤」。）" if res.truncated else "")
     text = re.sub(r"\*\*(.+?)\*\*", r"\1", text)          # 模型偶爾還是會加粗，拿掉
     return re.sub(r"(?<!\n)(契合|張力|相處建議)[：:]", r"\n\1：", text).strip()
