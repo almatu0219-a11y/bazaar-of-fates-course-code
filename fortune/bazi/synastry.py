@@ -27,7 +27,7 @@ class Synastry(BaseModel):
     a_ziwei: ChartData | None = None
     b_ziwei: ChartData | None = None
     ziwei_items: list[SynastryItem] = Field(default_factory=list)
-    score: dict[str, int]
+    score: dict[str, int] = Field(default_factory=dict)   # 2026-12-11 起不打分數（使用者：整個系統不判吉凶）；保留欄位相容舊畫面，一律空
     summary: str
     reading: str = ""
 
@@ -157,33 +157,67 @@ def synastry(a_in: BirthInput, b_in: BirthInput, *, today: date | None = None, s
         zitems = compare_ziwei(az, bz)
     except Exception:  # noqa: BLE001 — 任一方缺時辰就不做紫微合盤
         az = bz = None
-    harmony = sum(1 for i in items + zitems if i.kind in ("合", "生", "同"))
-    tension = sum(1 for i in items + zitems if i.kind in ("沖", "剋"))
     na, nb = a_in.name or "甲方", b_in.name or "乙方"
-    summary = f"{na}與{nb}：契合 {harmony} 項、張力 {tension} 項，淨值 {harmony - tension}。"
-    s = Synastry(a=a, b=b, items=items, a_ziwei=az, b_ziwei=bz, ziwei_items=zitems,
-                 score={"harmony": harmony, "tension": tension, "net": harmony - tension}, summary=summary)
+    # 不打分數、不算淨值（使用者 2026-12-11）：只說明比對項目怎麼分類
+    summary = f"{na}與{nb}的合盤：下面列出兩張盤之間「容易契合」與「需要磨合」的地方，不打分數、不判合不合。"
+    s = Synastry(a=a, b=b, items=items, a_ziwei=az, b_ziwei=bz, ziwei_items=zitems, summary=summary)
     s.reading = _reading(s)
     return s
+
+
+SYN_SECTIONS = ("兩人的互動", "容易契合的地方", "需要磨合的地方", "相處建議")
+
+
+def person_brief(c: ChartData, z: ChartData | None, who: str) -> str:
+    """合盤給 AI 的一個人摘要：八字日主、旺衰、喜用、日柱；紫微命宮、夫妻宮、福德宮（有時辰才有）。"""
+    rows = [f"{who}："]
+    for fid in ("bazi.day_master", "bazi.strength", "bazi.favourable", "bazi.pillar.day"):
+        f = c.fact(fid)
+        if f:
+            rows.append(f"- {f.label}：{f.value}")
+    if z:
+        for pname in ("命宮", "夫妻宮", "福德宮"):
+            f = z.fact(f"ziwei.palace.{pname}")
+            if f:
+                rows.append(f"- 紫微{pname}：{f.value}")
+    return "\n".join(rows)
 
 
 def _reading(s: Synastry) -> str:
     from fortune.reading import llm
     from fortune.reading.persona import load_persona
     persona = load_persona()
-    facts = "\n".join(f"- [{i.kind}] {i.title}：{i.text}" for i in s.items + s.ziwei_items)
+    allitems = s.items + s.ziwei_items
+    facts = "\n".join(f"- [{i.kind}] {i.title}：{i.text}" for i in allitems)
     avoid = persona.avoid({"醫療": "醫療", "投資": "投資", "法律": "法律", "生死": "生死"})
-    sysmsg = f"你是命理師「{persona.name}」。{persona.style}\n只根據下面列出的合盤比對結果說話，不可自行推算；不談{avoid}；不用「保證」「一定」。用繁體中文，300 字內，分「契合」「張力」「相處建議」三小段，段名後接全形冒號、各段換行；不要用 Markdown（不要 ** 或 #）。"
-    user = f"{s.summary}\n\n比對結果：\n{facts}"
+    secs = "、".join(f"「{t}」" for t in SYN_SECTIONS)
+    # 加長（使用者 2026-12-11）：四段、生活化、不判吉凶；術語與比對項目放在每段的「依據」行
+    sysmsg = (f"你是命理師「{persona.name}」。{persona.style}\n"
+              "只根據下面列出的兩人摘要與合盤比對結果說話，不可自行推算干支、星曜或宮位；"
+              f"不談{avoid}；不用「保證」「一定」。\n"
+              "- 不判合不合、配不配，不打分數，不說「吉」「凶」「注定」「一定會分開」這類定論；只說哪裡容易契合、哪裡需要磨合、為什麼、可以怎麼做。\n"
+              "- 內文用生活化的話寫，不寫干支、十神、星曜、宮位這類術語（例如不說「日支六合」，改說「生活步調很合得來」）；"
+              "術語只放在每段最後的「依據」行。\n"
+              f"- 用繁體中文，分 {secs} 四段，順序固定；每段 150–300 字，段名單獨一行、後接全形冒號，段與段之間空一行。"
+              "每段最後另起一行寫「依據：」，列出這段用到的比對項目標題（照下面清單的標題原文，用頓號分隔；沒有就寫「無」）。"
+              "不要用 Markdown（不要 ** 或 #）。")
+    user = f"{s.summary}\n\n=== 兩人摘要 ===\n{person_brief(s.a, s.a_ziwei, '甲方')}\n\n{person_brief(s.b, s.b_ziwei, '乙方')}\n\n=== 比對結果 ===\n{facts}"
+
     def fallback() -> str:
-        allitems = s.items + s.ziwei_items
-        good = "；".join(i.text for i in allitems if i.kind in ("合", "生", "同")) or "無"
-        bad = "；".join(i.text for i in allitems if i.kind in ("沖", "剋")) or "無"
-        return f"（離線示範）{s.summary}\n契合：{good}\n張力：{bad}\n相處建議：張力處靠溝通與分工化解，契合處多加運用。\n{persona.closing}"
+        good = [i for i in allitems if i.kind in ("合", "生", "同")]
+        bad = [i for i in allitems if i.kind in ("沖", "剋")]
+        line = lambda xs: "；".join(i.text for i in xs) or "沒有特別的項目"   # noqa: E731
+        ev = lambda xs: "、".join(i.title for i in xs) or "無"   # noqa: E731
+        return ("（離線示範）\n兩人的互動：\n" + s.summary + "\n依據：無\n\n"
+                f"容易契合的地方：\n{line(good)}\n依據：{ev(good)}\n\n"
+                f"需要磨合的地方：\n{line(bad)}\n依據：{ev(bad)}\n\n"
+                f"相處建議：\n磨合的地方靠溝通與分工，契合的地方多加運用。{persona.closing}\n依據：無")
     import re
     # 上限跟一般解讀一樣：思考型模型（例如 Gemini 2.5）的推理 token 也算在內，原本 800 常常寫到一半就被截斷（2026-12-11 修）
     from fortune.config import get_settings
     res = llm.complete(sysmsg, user, fallback=fallback, max_tokens=get_settings().reading_max_tokens)
     text = res.text + ("\n（AI 這次輸出達到長度上限被截斷，內容可能不完整，請再按一次「合盤」。）" if res.truncated else "")
     text = re.sub(r"\*\*(.+?)\*\*", r"\1", text)          # 模型偶爾還是會加粗，拿掉
-    return re.sub(r"(?<!\n)(契合|張力|相處建議)[：:]", r"\n\1：", text).strip()
+    text = re.sub(r"^#+\s*", "", text, flags=re.M)
+    pat = "|".join(SYN_SECTIONS)
+    return re.sub(rf"(?<!\n)({pat})[：:]", r"\n\1：", text).strip()

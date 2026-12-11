@@ -101,7 +101,7 @@ def test_ziwei_synastry_items_and_evidence():
         for e in it.evidence:
             chart = s.a_ziwei if e["who"] == "a" else s.b_ziwei
             assert e["fact_id"] in chart.fact_ids(), e
-    assert s.score["net"] == s.score["harmony"] - s.score["tension"]
+    assert s.score == {}
     # 一方缺時辰 → 沒有紫微合盤，但八字合盤照常
     s2 = synastry(BirthInput(**MEI), BirthInput(name="無時", birth_date="1988-11-02", gender="male"))
     assert s2.a_ziwei is None and s2.ziwei_items == [] and s2.items

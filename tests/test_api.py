@@ -50,7 +50,7 @@ def test_check_endpoint(client):
 
 def test_synastry(client):
     r = client.post("/api/synastry", json={"a": MEI, "b": MING}).json()
-    assert r["items"] and r["score"]["net"] == r["score"]["harmony"] - r["score"]["tension"]
+    assert r["items"] and r["score"] == {} and "不打分數" in r["summary"]
 
 
 def test_chat_session_and_refusal(client):

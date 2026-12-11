@@ -1673,16 +1673,10 @@ function renderMiniChart(chart, label) {
 function renderSynastry(syn) {
   const area = clear($('#synastry-area'));
   const who = { a: (syn.a && syn.a.birth && syn.a.birth.name) || '甲方', b: (syn.b && syn.b.birth && syn.b.birth.name) || '乙方' };
-  const score = syn.score || {};
+  // 不打分數、不算淨值（使用者 2026-12-11：整個系統不判吉凶）
   append(area,
     el('div', { class: 'pair' }, renderMiniChart(syn.a, '甲'), renderMiniChart(syn.b, '乙')),
-    el('div', { class: 'card' },
-      el('div', { class: 'score' },
-        el('span', { class: 'net', text: score.net ?? '—' }),
-        el('span', { class: 'h', text: `合 ${score.harmony ?? '—'}` }),
-        el('span', { class: 't', text: `沖 ${score.tension ?? '—'}` }),
-        el('span', { class: 'hint', text: '淨分 = 相合 − 相沖' })),
-      syn.summary && el('p', { class: 'text serif', text: syn.summary })),
+    syn.summary && el('div', { class: 'card' }, el('p', { class: 'text serif', text: syn.summary })),
     (syn.items || []).map((it) => renderSynastryItem(it, syn, who, (w) => [syn[w]])),
     renderZiweiSynastry(syn, who),
     syn.reading && el('div', { class: 'card' }, el('h3', { text: '合盤解讀' }), el('p', { class: 'text serif', style: 'white-space: pre-wrap', text: syn.reading })),

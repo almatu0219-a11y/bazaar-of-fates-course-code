@@ -100,8 +100,8 @@ def test_synastry_items_trace_back_to_facts(mei, ming):
     for i in s.items:
         for e in i.evidence:
             assert e["fact_id"] in (ids_a if e["who"] == "a" else ids_b)
-    assert s.score["net"] == s.score["harmony"] - s.score["tension"]
-    assert s.reading
+    assert s.score == {} and "淨值" not in s.summary
+    assert all(t in s.reading for t in ("兩人的互動", "容易契合的地方", "需要磨合的地方", "相處建議"))
 
 
 def test_current_dayun_by_jiaoyun_date_and_year_boundaries(mei):
