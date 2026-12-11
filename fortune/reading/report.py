@@ -330,8 +330,8 @@ def mock_reading(chart: ChartData, cards: list[Card], dirs: list[Direction], per
                             + [f"調候：{x.note}" for x in gj if x.id == "bazi.tiaohou"])
                    + "。格局與調候的看法見知識卡；調候講寒暖，和扶抑的喜用是兩回事，分開讀。")
         else:
-            add = ("x-iztro 判定本盤成格：" + "、".join(x.id.split(".", 2)[2] + ("（破格）" if "破格" in x.value else "") for x in gj)
-                   + "。成格條件與宜忌見知識卡；破格表示格照報、力量打折。")
+            add = ("盤上有這些星曜組合：" + "、".join(x.id.split(".", 2)[2] + ("（另有煞曜條件）" if "煞曜條件" in x.value else "") for x in gj)
+                   + "。只是位置組合，不判成格與好壞；組合的說明見知識卡。")
         merge = lambda line, more: ", ".join(dict.fromkeys([y.strip() for y in line.split(",") if y.strip() not in ("", "無")] + more)) or "無"  # noqa: E731
         parts[gi] = re.sub(r"\n依據：(.*)\n知識卡：(.*)\n$",
                            lambda m: f"\n{add}\n依據：{merge(m.group(1), [x.id for x in gj])}\n知識卡：{merge(m.group(2), gc)}\n", parts[gi])

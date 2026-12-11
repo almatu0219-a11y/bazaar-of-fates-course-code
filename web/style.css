@@ -754,7 +754,7 @@ input:focus, select:focus { outline: none; border-color: var(--gold); box-shadow
 .patterns .lbl { color: var(--ink-mute); font-size: 0.66rem; letter-spacing: 0.1em; margin-right: 2px; cursor: help; }
 .ptn { padding: 0 8px; border-radius: 999px; border: 1px solid var(--line); color: var(--gold); font-family: var(--serif); cursor: help; white-space: nowrap; }
 .ptn small { color: var(--ink-mute); font-size: 0.62rem; margin-left: 3px; font-family: var(--sans); }
-.ptn.broken { text-decoration: line-through; color: var(--ink-mute); border-style: dashed; }
+.ptn.broken { border-style: dashed; }   /* 另有煞曜條件：只作標記，不劃掉（不判成格） */
 
 /* 紫微：大限 → 流年面板（命盤下方） */
 .luck { margin-top: 6px; }

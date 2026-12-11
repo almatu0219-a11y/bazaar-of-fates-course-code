@@ -389,17 +389,18 @@ def ziwei_chart(birth: BirthInput, *, today: date | None = None, years_ahead: in
     # 四化表只看生年干：生年干的四化和通行表一樣（例如非庚年生），x-iztro 的格局就對得上，照列
     same_sihua = Z.sihua_for(Z.STEMS[(c.lunar["year"] - 4) % 10], school.ziwei.sihua_variant) == Z.sihua_for(Z.STEMS[(c.lunar["year"] - 4) % 10])
     if enrich and same_sihua and (school.ziwei.leap_month, school.ziwei.tianma_basis) == ("split", "year_branch"):
-        geju_how = ("x-iztro（MIT，iztro 的 Rust 移植）的格局判定：本命盤、預設口徑（日月明暗依亮度表、空宮借對宮主星）。宮位是成格所在的宮，"
-                    "多半是命宮；「破格」是 x-iztro 標記的破格／加殺平常條件成立，格照報、只作標記。可選加值層：沒裝 x-iztro 就沒有這幾條事實；"
+        geju_how = ("x-iztro（MIT，iztro 的 Rust 移植）列出的星曜組合：本命盤、預設口徑（日月明暗依亮度表、空宮借對宮主星）。宮位是組合所在的宮，"
+                    "多半是命宮；「另有煞曜條件」是 x-iztro 標記的加煞條件成立，只作位置標記。本系統不判成格與吉凶（使用者決定），只說有這個組合。可選加值層：沒裝 x-iztro 就沒有這幾條事實；"
                     "x-iztro 用它自己的預設排盤（只有時辰與晚子時跟著本盤），所以本盤改了紫微的閏月、四化或天馬開關時不列格局。")
         geju_pal = lambda n: "交友宮" if n in ("僕役", "交友") else (n if not n or n.endswith("宮") else n + "宮")  # noqa: E731 — x-iztro 的宮名除命宮外不帶「宮」
         for gname in dict.fromkeys(pt["name"] for pt in enrich.get("patterns") or [] if pt.get("name") and pt["name"] not in ("日月並明", "日月反背")):   # 日月兩格改依本站亮度表
             hits = [pt for pt in enrich["patterns"] if pt.get("name") == gname]
-            where = "；".join(dict.fromkeys((geju_pal(pt.get("palace") or "") or "宮位未標") + ("，破格" if pt.get("broken") else "") for pt in hits))
+            where = "；".join(dict.fromkeys((geju_pal(pt.get("palace") or "") or "宮位未標") + ("，另有煞曜條件" if pt.get("broken") else "") for pt in hits))
             stars = "、".join(dict.fromkeys(s for pt in hits for s in pt.get("stars") or []))
             facts.append(Fact(id=f"ziwei.geju.{gname}", group="格局", label="格局（x-iztro）", value=f"{gname}（{where}）",
-                              note=f"成格星 {stars or '未列'}；x-iztro 判定（可選加值層）"
-                                   + ("；破格：x-iztro 標記的破格／加殺平常條件成立，格照報、力量打折" if any(pt.get("broken") for pt in hits) else ""),
+                              note=f"組合星 {stars or '未列'}；x-iztro 列出（可選加值層）"
+                                   + ("；另有煞曜條件：x-iztro 標記有煞曜加入，只作標記" if any(pt.get("broken") for pt in hits) else "")
+                                   + "。只是星曜組合，未判成格與吉凶",
                               how=geju_how))
     pal_payload = []
     from fortune.ziwei import feixing as _FX2

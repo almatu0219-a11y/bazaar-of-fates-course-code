@@ -174,7 +174,8 @@ def test_ziwei_geju_facts_from_xiztro(monkeypatch, mei):
     c = cast("ziwei", mei, today=TODAY)
     f = c.fact("ziwei.geju.祿馬交馳")
     assert f.group == "格局" and f.value == "祿馬交馳（子女宮）" and "祿存、天馬" in f.note and "x-iztro" in f.how
-    assert c.fact("ziwei.geju.文星朝命").value == "文星朝命（命宮，破格）" and "破格" in c.fact("ziwei.geju.文星朝命").note
+    assert c.fact("ziwei.geju.文星朝命").value == "文星朝命（命宮，另有煞曜條件）" and "煞曜條件" in c.fact("ziwei.geju.文星朝命").note
+    assert "未判成格" in c.fact("ziwei.geju.文星朝命").note
     assert c.fact("ziwei.geju.文星暗拱").value == "文星暗拱（命宮）"
     assert "[ziwei.geju.祿馬交馳] 格局（x-iztro）：祿馬交馳（子女宮）" in c.facts_text()
 
@@ -203,7 +204,7 @@ def test_ziwei_offline_reading_cites_geju_and_passes_checks(monkeypatch, mei):
     ov = r.sections[0]
     assert {"ziwei.geju.祿馬交馳", "ziwei.geju.文星朝命", "ziwei.geju.文星暗拱"} <= set(ov.evidence)
     assert {"zwgeju.lumajiaochi", "zwgeju.wenxingchaoming", "zwgeju.wenxingangong"} <= set(ov.cards)
-    assert "文星朝命（破格）" in ov.text
+    assert "文星朝命（另有煞曜條件）" in ov.text and "成格" not in ov.text.replace("不判成格", "")
     assert r.checks["passed"], r.checks                           # 3/3
 
 

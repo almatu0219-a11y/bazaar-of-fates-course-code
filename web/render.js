@@ -491,10 +491,10 @@ const LAIYIN_TITLE = '來因宮：宮干與生年天干相同的一宮（欽天�
 function renderPatterns(enrich) {
   if (!nonEmpty(enrich) || !hasItems(enrich.patterns)) return null;
   return el('div', { class: 'patterns' },
-    el('span', { class: 'lbl', text: '格局（x-iztro）', title: enrich.source || '' }),
+    el('span', { class: 'lbl', text: '格局（x-iztro）', title: `${enrich.source || ''}\n只是星曜組合，不判成格與吉凶` }),
     enrich.patterns.filter((pt) => pt && pt.name).map((pt) => el('span', {
       class: `ptn${pt.broken ? ' broken' : ''}`,
-      title: `${pt.broken ? '破格' : '成格'}${hasItems(pt.stars) ? '：' + pt.stars.join('、') : ''}`,
+      title: `組合星${hasItems(pt.stars) ? '：' + pt.stars.join('、') : '未列'}${pt.broken ? '；另有煞曜條件' : ''}`,
     }, pt.name, pt.palace && el('small', { text: pt.palace }))));
 }
 
