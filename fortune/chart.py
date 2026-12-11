@@ -374,6 +374,15 @@ def ziwei_chart(birth: BirthInput, *, today: date | None = None, years_ahead: in
     from fortune.ziwei import brightness as _B     # 廟旺利陷：本流派只論太陽、太陰（本站亮度表）
     facts += _B.brightness_facts(c)
 
+    from fortune.ziwei import patterns as _P       # 格局掃描（位置條件，不判成格與吉凶）：本命一次，忌夾看今年
+    _v = school.ziwei.sihua_variant
+    _ys = Z.STEMS[(c.lunar["year"] - 4) % 10]
+    facts += _P.facts(c, year_stem=_ys, variant=_v, Fact=Fact)
+    _ji = {"生年": Z.sihua_for(_ys, _v)[3], "流年": Z.sihua_for(Z.STEMS[(lunar_this - 4) % 10], _v)[3]}
+    if cur:
+        _ji = {"生年": _ji["生年"], "大限": Z.sihua_for(cur.stem, _v)[3], "流年": _ji["流年"]}
+    facts += _P.jiji_facts(c, year=lunar_this, ji_sources=_ji, Fact=Fact)
+
     enrich = L.iztro_enrich(birth.birth_date, Z.BRANCHES.index(c.hour_branch), bool(male), school.ziwei.late_zi == "next_day") if male is not None else None
     # 擴充包・知識卡（紫微格局）：x-iztro 判定的格局變成事實 ziwei.geju.<格局名>，才挑得到 zwgeju.* 卡、能被引用與查核。
     # 可選：沒裝 x-iztro 就沒有這幾條；紫微的閏月、四化表、天馬開關跟 x-iztro 預設不同時也不列，免得格局和畫面星位對不上。

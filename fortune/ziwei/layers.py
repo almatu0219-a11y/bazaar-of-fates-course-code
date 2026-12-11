@@ -187,7 +187,7 @@ def daxian_layers(birth, when: date, school) -> tuple[list[Fact], list[str], tup
 
 
 # ---------------------------------------------------------------- 給 AI 的盤：只留這一組三層
-_NATAL_PREFIX = ("ziwei.palace.", "ziwei.hua.", "ziwei.zihua.", "ziwei.xiangxin.", "ziwei.geju.", "ziwei.sanfang.", "ziwei.feihua.", "ziwei.feiru.")
+_NATAL_PREFIX = ("ziwei.palace.", "ziwei.hua.", "ziwei.zihua.", "ziwei.xiangxin.", "ziwei.geju.", "ziwei.sanfang.", "ziwei.feihua.", "ziwei.feiru.", "ziwei.pattern.")
 _NATAL_IDS = {"ziwei.life_palace", "ziwei.body_palace", "ziwei.laiyin_palace"}
 
 
@@ -208,7 +208,7 @@ def keep_for(group: str, fid: str) -> bool:
         return group == "liuyue"                       # 流月事實寫成 流月＝流年＝大限
     if fid.startswith("ziwei.liuri."):
         return group == "liuri"                        # 流日事實寫成 流日＝流月＝流年
-    if fid.startswith(("ziwei.liunian.", "ziwei.overlay.")):
+    if fid.startswith(("ziwei.liunian.", "ziwei.overlay.", "ziwei.jiaji.")):
         return group == "liunian"
     if fid == "ziwei.daxian.current":
         return "本命" in layers and "大限" in layers   # 這條用本命宮名寫大限位置；流月組的大限改看三層疊宮

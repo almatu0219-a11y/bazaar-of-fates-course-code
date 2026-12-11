@@ -473,7 +473,7 @@ _BZ_TOPIC = {"overview": ("day_master", "strength", "dayun", "favourable", "patt
              "love": ("gods", "god", "day_master", "pillar", "relations", "shensha"),
              "wealth": ("gods", "god", "favourable", "yongshen", "pattern"),
              "year": ("liunian", "liuyue", "dayun")}
-_TIME_PREFIX = {"ziwei": ("ziwei.liunian.", "ziwei.overlay.", "ziwei.layer.", "ziwei.liuyue.", "ziwei.liuri.", "ziwei.xiaoxian.", "ziwei.span"),
+_TIME_PREFIX = {"ziwei": ("ziwei.liunian.", "ziwei.overlay.", "ziwei.layer.", "ziwei.liuyue.", "ziwei.liuri.", "ziwei.xiaoxian.", "ziwei.span", "ziwei.jiaji."),
                 "bazi": ("bazi.liunian.", "bazi.liuyue.", "bazi.liuri.", "bazi.dayun.", "bazi.span")}
 
 

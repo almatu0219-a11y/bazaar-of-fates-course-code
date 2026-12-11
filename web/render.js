@@ -498,6 +498,16 @@ function renderPatterns(enrich) {
     }, pt.name, pt.palace && el('small', { text: pt.palace }))));
 }
 
+/** 格局掃描膠囊（位置條件，不判成格與吉凶）：本命 ziwei.pattern.*、今年忌夾 ziwei.jiaji.* */
+function renderPosPatterns(chart) {
+  const fs = (chart.facts || []).filter((f) => /^ziwei\.(pattern|jiaji)\./.test(f.id));
+  if (!fs.length) return null;
+  return el('div', { class: 'patterns pos-patterns' },
+    el('span', { class: 'lbl', text: '格局（位置）', title: '只檢查星曜位置條件是否符合，不判成格與吉凶' }),
+    fs.map((f) => el('span', { class: 'ptn', title: `${f.value}${f.note ? '\n' + f.note : ''}` },
+      /^ziwei\.pattern\.jia\./.test(f.id) ? f.value : /^ziwei\.jiaji\./.test(f.id) ? '忌夾' : f.label.replace(/（[^）]*）$/, ''), el('small', { text: (f.label.match(/（([^）]*)）$/) || [])[1] || '' }))));
+}
+
 /** 四化四顆：星名＋色標＋落宮 */
 function sihuaTags(o) {
   if (!hasItems(o.sihua)) return null;
@@ -618,6 +628,7 @@ function renderZiweiGrid(chart, { compact = false } = {}) {
       (p.palaces || []).some((x) => x.fly) && el('div', { class: 'hint fly-hint', text: '點任一宮，看它的宮干飛化（祿權科忌飛到哪、忌沖哪）' }),
       flyLine,
       renderPatterns(p.enrich),
+      renderPosPatterns(chart),
     ));
   bindFly(grid, p.palaces || [], flyLine);
   return el('div', { class: 'ziwei-wrap' }, grid);
