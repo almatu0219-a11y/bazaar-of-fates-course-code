@@ -274,7 +274,7 @@ def cast(birth: BirthInput, *, leap_rule: str | None = None, today: date | None 
             if s in hua:
                 p.hua[s] = hua[s]
         p.major.sort(key=MAJOR_STARS.index)
-        p.minor = [s for s in _M.ORDER if minor_pos[s] == b]
+        p.minor = _M.shown(s for s in _M.ORDER if minor_pos[s] == b)   # 截路、空亡顯示成截空
         palaces.append(p)
 
     # 自化（飛星派）：每一宮的宮干也照四化表化出祿權科忌（庚、壬干跟著流派的四化表）。

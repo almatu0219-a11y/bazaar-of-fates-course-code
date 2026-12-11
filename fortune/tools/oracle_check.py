@@ -15,7 +15,7 @@ import random
 import sys
 from datetime import date, datetime, time, timedelta
 
-from fortune.ziwei.minor import ORDER as _MINOR
+from fortune.ziwei.minor import ORDER as _MINOR, shown as _shown
 
 
 def compare_bazi(birth) -> list[str]:
@@ -112,7 +112,7 @@ def compare_ziwei(birth) -> list[str]:
         th = theirs[p.branch][1] & _IZTRO_STARS
         if ours != th:
             diffs.append(f"紫微 {p.branch}宮（{p.name}）：本引擎 {sorted(ours)} ≠ x-iztro {sorted(th)}")
-        mo, mt = set(p.minor), theirs[p.branch][1] & set(_MINOR)          # 雜曜（fortune/ziwei/minor.py）
+        mo, mt = set(p.minor), set(_shown(theirs[p.branch][1] & set(_MINOR)))          # 雜曜（fortune/ziwei/minor.py）
         if mo != mt:
             diffs.append(f"紫微雜曜 {p.branch}宮（{p.name}）：本引擎 {sorted(mo)} ≠ x-iztro {sorted(mt)}")
     return diffs

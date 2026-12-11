@@ -10,15 +10,17 @@ from fortune.ziwei.minor import CARD_STARS, ORDER
 MEI = BirthInput(birth_date="1990-06-15", birth_time="10:00", gender="female")
 # x-iztro 0.6（1990-06-15 巳時 女）的 adjective_stars，扣掉紅鸞、天喜（本站放在 other）
 WANT = {"寅": {"恩光", "天廚", "蜚廉"}, "卯": {"咸池", "天德"}, "辰": {"鳳閣", "寡宿", "年解"},
-        "巳": {"天姚", "天壽", "天巫", "破碎"}, "午": {"三台", "天貴", "天福", "截路", "陰煞", "天傷"},
-        "未": {"天才", "封誥", "天月", "天空", "空亡"}, "申": {"八座", "孤辰", "天使"}, "酉": set(),
+        "巳": {"天姚", "天壽", "天巫", "破碎"}, "午": {"三台", "天貴", "天福", "截空", "陰煞", "天傷"},
+        "未": {"天才", "封誥", "天月", "天空", "截空"}, "申": {"八座", "孤辰", "天使"}, "酉": set(),
         "戌": {"龍池", "華蓋", "旬空"}, "亥": {"台輔", "天官", "月德"}, "子": {"解神", "天哭", "天虛"}, "丑": {"天刑"}}
 
 
 def test_minor_positions_match_iztro():
     c = Z.cast(MEI)
     assert {p.branch: set(p.minor) for p in c.palaces} == WANT
-    assert sorted(s for p in c.palaces for s in p.minor) == sorted(ORDER)      # 36 顆各出現一次
+    from fortune.ziwei.minor import shown
+    assert sorted(s for p in c.palaces for s in p.minor if s != "截空") == sorted(s for s in ORDER if s not in ("截路", "空亡"))
+    assert sum(p.minor.count("截空") for p in c.palaces) == 2                 # 截路、空亡合稱截空，兩宮都標
 
 
 def test_only_card_stars_go_to_ai_and_cards_exist():
@@ -26,6 +28,8 @@ def test_only_card_stars_go_to_ai_and_cards_exist():
     text = chart.facts_text()
     assert "雜曜 天刑" in chart.fact("ziwei.palace.命宮").note
     assert not any(s in text for s in ("恩光", "天廚", "天巫", "三台", "截路"))   # 沒有知識卡的只畫在盤上
+    assert "空亡" not in text.replace("空亡破庫", "")                          # 舊名空亡已合稱截空
+    assert "截空" in chart.fact("ziwei.palace.遷移宮").note                     # 第三批：天空、旬空、截空
     assert "台輔" in chart.fact("ziwei.palace.夫妻宮").note                     # 第二批有卡的雜曜會給 AI
     pal = {p["branch"]: p for p in chart.payload["palaces"]}
     assert set(pal["午"]["adjective_stars"]) == WANT["午"]
