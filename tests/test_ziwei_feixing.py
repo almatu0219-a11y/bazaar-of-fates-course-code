@@ -37,7 +37,8 @@ def test_feihua_fact_chain():
     f = c.fact("ziwei.feihua.夫妻宮")
     # 夫妻宮己干：武曲祿、貪狼權、天梁科、文曲忌；文曲在官祿宮 → 忌入官祿、沖夫妻；官祿宮乙干再飛太陰忌入遷移
     assert f.value == "祿→子女宮、權→疾厄宮、科→本宮（自化）、忌→官祿宮（沖夫妻宮）"
-    assert "忌轉忌：忌落官祿宮，官祿宮宮干乙再飛太陰化忌入遷移宮（沖命宮）" in f.note
+    # 追 3 站：官祿（乙）太陰忌→遷移；遷移（丁）巨門忌→財帛；財帛（己）文曲忌→官祿＝飛回走過的宮，停止
+    assert "忌轉忌：忌落官祿宮後，第1站：官祿宮宮干乙飛太陰化忌入遷移宮（沖命宮）→第2站：遷移宮宮干丁飛巨門化忌入財帛宮（沖福德宮）→第3站：財帛宮宮干己飛文曲化忌入官祿宮（沖夫妻宮）（飛回走過的宮，停止" in f.note
     assert "祿隨忌走：祿入子女宮，最後跟著忌落到官祿宮" in f.note
     assert c.fact("ziwei.feiru.官祿宮").value == "財帛宮飛忌入、夫妻宮飛忌入"
 
@@ -81,3 +82,15 @@ def test_payload_fly_matches_facts():
     f = pal["夫妻宮"]["fly"]
     assert (f["化祿"]["star"], br[f["化祿"]["to"]]) == ("武曲", "子女宮")
     assert br[f["化忌"]["to"]] == "官祿宮" and f["化科"]["to"] == pal["夫妻宮"]["branch"]
+
+
+def test_ji_chain_stop_rules():
+    pal = sorted(_c().payload["palaces"], key=lambda p: Z.BRANCHES.index(p["branch"]))
+    for b in range(12):
+        first, hops, why = FX.ji_chain(pal, b)
+        assert len(hops) <= FX.JI_STEPS
+        if hops:
+            assert hops[0][0] == first
+            assert why in ("已追 3 站", "自化忌，停在此宮", "飛回走過的宮，停止", "忌星不在盤上，停止")
+            for (fr, _, to), nxt in zip(hops, hops[1:]):
+                assert nxt[0] == to                   # 每一站從上一站的落點起飛

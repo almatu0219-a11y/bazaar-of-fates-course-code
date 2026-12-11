@@ -623,6 +623,27 @@ function renderZiweiGrid(chart, { compact = false } = {}) {
   return el('div', { class: 'ziwei-wrap' }, grid);
 }
 
+/** 忌轉忌追 3 站（使用者 2026-12-11）：和後端 feixing.ji_chain 同一套停止規則（自化忌、飛回走過的宮、星不在盤上） */
+const JI_STEPS = 3;
+function jiChainText(byBranch, src, first) {
+  const seen = new Set([src, first]);
+  let cur = first;
+  const out = [];
+  let why = `已追 ${JI_STEPS} 站`;
+  for (let i = 1; i <= JI_STEPS; i += 1) {
+    const f = ((byBranch[cur] || {}).fly || {})['化忌'];
+    if (!f) break;
+    const p = byBranch[cur];
+    if (!f.to) { out.push(`第${i}站 ${p.name}（${p.stem}干）${f.star}忌（星不在盤上）`); why = '停止'; break; }
+    out.push(`第${i}站 ${p.name}（${p.stem}干）${f.star}忌→${f.to === cur ? '自化' : byBranch[f.to].name}`);
+    if (f.to === cur) { why = '自化忌，停止'; break; }
+    if (seen.has(f.to)) { why = '飛回走過的宮，停止'; break; }
+    seen.add(f.to);
+    cur = f.to;
+  }
+  return out.length ? `；忌轉忌：${out.join('；')}（${why}）` : '';
+}
+
 /** 點宮看宮干飛化（使用者 2026-12-10）：在落點宮標祿權科忌、在忌沖的宮標「沖」；再點同一宮取消。資料是後端的 palaces[].fly。 */
 function bindFly(grid, palaces, line) {
   const byBranch = Object.fromEntries(palaces.map((x) => [x.branch, x]));
@@ -656,6 +677,7 @@ function bindFly(grid, palaces, line) {
         const od = grid.querySelector(`.palace[data-branch="${ob}"]`);
         if (od) { od.classList.add('fly-clash'); od.append(el('span', { class: 'fly-badge clash', text: '沖', title: `${src.name}飛忌入${byBranch[f.to].name}，沖${byBranch[ob].name}` })); }
         txt += `，沖${byBranch[ob].name}`;
+        if (!self) txt += jiChainText(byBranch, b, f.to);
       }
       parts.push(txt);
     }
