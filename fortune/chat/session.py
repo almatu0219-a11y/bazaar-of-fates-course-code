@@ -291,7 +291,7 @@ def _mock_reply(sess: dict[str, Any], message: str) -> dict[str, Any]:
     for system, c in charts.items():
         sec = _mock_section(c, key)
         if sec:
-            reply.append(f"【{c.system_zh}・{sec.title}・{sec.direction}】\n{sec.text}")
+            reply.append(f"【{c.system_zh}・{sec.title}{'・' + sec.direction if sec.direction else ''}】\n{sec.text}")
             ev += sec.evidence
             cd += sec.cards
     if not reply:
@@ -318,13 +318,15 @@ def _run_tool(sess: dict[str, Any], name: str, args: dict[str, Any]) -> tuple[st
 
 
 def _chat_system(sess: dict[str, Any], persona) -> tuple[str, str]:
-    from fortune.reading.prompt import company_rule
     """(固定規則, 盤面與知識卡) 兩段：前者各家都一樣、可快取。"""
+    from fortune.reading.prompt import company_rule
+    from fortune.reading.sections import judging
     cards = []
     for c in _charts(sess).values():
         cards += select_cards(c, limit=CHAT_CARD_LIMIT)
     rules = "\n".join(f"- {r}" for r in persona.tone_rules)
     fixed = (f"你是命理師「{persona.name}」。{persona.style}\n硬規則：\n{rules}\n"
+             + ("" if judging("bazi") else "- 不下吉凶結論（不寫「吉」「凶」「大吉」「不利」這類定論，也不打分數），只說明哪裡有利、哪裡要留意、原因與可以怎麼做（使用者 2026-12-11）。\n") +
              "- 只根據盤面事實與知識卡回答；程式算得出來的不要自己算，需要某年流年就呼叫 recast_year，問到某個月、某一天或一段期間（出國、搬家、計畫）就把日期換成國曆再呼叫 recast_date（流月、流日不要自己算；期間會逐日或逐月列出，問到車關、出行安全時只能依那些事實提醒，不可預言出事），問到紫微大限、這十年就呼叫 recast_daxian，需要名詞解釋就呼叫 lookup_card。\n"
              f"- 不談{persona.avoid({'醫療': '醫療', '投資': '投資標的', '法律': '法律結論', '生死': '生死'})}；不用「保證」「一定」。資料不足就說資料不足。\n"
              "- 內文不要夾帶任何 id；只在回答末尾用一行「依據：id, id」列出用到的事實 id，再一行「知識卡：id」列出用到的卡，沒有就寫無。繁體中文，400 字內。")

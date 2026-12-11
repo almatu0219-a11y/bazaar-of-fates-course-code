@@ -1441,7 +1441,7 @@ function hecanCard(s, charts) {
   const chip = (id) => ({ key: id, label: factLabel(id, charts), resolve: () => findFact(id, charts) });
   return el('div', { class: `card section hecan dir-${s.direction || '平'}` },
     el('h3', {}, s.title || s.key,
-      el('span', { class: 'hecan-dirs' },
+      (d.bazi || d.ziwei || s.agreement) && el('span', { class: 'hecan-dirs' },      // 不判吉凶（使用者 2026-12-11）時整組不顯示
         el('span', { class: `dir dir-tag-${d.bazi || '平'}`, text: `八字 ${d.bazi || '—'}` }),
         el('span', { class: `dir dir-tag-${d.ziwei || '平'}`, text: `紫微 ${d.ziwei || '—'}` }),
         el('span', { class: `hecan-agree ${AGREE_CLASS[s.agreement] || ''}`, text: `合參：${s.agreement || '—'}`,

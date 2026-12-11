@@ -93,7 +93,7 @@ def test_period_reading_api(client):
     assert r["checks"]["passed"]
     b = client.post("/api/reading", json={"system": "bazi", "birth": B, "period": "2027-03"}).json()
     assert [s["key"] for s in b["sections"]] == ["overview", "career", "love", "advice"]
-    assert b["sections"][0]["direction"] in ("吉", "平", "凶") and b["sections"][1]["direction"] == ""
+    assert all(s["direction"] == "" for s in b["sections"])            # 使用者 2026-12-11：八字也不判吉凶
 
 
 def test_period_reading_company_has_no_health(client):

@@ -19,7 +19,7 @@ from fortune.knowledge.store import Card, select_cards
 from fortune.reading import llm
 from fortune.reading import prompt as P
 from fortune.reading.persona import Persona, load_persona
-from fortune.reading.sections import Direction, chart_kind, directions, is_minor, sections_for
+from fortune.reading.sections import Direction, chart_kind, directions, is_minor, sections_for, judging
 from fortune.ziwei.layers import filter_chart
 
 SYSTEM = "hecan"
@@ -37,10 +37,22 @@ class HecanNeedsTime(Exception):
 
 
 def agreement(db: str, dz: str) -> str:
-    """兩邊方向 → 一致（相同）、分歧（一吉一凶）、部分一致（其中一邊是平）。"""
+    """兩邊方向 → 一致（相同）、分歧（一吉一凶）、部分一致（其中一邊是平）；不判吉凶（方向空白）時回空字串。"""
+    if not db and not dz:
+        return ""
     if db == dz:
         return "一致"
     return "分歧" if {db, dz} == {"吉", "凶"} else "部分一致"
+
+
+# 合參怎麼比較兩邊：判吉凶時照程式的一致／分歧；不判吉凶時（使用者 2026-12-11）只比較說法異同
+HECAN_JUDGED = ("- 每段的八字方向、紫微方向與合參結論（一致／部分一致／分歧）我已經用程式判定好，照抄，不可改。\n"
+                "- 一致：可以說「兩個系統都指向…，可信度較高」；部分一致：說明哪一邊比較明確、哪一邊持平；"
+                "分歧：兩邊的看法都要寫出來，說明「兩個系統看法不同，建議觀察」，不可只挑一邊說，也不可硬湊成同一個結論。"
+                "不論哪一種，都只能說傾向，不可寫成必然發生。\n")
+HECAN_NEUTRAL = ("- 不下吉凶結論：不寫「吉」「凶」「大吉」「不利」這類定論，也不打分數、不寫一致／分歧的標籤；八字看法、紫微看法各自照「程式整理的重點」"
+                 "說明哪裡有利、哪裡要留意、原因是什麼。「合參」比較兩邊說法哪裡相同、哪裡不同：相同處可以說兩個系統都這樣看、比較可信；"
+                 "不同處兩邊都寫出來並建議觀察，不可只挑一邊說，也不可硬湊成同一個結論。都只能說傾向，不可寫成必然發生。\n")
 
 
 def max_tokens() -> int:
@@ -52,10 +64,7 @@ HECAN_RULE = (
     "- 這是八字與紫微斗數的合參解讀：兩套系統各自獨立判讀，不混用彼此的規則。每段分三小段："
     "「### 八字看法」只用八字的盤面事實（id 以 bazi. 開頭）；「### 紫微看法」只用紫微的盤面事實（id 以 ziwei. 開頭）；"
     "「### 合參」比較兩者，可以引用兩邊。\n"
-    "- 每段的八字方向、紫微方向與合參結論（一致／部分一致／分歧）我已經用程式判定好，照抄，不可改。\n"
-    "- 一致：可以說「兩個系統都指向…，可信度較高」；部分一致：說明哪一邊比較明確、哪一邊持平；"
-    "分歧：兩邊的看法都要寫出來，說明「兩個系統看法不同，建議觀察」，不可只挑一邊說，也不可硬湊成同一個結論。"
-    "不論哪一種，都只能說傾向，不可寫成必然發生。\n"
+    "{JUDGE}"
     "- 八字看法、紫微看法、合參的內文都不寫術語（照下面的生活化規則），八字和紫微的專業根據各自放在自己那一小段的「依據」。"
     "命主自己問到術語時，同名術語要標明系統：八字的七殺寫「十神七殺」，紫微的七殺寫「七殺星」。\n"
     "- 八字看法、紫微看法各寫：結論 → 原因（生活化）→ 時間點（有相關年份、月份就寫出來）；"
@@ -72,13 +81,12 @@ HECAN_RULE = (
 def output_format(kind: str | None, minor: bool = False) -> str:
     titles = [t for _, t in sections_for("bazi", kind, minor)]
     rest = "\n".join(f"## {t}\n...（同上）" for t in titles[1:])
+    head = ("八字方向：吉／平／凶（照我給的，不可改）\n紫微方向：吉／平／凶（照我給的，不可改）\n合參：一致／部分一致／分歧（照我給的，不可改）\n"
+            if judging("hecan", kind) else "")
     return f"""輸出格式（嚴格遵守，六段都要有，順序固定，不加其他段落標題）：
 
 ## {titles[0]}
-八字方向：吉／平／凶（照我給的，不可改）
-紫微方向：吉／平／凶（照我給的，不可改）
-合參：一致／部分一致／分歧（照我給的，不可改）
-### 八字看法
+{head}### 八字看法
 （150–200 字）
 依據：bazi.開頭的事實id, ...
 ### 紫微看法
@@ -108,7 +116,7 @@ def system_prompt(persona: Persona, kind: str | None, minor: bool = False) -> st
 - 每一小段的「依據」只能寫出現在盤面事實裡的 id；「知識卡」只能寫我提供的卡 id。沒有依據的句子不要寫。
 - 不談{avoid}；不說「保證」「百分之百」「一定會」。
 - 資料不足（時辰不明、性別未填）時，相關判斷要明說「資料不足」，不要補猜。
-{HECAN_RULE}{extra}- 盤面事實末尾列出的「流派歧見」是換一派會得到的不同結果；提到那些格子時要說明本盤依哪一派，不可自行換派。
+{HECAN_RULE.replace("{JUDGE}", HECAN_JUDGED if judging("hecan", kind) else HECAN_NEUTRAL)}{extra}- 盤面事實末尾列出的「流派歧見」是換一派會得到的不同結果；提到那些格子時要說明本盤依哪一派，不可自行換派。
 {P.PLAIN_RULE}- 用繁體中文，口語但不輕浮，每段獨立成文。{comp}
 
 {output_format(kind, minor)}"""
@@ -119,8 +127,11 @@ def user_prompt(bz: ChartData, zw: ChartData, cards: list[Card], db: list[Direct
     bm, zm = {d.key: d for d in db}, {d.key: d for d in dz}
     for key, title in sections_for("bazi", chart_kind(bz), is_minor(bz)):
         b, z = bm[key], zm[key]
-        lines.append(f"- {title}（{key}）：八字方向 {b.direction}（理由：{b.reason}）；紫微方向 {z.direction}（理由：{z.reason}）；"
-                     f"合參：{agreement(b.direction, z.direction)}")
+        if b.direction or z.direction:
+            lines.append(f"- {title}（{key}）：八字方向 {b.direction}（理由：{b.reason}）；紫微方向 {z.direction}（理由：{z.reason}）；"
+                         f"合參：{agreement(b.direction, z.direction)}")
+        else:
+            lines.append(f"- {title}（{key}）：八字重點：{b.reason}；紫微重點：{z.reason}")
     cards_text = "\n\n".join(c.brief() for c in cards) or "（無）"
     focus_line = f"\n\n命主特別想問：{focus}（請在相關段落多著墨，但仍只用上面的事實與卡）" if focus else ""
     return f"""命主：{P.ai_subject(bz)}
@@ -133,7 +144,7 @@ def user_prompt(bz: ChartData, zw: ChartData, cards: list[Card], db: list[Direct
 === 紫微盤面事實（紫微看法唯一可用的依據）===
 {zw.facts_text()}
 
-=== 各段方向與合參結論（程式已判定，照抄）===
+=== {"各段方向與合參結論（程式已判定，照抄）" if any(d.direction for d in db + dz) else "各段程式整理的重點（中性，不是吉凶結論）"} ===
 {chr(10).join(lines)}
 
 === 知識卡（唯一可引用的卡）===
@@ -193,7 +204,7 @@ def _section(key, title, b: Direction, z: Direction, parts, cards):
     from fortune.reading.report import Section
     ag = agreement(b.direction, z.direction)
     text = "\n\n".join(f"【{p['title']}】{p['text']}" for p in parts)
-    return Section(key=key, title=title, direction=b.direction if ag == "一致" else "平",
+    return Section(key=key, title=title, direction=(b.direction if ag == "一致" else "平") if ag else "",
                    direction_reason=f"八字：{b.reason}／紫微：{z.reason}", text=text,
                    evidence=list(dict.fromkeys(e for p in parts for e in p["evidence"])), cards=cards,
                    parts=parts, directions={"bazi": b.direction, "ziwei": z.direction}, agreement=ag)
@@ -206,16 +217,16 @@ def mock_text(bz, zw, cards_b, cards_z, db, dz, persona, focus) -> str:
     sb = {s.key: s for s in parse_sections(mock_reading(bz, cards_b, db, persona, focus), db, "bazi", kind, minor)}
     sz = {s.key: s for s in parse_sections(mock_reading(zw, cards_z, dz, persona, focus), dz, "ziwei", kind, minor)}
     say = {"一致": "兩個系統的方向相同，可信度較高。", "部分一致": "一邊較明確、一邊持平，先以較明確的一方為參考，再觀察。",
-           "分歧": "兩個系統看法不同，建議觀察，不要急著下定論。"}
+           "分歧": "兩個系統看法不同，建議觀察，不要急著下定論。", "": "兩個系統各自的重點如上，相同的地方可以多參考，不同的地方再觀察。"}
     out = [f"（離線示範合參・{persona.name}）\n"]
     bm, zm = {d.key: d for d in db}, {d.key: d for d in dz}
     for key, title in sections_for("bazi", kind, minor):
         b, z = bm[key], zm[key]
         ag = agreement(b.direction, z.direction)
-        out.append(f"## {title}\n八字方向：{b.direction}\n紫微方向：{z.direction}\n合參：{ag}\n"
-                   f"### 八字看法\n{sb[key].text}\n依據：{', '.join(sb[key].evidence) or '無'}\n"
+        out.append(f"## {title}\n" + (f"八字方向：{b.direction}\n紫微方向：{z.direction}\n合參：{ag}\n" if ag else "")
+                   + f"### 八字看法\n{sb[key].text}\n依據：{', '.join(sb[key].evidence) or '無'}\n"
                    f"### 紫微看法\n{sz[key].text}\n依據：{', '.join(sz[key].evidence) or '無'}\n"
-                   f"### 合參\n八字看{b.direction}、紫微看{z.direction}：{say[ag]}\n依據：{', '.join(dict.fromkeys(b.evidence[:2] + z.evidence[:2])) or '無'}\n"
+                   f"### 合參\n{(f'八字看{b.direction}、紫微看{z.direction}：') if ag else ''}{say[ag]}\n依據：{', '.join(dict.fromkeys(b.evidence[:2] + z.evidence[:2])) or '無'}\n"
                    f"知識卡：{', '.join(dict.fromkeys(sb[key].cards + sz[key].cards)) or '無'}\n")
     return "\n".join(out)
 

@@ -133,6 +133,7 @@
 小六壬的 key 也相同，第二段標題是「三宮走勢」（占事不論性格，看月上→日上→時上）、第六段是「時機宜忌」（一課只管眼前這件事，不推流年）。
 大六壬的 key 也相同，標題換成占事的讀法：`overview 總論`、`personality 課體`、`career 人我`、`love 發端`、`wealth 經過`、`year 結果`（規則見 `fortune/reading/sections.py` 的 `_liuren_directions`）。
 `direction` 由程式先依規則判定（吉／平／凶），AI 只負責措辭；這是一致性的來源（6-5）。
+**目前設定不判吉凶（使用者 2026-12-11）**：八字、紫微、合參、指定時段、對話的 `direction` 一律是空字串、合參 `agreement` 也是空字串，`direction_reason` 改成程式整理的中性重點（不含分數與門檻），AI 不下吉凶結論；問事（梅花、小六壬、大六壬）照舊判。計分規則保留，設定 `JUDGE_DIRECTIONS=true` 就恢復。
 `evidence` 是事實 id、`cards` 是知識卡 id，畫面要能點開顯示原文。
 
 ## 端點

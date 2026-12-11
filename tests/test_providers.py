@@ -159,7 +159,7 @@ def test_stream_via_gemini(monkeypatch, fake):
             final = item[0]
         else:
             pieces.append(item)
-    assert pieces and final.backend == "gemini" and final.sections[5].direction == "凶"
+    assert pieces and final.backend == "gemini" and final.sections[5].direction == ""   # 不判吉凶：AI 寫了「方向：凶」也不採用
     assert fake.requests[0]["body"]["stream"] is True
 
 

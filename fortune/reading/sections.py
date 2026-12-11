@@ -2,6 +2,9 @@
 
 方向（吉／平／凶）由程式依規則先判定，AI 只負責措辭。這是「同一張盤問三次，
 結論方向不能變」的來源：措辭可以不同，方向由這裡決定。
+
+使用者 2026-12-11：整個系統不判吉凶（問事除外）。設定 judge_directions=False 時，
+方向留空、理由改成中性重點（unjudge／neutral）；計分規則保留，改 True 就恢復。
 """
 
 from __future__ import annotations
@@ -302,7 +305,37 @@ def _liuren_directions(c: ChartData) -> list[Direction]:
     return out
 
 
+def judging(system: str, kind: str | None = None) -> bool:
+    """這張盤要不要判吉凶：使用者 2026-12-11 定「整個系統不判吉凶」（設定 judge_directions），問事（占事）照舊判。"""
+    if system not in ("bazi", "ziwei", "hecan") or kind == "question":
+        return True
+    from fortune.config import get_settings
+    return get_settings().judge_directions
+
+
+def neutral(reason: str) -> str:
+    """把判定理由裡的分數、總分與門檻拿掉，只留中性的重點（哪個化祿入本宮、哪個忌沖…）。"""
+    import re
+    r = re.sub(r"（規則：.*?）\s*$", "", reason)
+    r = re.sub(r"，?總分 [+\-−]?\d+[：:]", "：", r)
+    r = re.sub(r"\s*[+\-−]\d+(?=[（；]|$)", "", r)
+    r = re.sub(r"\s+0(?=[（；]|$)", "", r)
+    r = r.replace("，不判吉凶", "").replace("不判吉凶", "描述")
+    return r.strip()
+
+
+def unjudge(dirs: list[Direction], system: str, kind: str | None) -> list[Direction]:
+    """不判吉凶時：方向留空、理由改成中性重點（計分程式照跑，只是不給結論；改設定就能恢復）。"""
+    if judging(system, kind):
+        return dirs
+    return [Direction(d.key, "", neutral(d.reason), d.evidence) for d in dirs]
+
+
 def directions(chart: ChartData) -> list[Direction]:
+    return unjudge(_judged_directions(chart), chart.system, chart_kind(chart))
+
+
+def _judged_directions(chart: ChartData) -> list[Direction]:
     if chart.system == "meihua":
         return _meihua_directions(chart)
     if chart.system == "xiaoliuren":

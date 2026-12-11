@@ -46,6 +46,11 @@ def _tone_dir(tones: list[str]) -> str:
 
 
 def directions(chart: ChartData, period: Period) -> list[Direction]:
+    from fortune.reading.sections import unjudge
+    return unjudge(_judged(chart, period), chart.system, chart_kind(chart))
+
+
+def _judged(chart: ChartData, period: Period) -> list[Direction]:
     kind = chart_kind(chart)
     out = []
     what = "流日" if period.daily else "流月"

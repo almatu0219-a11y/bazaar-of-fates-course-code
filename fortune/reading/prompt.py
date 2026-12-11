@@ -6,17 +6,17 @@ from __future__ import annotations
 from fortune.chart import ChartData
 from fortune.knowledge.store import Card
 from fortune.reading.persona import Persona
-from fortune.reading.sections import Direction, chart_kind, is_minor, minor_age, sections_for
+from fortune.reading.sections import Direction, chart_kind, is_minor, judging, minor_age, sections_for
 
 
 def output_format(system: str = "bazi", kind: str | None = None, minor: bool = False) -> str:
     titles = [t for _, t in sections_for(system, kind, minor)]
     rest = "\n".join(f"## {t}" for t in titles[2:])
+    head = "方向：吉／平／凶（照我給的方向，不可自行更改）\n" if judging(system, kind) else ""
     return f"""輸出格式（嚴格遵守，六段都要有，順序固定，不加其他標題）：
 
 ## {titles[0]}
-方向：吉／平／凶（照我給的方向，不可自行更改）
-（內文 300–500 字，生活化、不寫術語：結論 → 原因 → 時間點 → 具體建議）
+{head}（內文 300–500 字，生活化、不寫術語：結論 → 原因 → 時間點 → 具體建議）
 依據：事實id, 事實id, ...
 知識卡：卡id, 卡id（沒有就寫「無」）
 
@@ -67,7 +67,7 @@ BRIGHTNESS_RULE = ("- 廟旺利陷只論太陽、太陰：亮度照盤面事實�
                    "煞星代表阻礙、變動、非常態與摩擦力，也可以是技術、抗壓、決斷與偏財（例如火貪、鈴貪），通常要化忌引爆才轉為實質災禍；"
                    "雜曜談過程中的體感、細節脈絡、緣分深淺與問題卡在哪裡；宮位事實的「五行」寫出主星五行對宮位地支五行的生剋（星剋宮＝內耗衝突），照寫不要自己推；"
                    "四化是吉凶關鍵：祿權科入本宮或三方是資源、掌控、貴人名聲的挹注，化忌入本宮是自己的心結與內部問題，化忌在對宮沖本宮是外部環境的直接衝擊、凶性更明顯。"
-                   "各段的吉凶由程式依這些原則判定，照方向寫。\n"
+                   "各段的方向或重點由程式依這些原則整理，照著寫。\n"
                    # 飛星（使用者 2026-12-10：老師兼用飛星；fortune/ziwei/feixing.py）：只解釋前因後果，不改吉凶方向
                    "- 飛星四步檢查（盤面有「飛化」組或流年「宮干飛忌」事實時，談某件事的前因後果照這四步）："
                    "①定座標：鎖定核心宮位（工作看官祿、感情看夫妻、錢看財帛），照上面的看宮順序看本宮、對宮、三合、暗合與四化；"
@@ -77,7 +77,7 @@ BRIGHTNESS_RULE = ("- 廟旺利陷只論太陽、太陰：亮度照盤面事實�
                    "④追後果：看「忌轉忌」（追 3 站：第 1 站是直接後果，第 2、3 站是後續發展、越後面越弱，不要講得一樣重），飛忌入的宮是執著卡住的地方，被沖的對宮是實際受損的地方；"
                    "「祿隨忌走」表示好處最後跟著忌落到那一宮。"
                    "離心自化是留不住、消散、來去無常（祿自化＝有好處但守不住，忌自化＝問題會自己散掉）；向心自化（對宮化入）是外在環境或對方勾動。"
-                   "大限、流年的宮位沿用本命宮干飛化。飛化只用來說明前因後果，不改變各段的吉凶方向；只能照盤面飛化事實寫，不可自己推算飛化。\n")
+                   "大限、流年的宮位沿用本命宮干飛化。飛化只用來說明前因後果，不改變程式整理的各段方向或重點；只能照盤面飛化事實寫，不可自己推算飛化。\n")
 
 # 紫微健康提醒（自訂流派健康表，fortune/ziwei/health.py）：程式判定，AI 照事實說明
 HEALTH_RULE = ("- " + "盤面事實的「健康」組（ziwei.health.*）是程式依自訂健康表與引動規則判定的："
@@ -165,6 +165,12 @@ QUESTION_RULE = ("- 這是「占事」：起卦的時刻是命主問事的當下
                  "（這件事會怎麼發展、對方或環境如何、結果與時機、可以怎麼做），不要談命主一生的性格與命運。")
 
 
+# 吉凶（使用者 2026-12-11：整個系統不判吉凶，問事除外；設定 judge_directions 可恢復）
+JUDGE_LINE = "- 每段的「方向」我已經先判定好，照抄，不可改。你可以在內文裡用措辭表達程度，但結論方向必須一致。"
+NEUTRAL_LINE = ("- 不下吉凶結論：不寫「吉」「凶」「大吉」「不利」這類定論，也不打分數；照我給的「程式整理的重點」說明哪裡有利、哪裡要留意、"
+                "原因是什麼，以及可以怎麼做。重點裡沒有的，不要自己加結論。")
+
+
 def system_prompt(persona: Persona, system: str = "bazi", kind: str | None = None, minor: bool = False) -> str:
     """固定不變的部分（人設、規則、格式）放 system，可被快取。"""
     rules = "\n".join(f"- {r}" for r in persona.tone_rules) or "- 只根據提供的事實與知識卡說話"
@@ -175,7 +181,7 @@ def system_prompt(persona: Persona, system: str = "bazi", kind: str | None = Non
 {rules}
 - 你不會排盤。盤面已由程式算好，列在「盤面事實」裡，每條前面有 [id]。你只能解讀這些事實，不可自行推算{_NO_CAST.get(system, _NO_CAST["bazi"])}。
 - 每一段的「依據」只能寫出現在盤面事實裡的 id；「知識卡」只能寫我提供的卡 id。沒有依據的句子不要寫。
-- 每段的「方向」我已經先判定好，照抄，不可改。你可以在內文裡用措辭表達程度，但結論方向必須一致。
+{JUDGE_LINE if judging(system, kind) else NEUTRAL_LINE}
 - 不談{avoid}；不說「保證」「百分之百」「一定會」。
 - 資料不足（時辰不明、性別未填）時，相關判斷要明說「資料不足」，不要補猜。
 {_LIUYUE_RULE if system == "bazi" else ""}{_OVERLAY_RULE + _ZW_LIUYUE_RULE + BRIGHTNESS_RULE if system == "ziwei" else ""}{HEALTH_RULE if system == "ziwei" and kind != "company" else ""}{depth_rule(system)}- 盤面事實末尾列出的「流派歧見」是換一派會得到的不同結果；提到那些格子時要說明本盤依哪一派，不可自行換派。
@@ -201,7 +207,9 @@ def minor_rule(chart: ChartData, when=None) -> str:
 
 
 def user_prompt(chart: ChartData, cards: list[Card], dirs: list[Direction], focus: str | None = None) -> str:
-    dir_lines = "\n".join(f"- {t}（{d.key}）：{d.direction}　理由：{d.reason}　相關事實：{', '.join(d.evidence)}"
+    judged = any(d.direction for d in dirs)
+    dir_lines = "\n".join((f"- {t}（{d.key}）：{d.direction}　理由：{d.reason}" if judged else f"- {t}（{d.key}）：重點：{d.reason}")
+                          + f"　相關事實：{', '.join(d.evidence)}"
                           for (k, t), d in zip(sections_for(chart.system, chart_kind(chart), is_minor(chart)), dirs))
     cards_text = "\n\n".join(c.brief() for c in cards) or "（無）"
     if focus and chart_kind(chart) == "question":
@@ -215,7 +223,7 @@ def user_prompt(chart: ChartData, cards: list[Card], dirs: list[Direction], focu
 === 盤面事實（唯一可用的依據）===
 {chart.facts_text()}
 
-=== 各段方向（程式已判定，照抄）===
+=== {"各段方向（程式已判定，照抄）" if judged else "各段程式整理的重點（中性，不是吉凶結論）"} ===
 {dir_lines}
 
 === 知識卡（唯一可引用的卡）===

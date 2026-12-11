@@ -111,7 +111,8 @@ def test_prompt_rules(charts):
     for must in ("十神七殺", "七殺星", "分歧", "### 八字看法", "### 合參", "廟旺利陷只論太陽、太陰"):
         assert must in sp
     up = H.user_prompt(bz, zw, [], directions(bz), directions(zw), "明年買房？")
-    assert "八字盤面事實" in up and "紫微盤面事實" in up and "合參：" in up and "明年買房" in up
+    assert "八字盤面事實" in up and "紫微盤面事實" in up and "八字重點：" in up and "紫微重點：" in up and "明年買房" in up
+    assert "合參：一致" not in up and "合參：分歧" not in up and "合參：部分一致" not in up   # 不判吉凶：沒有一致／分歧
     assert H.max_tokens() >= 24000
 
 

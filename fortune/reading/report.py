@@ -116,7 +116,7 @@ def parse_sections(text: str, dirs: list[Direction], system: str = "bazi", kind:
         split = split_ids
         found[key] = Section(
             key=key, title=titles[key],
-            direction=direction.group(1) if direction else dmap[key].direction,
+            direction=(direction.group(1) if direction else dmap[key].direction) if dmap[key].direction else "",   # 不判吉凶：AI 寫了也不採用
             direction_reason=dmap[key].reason, text=content,
             evidence=split(ev.group(1)) if ev else [], cards=split(cd.group(1)) if cd else [],
         )
@@ -145,10 +145,10 @@ def mock_reading(chart: ChartData, cards: list[Card], dirs: list[Direction], per
         d = next(x for x in dirs if x.key == key)
         ev = [e for e in ev if e in f]
         cd = [c for c in dict.fromkeys(cd) if c in cmap]
-        return (f"## {titles[key]}\n方向：{d.direction}\n{body}\n"
+        return (f"## {titles[key]}\n" + (f"方向：{d.direction}\n" if d.direction else "") + f"{body}\n"
                 f"依據：{', '.join(ev) if ev else '無'}\n知識卡：{', '.join(cd) if cd else '無'}\n")
 
-    tone = {"吉": "整體順勢", "平": "平穩中有起伏", "凶": "阻力較多，宜守不宜攻"}
+    tone = {"吉": "整體順勢", "平": "平穩中有起伏", "凶": "阻力較多，宜守不宜攻", "": "以下是程式整理的重點"}   # 不判吉凶時方向空白
     parts = [f"（離線示範解讀・{persona.name}）\n"]
 
     if chart.system == "bazi":
@@ -162,7 +162,7 @@ def mock_reading(chart: ChartData, cards: list[Card], dirs: list[Direction], per
         parts.append(sec("overview",
             f"你的日主是{dm.value}，{st.value.split('（')[0]}，喜用五行為{fav.value}。"
             f"{('目前' + cur.value + '，') if cur and '尚未起運' in cur.value else ('目前走' + cur.value + '大運，') if cur and '資料不足' not in cur.value else ''}{tone[d0.direction]}。"
-            f"這一段的方向來自：{d0.reason}。",
+            f"{'這一段的方向來自' if d0.direction else '重點'}：{d0.reason}。",
             ["bazi.day_master", "bazi.strength", "bazi.favourable"] + (["bazi.dayun.current"] if cur else []),
             [strength_card]))
         gods_txt = "、".join(present[:4])
@@ -181,7 +181,7 @@ def mock_reading(chart: ChartData, cards: list[Card], dirs: list[Direction], per
         d = next(x for x in dirs if x.key == "career")
         parts.append(sec("career",
             f"{'營運管理' if company else '事業'}看官殺與印星：命中{'有' + '、'.join(off) if off else '沒有官殺'}，{'有' + '、'.join(seal) if seal else '沒有印星'}。"
-            f"{tone[d.direction]}；判定規則：{d.reason}。",
+            f"{tone[d.direction]}；{'判定規則' if d.direction else '重點'}：{d.reason}。",
             ["bazi.gods.present", "bazi.gods.absent"], card_for(*off, *seal)))
         g = chart.birth.get("gender")
         love_star = [x for x in present if x in (("正財", "偏財") if g == "male" else ("正官", "七殺") if g == "female" else ("正財", "偏財", "正官", "七殺"))]
@@ -190,7 +190,7 @@ def mock_reading(chart: ChartData, cards: list[Card], dirs: list[Direction], per
         if company:
             parts.append(sec("love",
                 f"合作與團隊看比劫（合夥人、同業）與食傷（團隊產出）：盤上{'有' + '、'.join(team) if team else '這兩類都未出現'}。"
-                f"{tone[d.direction]}；判定規則：{d.reason}。",
+                f"{tone[d.direction]}；{'判定規則' if d.direction else '重點'}：{d.reason}。",
                 ["bazi.gods.present", "bazi.day_master", "bazi.favourable"], card_for(*team)))
         else:
             parts.append(sec("love",
@@ -223,7 +223,7 @@ def mock_reading(chart: ChartData, cards: list[Card], dirs: list[Direction], per
         parts.append(sec("overview",
             f"本卦{p['ben']['name']}，上{p['upper']}下{p['lower']}，動在{f['meihua.moving'].value.split('（')[0]}；"
             f"體卦{ti}（{T[ti]['wuxing']}）、用卦{yong}（{T[yong]['wuxing']}），{rt(rel['ben'])}。"
-            f"互卦{hu['name']}看過程，變卦{bian['name']}看結局。{tone[d0.direction]}。這一段的方向來自：{d0.reason}。",
+            f"互卦{hu['name']}看過程，變卦{bian['name']}看結局。{tone[d0.direction]}。{'這一段的方向來自' if d0.direction else '重點'}：{d0.reason}。",
             ["meihua.ben", "meihua.ti", "meihua.yong", "meihua.tiyong", "meihua.tiyong.hu", "meihua.tiyong.bian"],
             ["guafa.tiyong", ty(rel["ben"]), bagua(ti)]))
         parts.append(sec("personality",
@@ -234,17 +234,17 @@ def mock_reading(chart: ChartData, cards: list[Card], dirs: list[Direction], per
         d = next(x for x in dirs if x.key == "career")
         parts.append(sec("career",
             f"事業看互卦，也就是事情的中段與經營過程：互卦{hu['name']}，上互{hu['upper']}、下互{hu['lower']}。{h1['text']}，{h2['text']}。"
-            f"{tone[d.direction]}；判定規則：{d.reason}。",
+            f"{tone[d.direction]}；{'判定規則' if d.direction else '重點'}：{d.reason}。",
             ["meihua.hu", "meihua.tiyong.hu", "meihua.ti"], ["guafa.hugua", ty(h1), ty(h2)]))
         d = next(x for x in dirs if x.key == "love")
         parts.append(sec("love",
             f"感情看本卦體用：體為自己、用為對方。用卦{yong}（{T[yong]['wuxing']}），{rt(rel['ben'])}。"
-            f"{tone[d.direction]}；判定規則：{d.reason}。",
+            f"{tone[d.direction]}；{'判定規則' if d.direction else '重點'}：{d.reason}。",
             ["meihua.tiyong", "meihua.yong", "meihua.ti"], [ty(rel["ben"]), bagua(yong), "guafa.tiyong"]))
         d = next(x for x in dirs if x.key == "wealth")
         parts.append(sec("wealth",
             f"財運看變卦，也就是事情的結局：變卦{bian['name']}，{p['yong_pos']}{yong}變成{p['bian_yong']}，{rt(rel['bian'])}。"
-            f"{tone[d.direction]}；判定規則：{d.reason}。",
+            f"{tone[d.direction]}；{'判定規則' if d.direction else '重點'}：{d.reason}。",
             ["meihua.bian", "meihua.tiyong.bian"], ["guafa.biangua", ty(rel["bian"]), bagua(p["bian_yong"])]))
         ln = f["meihua.liunian"]
         d = next(x for x in dirs if x.key == "year")
@@ -269,7 +269,7 @@ def mock_reading(chart: ChartData, cards: list[Card], dirs: list[Direction], per
         parts.append(sec("overview",
             f"這一課在{f['liuren.moment'].value}起課：{p['day_gz']}日，{p['yuejiang']['branch']}將加{p['occupy']}時，"
             f"課體{p['kind']}，三傳{''.join(x['branch'] for x in ch)}（{'、'.join(x['general'] for x in ch)}）。"
-            f"{tone[d0.direction]}。這一段的方向來自：{d0.reason}。",
+            f"{tone[d0.direction]}。{'這一段的方向來自' if d0.direction else '重點'}：{d0.reason}。",
             ["liuren.moment", "liuren.day", "liuren.yuejiang", "liuren.occupy", "liuren.kind", "liuren.chuan.chu", "liuren.chuan.zhong", "liuren.chuan.mo"],
             [men_card]))
         parts.append(sec("personality",
@@ -279,21 +279,21 @@ def mock_reading(chart: ChartData, cards: list[Card], dirs: list[Direction], per
         d = next(x for x in dirs if x.key == "career")
         parts.append(sec("career",
             f"干上神{k1['upper']}{k1['upper_elem']}乘{k1['general']}，代表問事的這一方；支上神{k3['upper']}{k3['upper_elem']}乘{k3['general']}，"
-            f"代表對方或事情本身。{tone[d.direction]}；判定規則：{d.reason}。",
+            f"代表對方或事情本身。{tone[d.direction]}；{'判定規則' if d.direction else '重點'}：{d.reason}。",
             ["liuren.ke.1", "liuren.ke.3", "liuren.day"], [jiang(k1["general"]), jiang(k3["general"])]))
         roles = {"love": "初傳是事情的起頭", "wealth": "中傳是事情的經過", "year": "末傳是事情的歸結"}
         for key, x in zip(("love", "wealth", "year"), ch):
             d = next(y for y in dirs if y.key == key)
             parts.append(sec(key,
                 f"{x['pos']}{x['branch']}{x['elem']}乘{x['general']}：對日干{p['day_stem']}{p['day_elem']}是{x['relation']}，六親為{x['liuqin']}；"
-                f"{x['general']}是{'吉' if x['good_general'] else '凶'}將。{roles[key]}。{tone[d.direction]}；判定規則：{d.reason}。",
+                f"{x['general']}是{'吉' if x['good_general'] else '凶'}將。{roles[key]}。{tone[d.direction]}；{'判定規則' if d.direction else '重點'}：{d.reason}。",
                 [x["id"], d.evidence[-1], "liuren.day"], [jiang(x["general"]), f"liuqin.{lq_id[x['liuqin']]}"]))
     else:
         life, soul, five = f["ziwei.palace.命宮"], f["ziwei.soul_star"], f["ziwei.five_class"]
         d0 = next(x for x in dirs if x.key == "overview")
         parts.append(sec("overview",
             f"命宮在{life.label.split('（')[1].rstrip('）')}，主星{life.value}（{life.note}）；{five.value}，命主星{soul.value}。"
-            f"{tone[d0.direction]}。方向判定：{d0.reason}。",
+            f"{tone[d0.direction]}。{'方向判定' if d0.direction else '重點'}：{d0.reason}。",
             ["ziwei.palace.命宮", "ziwei.five_class", "ziwei.soul_star"], card_for(*life.value.split("、"), "命宮")))
         body = f["ziwei.body_palace"]
         parts.append(sec("personality",
@@ -308,11 +308,11 @@ def mock_reading(chart: ChartData, cards: list[Card], dirs: list[Direction], per
                 q = f["ziwei.palace.交友宮"]
                 parts.append(sec(key,
                     f"合作與團隊看兩個宮位。合作對象看夫妻宮，主星{p.value}，{p.note}。員工與客戶看交友宮，主星{q.value}，{q.note}。"
-                    f"{tone[d.direction]}；判定規則：{d.reason}。",
+                    f"{tone[d.direction]}；{'判定規則' if d.direction else '重點'}：{d.reason}。",
                     [p.id, q.id], card_for(pname, "交友宮", *p.value.split("、"), *q.value.split("、"))))
                 continue
             parts.append(sec(key,
-                f"{pname}主星{p.value}，{p.note}。{tone[d.direction]}；判定規則：{d.reason}。",
+                f"{pname}主星{p.value}，{p.note}。{tone[d.direction]}；{'判定規則' if d.direction else '重點'}：{d.reason}。",
                 [p.id], card_for(pname, *p.value.split("、"))))
         ln = next((x for x in chart.facts if x.id.startswith("ziwei.liunian.") and "今年" in x.note), None)
         d = next(x for x in dirs if x.key == "year")
