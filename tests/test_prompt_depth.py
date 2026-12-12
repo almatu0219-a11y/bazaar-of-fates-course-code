@@ -6,8 +6,10 @@ from fortune.reading.prompt import system_prompt
 
 def test_longer_sections_and_four_steps():
     sp = system_prompt(load_persona(), "bazi")
-    assert "300–500 字" in sp and "120–200" not in sp
-    assert "結論 → 原因 → 時間點 → 具體建議" in sp
+    assert "500–800 字" in sp and "300–500 字" not in sp
+    assert "結論 → 原因 → 生活情境 → 時間點 → 具體建議" in sp
+    assert "照五步寫" in sp and "③生活情境" in sp and "不判好壞" in sp     # 2026-12-12 加深：情境只描述樣子、不判吉凶
+    assert "不要編造盤面沒有的內容" in sp                                   # 加長但不准編造
     assert "括號附白話解釋" not in sp and "內文不要出現命理術語" in sp     # 生活化：術語只放在依據
 
 

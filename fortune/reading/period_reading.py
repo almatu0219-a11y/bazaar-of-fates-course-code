@@ -111,7 +111,7 @@ def output_format(system: str, kind: str, span: bool = False, minor: bool = Fals
     return f"""輸出格式（嚴格遵守，{len(secs)} 段都要有，順序固定，不加其他標題）：
 
 ## {first}
-{head}（內文 150–300 字，生活化、不寫術語：結論 → 原因 → 日期或年份 → 具體建議）
+{head}（內文 300–500 字，生活化、不寫術語：結論 → 原因 → 生活情境 → 日期或年份 → 具體建議）
 依據：事實id, 事實id, ...
 知識卡：卡id, 卡id（沒有就寫「無」）
 

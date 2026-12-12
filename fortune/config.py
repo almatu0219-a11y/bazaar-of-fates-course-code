@@ -25,7 +25,7 @@ class Settings(BaseSettings):
     llm_thinking: str = "default"                 # default | off | low | high — 思考型模型的推理深度（各家對應不同參數）
     # 吉凶方向（使用者 2026-12-11：整個系統不判吉凶，問事除外）：False＝不判，只給 AI 程式整理的中性重點；改 True（或 .env JUDGE_DIRECTIONS=true）恢復吉平凶
     judge_directions: bool = False
-    reading_max_tokens: int = 16000              # 含思考型模型的 reasoning token；六段各 300–500 字加上思考，8000 常不夠。被截斷會自動加倍重試一次
+    reading_max_tokens: int = 16000              # 含思考型模型的 reasoning token；六段各 500–800 字加上思考，8000 常不夠。被截斷會自動加倍重試一次
 
     rate_limit_per_ip_per_day: int = 20
     daily_reading_cap: int = 500
