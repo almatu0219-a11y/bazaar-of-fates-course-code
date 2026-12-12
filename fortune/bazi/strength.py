@@ -28,19 +28,24 @@ def _category(dm_elem: str, elem: str) -> str:
     return "官殺"
 
 
-def analyze(pillars: dict) -> dict:
-    """pillars: engine.BaziChart.pillars（year/month/day/[hour] → Pillar）。"""
+def analyze(pillars: dict, combine: bool = False) -> dict:
+    """pillars: engine.BaziChart.pillars（year/month/day/[hour] → Pillar）。
+    combine=True 是 v3：先做原局合沖結算（fortune/bazi/combine.py），再算旺衰；其餘規則和 v2 相同。"""
+    from fortune.bazi.combine import Settlement, settle, stem_elem
+    stl = settle(pillars) if combine else Settlement()
     dm = pillars["day"].stem
     de = STEM_ELEM[STEMS.index(dm)]
     support = {"比劫": 0.0, "印": 0.0}
     drain = {"食傷": 0.0, "財": 0.0, "官殺": 0.0}
-    lines: list[str] = []
+    lines: list[str] = list(stl.lines) if combine else []
 
     mb = pillars["month"].branch
     me = BRANCH_ELEM[BRANCHES.index(mb)]
     state, w = (("旺", 3.0) if me == de else ("相", 2.0) if SHENG[me] == de else ("休", -1.0) if SHENG[de] == me
                 else ("囚", -2.0) if KE[de] == me else ("死", -3.0))
-    lines.append(f"月令 {mb}（{me}）：日主 {dm}{de} 得令為「{state}」（{w:+.0f}）")
+    if stl.month_w != 1.0:
+        w = round(w * stl.month_w, 2)
+    lines.append(f"月令 {mb}（{me}）：日主 {dm}{de} 得令為「{state}」（{w:+g}）")
     if w > 0:
         support["比劫" if me == de else "印"] += w
     else:
@@ -53,7 +58,7 @@ def analyze(pillars: dict) -> dict:
         b = pillars[role].branch
         for i, h in enumerate(HIDDEN_STEMS[b]):
             he = STEM_ELEM[STEMS.index(h)]
-            wt = round(_ROLE_W[role] * _POS_W[i], 2)
+            wt = round(_ROLE_W[role] * _POS_W[i] * stl.branch_w.get(role, 1.0), 2)
             cat = _category(de, he)
             if cat in support:
                 support[cat] += wt
@@ -66,14 +71,24 @@ def analyze(pillars: dict) -> dict:
         if role not in pillars:
             continue
         st = pillars[role].stem
-        se = STEM_ELEM[STEMS.index(st)]
+        se = stem_elem(stl, role, st)
         cat = _category(de, se)
+        sw = stl.stem_w.get(role, 1.0)
+        tag = f"，合化作{se}" if role in stl.stem_elem else ""
         if cat in support:
-            support[cat] += 1.0
-            lines.append(f"{_ROLE_ZH[role]}干 {st} 透（{cat} +1.0）")
+            support[cat] += sw
+            lines.append(f"{_ROLE_ZH[role]}干 {st} 透（{cat} +{sw:g}{tag}）")
         else:
-            drain[cat] += 1.0
-            lines.append(f"{_ROLE_ZH[role]}干 {st} 透（{cat} −1.0）")
+            drain[cat] += sw
+            lines.append(f"{_ROLE_ZH[role]}干 {st} 透（{cat} −{sw:g}{tag}）")
+    for elem, val in stl.bonus:
+        cat = _category(de, elem)
+        if cat in support:
+            support[cat] += val
+            has_root = has_root or cat == "比劫"
+        else:
+            drain[cat] += val
+        lines.append(f"合局 {elem}（{cat} {'+' if cat in support else '−'}{val:g}）")
 
     s_sum, d_sum = sum(support.values()), sum(drain.values())
     ratio = s_sum / (s_sum + d_sum) if s_sum + d_sum else 0.5
@@ -115,7 +130,7 @@ def analyze(pillars: dict) -> dict:
     god = ten_god(dm, ben)
     pattern = ("建祿格" if god == "比肩" else (("羊刃格" if STEM_YANG[STEMS.index(dm)] else "月劫格") if god == "劫財" else f"{god}格"))
     return {
-        "method": "score_v2", "label": label, "strong": strong, "cong": cong, "ratio": round(ratio, 2),
+        "method": "score_v3" if combine else "score_v2", "label": label, "strong": strong, "cong": cong, "ratio": round(ratio, 2),
         "support": round(s_sum, 2), "drain": round(d_sum, 2),
         "support_by": {k: round(v, 2) for k, v in support.items()}, "drain_by": {k: round(v, 2) for k, v in drain.items()},
         "favourable": sorted(set(fav)), "avoid": sorted(set(avoid)),

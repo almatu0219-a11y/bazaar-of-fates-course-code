@@ -133,11 +133,13 @@ def bazi_chart(birth: BirthInput, *, today: date | None = None, years_ahead: int
     facts.append(Fact(id="bazi.gods.absent", group="十神", label="命中未出現的十神", value="、".join(absent) or "無"))
 
     s = c.strength
-    if s.get("method") == "score_v2":
+    if s.get("method") in ("score_v2", "score_v3"):
         facts.append(Fact(id="bazi.strength", group="旺衰", label="日主旺衰", value=s["label"],
                           note=f"生扶 {s['support']}（比劫 {s['support_by']['比劫']}、印 {s['support_by']['印']}）vs 耗洩 {s['drain']}"
                                f"（食傷 {s['drain_by']['食傷']}、財 {s['drain_by']['財']}、官殺 {s['drain_by']['官殺']}），比例 {s['ratio']}；" + "；".join(s["notes"]),
-                          how="月令旺相休囚死（+3/+2/−1/−2/−3）；四柱藏干通根（本氣 1.0、中氣 0.5、餘氣 0.3；月令 ×1.5、日支 ×1.2）；年月時干透出 ±1；生扶÷(生扶＋耗洩) ≥0.58 身強、≤0.42 身弱、其間中和；無根且 <0.22 疑從格。"))
+                          how="月令旺相休囚死（+3/+2/−1/−2/−3）；四柱藏干通根（本氣 1.0、中氣 0.5、餘氣 0.3；月令 ×1.5、日支 ×1.2）；年月時干透出 ±1；生扶÷(生扶＋耗洩) ≥0.58 身強、≤0.42 身弱、其間中和；無根且 <0.22 疑從格。"
+                              + ("v3 先做原局合沖結算：三會 +3、三合 +2、相鄰半合 +1；相鄰六合、天干五合化神得月令才合化，否則羈絆打折；相鄰六沖兩支根氣 ×0.5，沖月支則月令分數 ×2/3。"
+                                 if s.get("method") == "score_v3" else "")))
         facts.append(Fact(id="bazi.favourable", group="旺衰", label="喜用五行", value="、".join(s["favourable"]),
                           note=f"忌 {'、'.join(s['avoid'])}", how="身強喜洩剋耗（食傷、財、官殺）；身弱喜生扶（印、比劫）；從格順勢。"))
         facts.append(Fact(id="bazi.yongshen", group="旺衰", label="用神", value=s["yongshen"], note=s["yongshen_why"],

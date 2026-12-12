@@ -235,9 +235,9 @@ def cast(birth: BirthInput, *, late_zi_next_day: bool | None = None, school=None
         late_zi=late_zi, month_term=term_name, warnings=warnings, missing=missing,
     )
     chart.school = school
-    if rules.strength_method == "score_v2":
+    if rules.strength_method in ("score_v2", "score_v3"):
         from fortune.bazi.strength import analyze
-        chart.strength = analyze(chart.pillars)
+        chart.strength = analyze(chart.pillars, combine=rules.strength_method == "score_v3")
     else:
         chart.strength = estimate_strength(chart)
         chart.strength["method"] = "score_v1"

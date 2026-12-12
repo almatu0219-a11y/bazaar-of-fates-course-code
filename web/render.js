@@ -206,7 +206,7 @@ function strengthNotes(chart, s) {
 function renderStrength(chart, { open = false } = {}) {
   const p = chart.payload || {};
   const s = p.strength || {};
-  const v2 = s.method === 'score_v2' || (s.method == null && nonEmpty(s.support_by) && nonEmpty(s.drain_by));
+  const v2 = s.method === 'score_v2' || s.method === 'score_v3' || (s.method == null && nonEmpty(s.support_by) && nonEmpty(s.drain_by));
   const notes = strengthNotes(chart, s);
   if (!v2 && !notes.length) return null;
   const blocks = [];
