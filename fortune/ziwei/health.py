@@ -118,9 +118,26 @@ def _kind(names: list[str]) -> str:
     return kinds[0] + (f"（其次：{'／'.join(kinds[1:])}）" if kinds[1:] else "")
 
 
-def tendency(year: int, branch: str, head: str, same: list[str], medium: list[str], aux: list[str]) -> str:
+# 自己還是長輩（使用者 2026-12-12 要分）：被引動的宮在任何一層是命宮或疾厄宮 → 自己；每一層都只是父母宮 → 以長輩為主
+ELDER = "elder"
+SELF = "self"
+
+
+def whose(roles: list[str]) -> str:
+    """roles 例：「本命父母宮」「大限（64–73 歲）疾厄宮」「2026 流年父母宮」。"""
+    return SELF if any(r.endswith(("命宮", "疾厄宮")) for r in roles) else ELDER
+
+
+def who_line(roles: list[str]) -> str:
+    if whose(roles) == SELF:
+        return "對象：自己（此宮在" + "、".join(r for r in roles if r.endswith(("命宮", "疾厄宮"))) + "，是自己的身體）"
+    return ("對象：長輩為主（此宮在各層都是父母宮，主要指父母、長輩的健康或與長輩有關的事；"
+            "父母宮和疾厄宮一線，對自己只是輕度牽動，不套人形盤部位）")
+
+
+def tendency(year: int, branch: str, head: str, same: list[str], medium: list[str], aux: list[str], who: str = SELF) -> str:
     """綜合傾向（程式判定）：年份＋部位（人形盤含左右）＋類型（同宮煞曜優先）＋程度（提醒等級）。
-    same／medium／aux 是煞曜或七殺的名字（已去掉「大限」「流年」前綴）。"""
+    same／medium／aux 是煞曜或七殺的名字（已去掉「大限」「流年」前綴）。who＝ELDER 時對象是長輩，不給人形盤部位。"""
     level = head.split("＋")[0]
     if _kind(same):
         kind = _kind(same) + "，依同宮煞曜"
@@ -133,6 +150,8 @@ def tendency(year: int, branch: str, head: str, same: list[str], medium: list[st
     degree = DEGREE.get(level, DEGREE["正式提醒"])
     if level == "正式提醒" and "＋" in head:
         degree += "，周圍有煞曜牽動，比單純提醒多留意一些"
+    if who == ELDER:
+        return f"綜合傾向（程式判定）：{year} 年，對象以長輩（父母）為主，要多關心長輩的身體／類型偏向{kind}／程度：{degree}；對自己只是輕度牽動"
     return f"綜合傾向（程式判定）：{year} 年，部位以{body_part(branch)}為主／類型偏向{kind}／程度：{degree}"   # 用／分隔，整句留在 note 的同一項
 
 
@@ -317,6 +336,7 @@ def health_facts(c, cur, year: int, variant: str, *, company: bool = False, next
                 f"引動原因：{ji_txt}飛入此宮" + (f"（另有坐守{'、'.join(sit)}，坐守不算飛宮引動）" if sit else ""),
                 "化忌來源：" + "、".join(f"{s}化忌來自{'與'.join(src)}" for s, src in recs),
                 f"飛入宮位：{p.stem}{p.branch}宮，為{'、'.join(roles[b])}，對應本命{natal}",
+                who_line(roles[b]),
                 "煞曜加重證據：" + ("／".join(x for x in (
                     "強加重－" + "、".join(strong) if strong else "", "中度參考－" + "、".join(medium) if medium else "",
                     "輔助參考－" + "、".join(aux) if aux else "") if x) or "無（不加重）"),
@@ -327,11 +347,12 @@ def health_facts(c, cur, year: int, variant: str, *, company: bool = False, next
                                   else "是，此宮同時是大限與流年的指定宮位" if overlap else "否"),
                 "判定依據與資料完整性：" + ("本命、大限、流年資料完整" if not pending else "；".join(pending)),
                 tendency(year, p.branch, head, [_sha_name(x) for x in same] + bad_in(p),
-                         [_sha_name(x) for x in medium], [_sha_name(x) for x in aux if "會照" in x]),
+                         [_sha_name(x) for x in medium], [_sha_name(x) for x in aux if "會照" in x], whose(roles[b])),
             ]
             value = (f"{head}：{'、'.join(p.major) or '空宮'}（{p.stem}{p.branch}）＋{ji_txt}；宮位：{'、'.join(roles[b])}"
                      + (f"；強加重：{'、'.join(strong)}" if strong else "") + (f"；中度參考：{'、'.join(medium)}" if medium else "")
-                     + (f"；輔助參考：{'、'.join(aux)}" if aux else ""))
+                     + (f"；輔助參考：{'、'.join(aux)}" if aux else "")
+                     + ("；對象：長輩為主" if whose(roles[b]) == ELDER else ""))
             out.append(Fact(id=f"ziwei.health.alert.{year}.{natal}", group="健康", label=f"{year} 年・化忌引動・本命{natal}（{p.branch}）",
                             value=value, note="；".join(structure + health_lines(p, ji_stars)) + "。" + DISCLAIMER, how=how))
         # ---- 觀察區：大限、流年的命疾父三宮只有煞曜或不利主星，沒有化忌引動
@@ -345,8 +366,10 @@ def health_facts(c, cur, year: int, variant: str, *, company: bool = False, next
                 natal = name_at(life_b, b)
                 out.append(Fact(id=f"ziwei.health.watch.{year}.{natal}", group="健康", label=f"{year} 年・觀察・本命{natal}（{p.branch}）",
                                 value=f"觀察：{'、'.join(p.major) or '空宮'}（{p.stem}{p.branch}）＋{'、'.join(found)}；"
-                                      f"宮位：{'、'.join(time_roles)}；沒有大限或流年化忌引動，不列入正式提醒",
-                                note="；".join([tendency(year, p.branch, "觀察", [_sha_name(x) for x in found], [], [])]
+                                      f"宮位：{'、'.join(time_roles)}；沒有大限或流年化忌引動，不列入正式提醒"
+                                      + ("；對象：長輩為主" if whose(time_roles) == ELDER else ""),
+                                note="；".join([tendency(year, p.branch, "觀察", [_sha_name(x) for x in found], [], [], whose(time_roles)),
+                                               who_line(time_roles)]
                                               + health_lines(p, set())) + "。" + DISCLAIMER, how=how))
         pending_all.extend(x for x in pending if x not in pending_all)
         return out

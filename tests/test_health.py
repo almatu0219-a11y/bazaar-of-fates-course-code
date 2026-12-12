@@ -229,3 +229,17 @@ def test_tendency_kinds_and_degrees():
 def test_prompt_requires_specific_health():
     for sp in (system_prompt(load_persona(), "ziwei"),):
         assert "綜合傾向（程式判定）" in sp and "不可只寫「注意交通」「注意視力」" in sp and "不可寫得更重或更輕" in sp
+
+
+def test_parents_palace_self_or_elder():
+    """使用者 2026-12-12：父母宮要分自己和長輩——任何一層是命宮或疾厄宮＝自己；各層都只是父母宮＝長輩為主。"""
+    assert H.whose(["本命父母宮", "大限（65–74 歲）疾厄宮"]) == H.SELF
+    assert H.whose(["2026 流年命宮"]) == H.SELF
+    assert H.whose(["2026 流年父母宮"]) == H.ELDER and H.whose(["大限（66–75 歲）父母宮", "2026 流年父母宮"]) == H.ELDER
+    t = H.tendency(2026, "辰", "正式提醒", ["擎羊"], [], [], H.ELDER)
+    assert "對象以長輩（父母）為主" in t and "身體右側" not in t and "外傷類" in t
+    assert "長輩為主" in H.who_line(["2026 流年父母宮"]) and "自己" in H.who_line(["本命疾厄宮"])
+    b = BirthInput(name="x", birth_date="1960-01-15", birth_time="10:00", gender="male", place="台北")
+    f = {x.id: x for x in cast("ziwei", b, today=TODAY).facts}["ziwei.health.alert.2026.兄弟宮"]     # 只在 2026 流年父母宮
+    assert f.value.endswith("對象：長輩為主") and "對象：長輩為主" in f.note and "部位以" not in f.note.split("綜合傾向")[1].split("；")[0]
+    assert "不可寫成命主自己生病" in system_prompt(load_persona(), "ziwei")
