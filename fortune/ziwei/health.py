@@ -6,7 +6,9 @@
 - 化忌來源：生年化忌、本宮自化忌；大限層加大限化忌；流年層加流年化忌。四化表照流派設定（庚干站台預設「陽武同相」）。
 - 等級：宮內有化忌「而且」有煞星（擎羊、陀羅、火星、鈴星、地空、地劫）→ 重點提醒；只有其中一樣 → 一般提醒；都沒有 → 不提醒。
 - 組合：武曲化忌＋擎羊、天機化忌＋鈴星、太陰化忌＋地劫（＋文曲化忌）、廉貞貪狼同宮逢化忌，另外加註。
-- 人形盤：宮位地支 → 身體部位（通行的左右對稱版本，待老師確認）。
+- 人形盤：宮位地支 → 身體部位；左右照使用者定的「盤左＝身體右側」（2026-12-12）。
+- 綜合傾向（程式判定）：每則正式提醒與觀察附一行，部位（人形盤）＋類型（同宮煞曜優先，其次對宮、三合；沒有煞曜＝內在調養類）
+  ＋程度（觀察＝輕微、正式提醒＝小傷可恢復、重點關注＝要認真防範），讓 AI 寫具體、不寫大範圍的「注意交通」。
 公司盤不套用（公司盤的疾厄宮是內部制度，不是身體）。
 
 這是傳統命理的傾向，不是醫學診斷；每則提醒都附「以醫師檢查為準」。
@@ -86,6 +88,57 @@ BODY_BY_BRANCH = {
     "卯": "腹部、腰", "酉": "腹部、腰", "寅": "大腿、下肢", "戌": "大腿、下肢", "丑": "膝蓋、小腿", "亥": "膝蓋、小腿",
     "子": "足部、下腹（泌尿生殖）",
 }
+# 左右（使用者 2026-12-12 定：人形面向看盤的人，像照鏡子）：盤左半邊（巳辰卯寅丑）＝身體右側，盤右半邊（未申酉戌亥）＝身體左側；午、子在中線
+BODY_RIGHT, BODY_LEFT = "巳辰卯寅丑", "未申酉戌亥"
+
+
+def body_part(branch: str) -> str:
+    """人形盤部位含左右，例：辰 →「身體右側的胸部、手臂」；午 →「頭部、腦」。"""
+    side = "身體右側的" if branch in BODY_RIGHT else "身體左側的" if branch in BODY_LEFT else ""
+    return side + BODY_BY_BRANCH[branch]
+
+
+# 綜合傾向（使用者 2026-12-12 要求健康寫具體）：類型看煞曜（同宮優先，其次對宮、三合），程度看提醒等級
+SHA_KIND = {"擎羊": "外傷類：刀割、金屬、車禍碰撞或手術", "陀羅": "撞擊、扭拉，或舊傷反覆、拖延難好",
+            "火星": "燙傷或急性發炎、突發高燒", "鈴星": "悶著累積的慢性發炎、神經緊繃",
+            "地空": "體力虛耗、過勞或氣血不足", "地劫": "體力虛耗、過勞或氣血不足",
+            "七殺": "筋骨外傷或需要處理的急性狀況"}
+NO_SHA_KIND = "內在調養類：沒有煞曜，偏向作息、體質或慢性的身體狀況，而不是外傷"
+DEGREE = {"觀察": "輕微（多半是小狀況、有驚無險）",
+          "正式提醒": "小傷或需要處理的狀況（通常可以恢復）",
+          "重點關注": "要認真防範（可能需要就醫處理，宜提早預防與定期檢查）"}
+# 好幾顆煞曜同時在時，先講最急、最外顯的那一類（主要），其他列「其次」
+KIND_PRIORITY = ("擎羊", "火星", "陀羅", "七殺", "鈴星", "地劫", "地空")
+
+
+def _kind(names: list[str]) -> str:
+    kinds = list(dict.fromkeys(SHA_KIND[n] for n in sorted((n for n in names if n in SHA_KIND), key=KIND_PRIORITY.index)))
+    if not kinds:
+        return ""
+    return kinds[0] + (f"（其次：{'／'.join(kinds[1:])}）" if kinds[1:] else "")
+
+
+def tendency(year: int, branch: str, head: str, same: list[str], medium: list[str], aux: list[str]) -> str:
+    """綜合傾向（程式判定）：年份＋部位（人形盤含左右）＋類型（同宮煞曜優先）＋程度（提醒等級）。
+    same／medium／aux 是煞曜或七殺的名字（已去掉「大限」「流年」前綴）。"""
+    level = head.split("＋")[0]
+    if _kind(same):
+        kind = _kind(same) + "，依同宮煞曜"
+    elif _kind(medium):
+        kind = _kind(medium) + "，依對宮會照的煞曜，力道較同宮輕"
+    elif _kind(aux):
+        kind = _kind(aux) + "，依三合會照的煞曜，只是輔助參考"
+    else:
+        kind = NO_SHA_KIND
+    degree = DEGREE.get(level, DEGREE["正式提醒"])
+    if level == "正式提醒" and "＋" in head:
+        degree += "，周圍有煞曜牽動，比單純提醒多留意一些"
+    return f"綜合傾向（程式判定）：{year} 年，部位以{body_part(branch)}為主／類型偏向{kind}／程度：{degree}"   # 用／分隔，整句留在 note 的同一項
+
+
+def _sha_name(tag: str) -> str:
+    """「2026 流年擎羊同宮」「陀羅會照（對宮…）」「不利主星七殺同宮」→ 星名。"""
+    return next((s for s in (*SHA_KIND,) if s in tag), "")
 
 STAR_IDS = {"紫微": "ziwei", "天機": "tianji", "太陽": "taiyang", "武曲": "wuqu", "天同": "tiantong", "廉貞": "lianzhen",
             "天府": "tianfu", "太陰": "taiyin", "貪狼": "tanlang", "巨門": "jumen", "天相": "tianxiang", "天梁": "tianliang",
@@ -195,7 +248,7 @@ def health_facts(c, cur, year: int, variant: str, *, company: bool = False, next
         hs = [s for s in major if s in STAR_HEALTH] + [s for s in ji_stars if s in STAR_HEALTH and s not in major]
         hs += [s for s in p.unlucky if s in SHA_HEALTH]
         lines = ([borrow] if borrow else []) + [_star_line(s) for s in dict.fromkeys(hs)]
-        lines.append(f"人形盤：{p.branch}宮對應{BODY_BY_BRANCH[p.branch]}")
+        lines.append(f"人形盤：{p.branch}宮對應{body_part(p.branch)}")
         lines += [f"組合「{k.name}」：{k.text}" for k in _combos(stars_of(p) | set(major), ji_stars, set(sha_in(p)), p.branch)]
         return lines
 
@@ -273,6 +326,8 @@ def health_facts(c, cur, year: int, variant: str, *, company: bool = False, next
                 "大限與流年重疊：" + ("是，同一顆化忌由大限與流年同時引動，算同一事件" if any(len(src) > 1 for _, src in recs)
                                   else "是，此宮同時是大限與流年的指定宮位" if overlap else "否"),
                 "判定依據與資料完整性：" + ("本命、大限、流年資料完整" if not pending else "；".join(pending)),
+                tendency(year, p.branch, head, [_sha_name(x) for x in same] + bad_in(p),
+                         [_sha_name(x) for x in medium], [_sha_name(x) for x in aux if "會照" in x]),
             ]
             value = (f"{head}：{'、'.join(p.major) or '空宮'}（{p.stem}{p.branch}）＋{ji_txt}；宮位：{'、'.join(roles[b])}"
                      + (f"；強加重：{'、'.join(strong)}" if strong else "") + (f"；中度參考：{'、'.join(medium)}" if medium else "")
@@ -291,7 +346,8 @@ def health_facts(c, cur, year: int, variant: str, *, company: bool = False, next
                 out.append(Fact(id=f"ziwei.health.watch.{year}.{natal}", group="健康", label=f"{year} 年・觀察・本命{natal}（{p.branch}）",
                                 value=f"觀察：{'、'.join(p.major) or '空宮'}（{p.stem}{p.branch}）＋{'、'.join(found)}；"
                                       f"宮位：{'、'.join(time_roles)}；沒有大限或流年化忌引動，不列入正式提醒",
-                                note="；".join(health_lines(p, set())) + "。" + DISCLAIMER, how=how))
+                                note="；".join([tendency(year, p.branch, "觀察", [_sha_name(x) for x in found], [], [])]
+                                              + health_lines(p, set())) + "。" + DISCLAIMER, how=how))
         pending_all.extend(x for x in pending if x not in pending_all)
         return out
 

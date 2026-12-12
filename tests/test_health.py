@@ -195,3 +195,37 @@ def test_next_year_uses_next_daxian_when_it_changes():
 def test_reminders_sorted_this_year_first(zw):
     rs = [r for r in H.reminders(zw.facts) if r["level"] in ("重點關注", "正式提醒")]
     assert [r["year"] for r in rs] == sorted(r["year"] for r in rs) and rs[0]["year"] == 2026
+
+
+def test_renxing_left_right():
+    """使用者 2026-12-12：盤左（巳辰卯寅丑）＝身體右側，盤右（未申酉戌亥）＝身體左側，午、子在中線。"""
+    assert H.body_part("辰") == "身體右側的胸部、手臂" and H.body_part("申") == "身體左側的胸部、手臂"
+    assert H.body_part("寅").startswith("身體右側") and H.body_part("戌").startswith("身體左側")
+    assert H.body_part("午") == "頭部、腦" and H.body_part("子").startswith("足部")
+    assert sorted(H.BODY_RIGHT + H.BODY_LEFT + "午子") == sorted("子丑寅卯辰巳午未申酉戌亥")
+    assert "盤的左半邊（巳辰卯寅丑）是身體右側" in load_cards()["jk.renxing"].body
+
+
+def test_tendency_gives_part_kind_and_degree(zw):
+    """綜合傾向（程式判定）：部位含左右、類型依同宮煞曜、程度依等級；觀察＝輕微。"""
+    h = _health(zw)
+    alert = h["ziwei.health.alert.2026.疾厄宮"].note
+    assert "綜合傾向（程式判定）：2026 年，部位以身體左側的胸部、手臂為主" in alert          # 申宮
+    assert "類型偏向悶著累積的慢性發炎、神經緊繃，依同宮煞曜" in alert                                        # 鈴星同宮
+    assert "程度：要認真防範" in alert                                                    # 重點關注
+    watch = h["ziwei.health.watch.2026.交友宮"].note
+    assert watch.startswith("綜合傾向（程式判定）") and "程度：輕微" in watch
+    assert "類型偏向外傷類：刀割、金屬、車禍碰撞或手術（其次：" in watch    # 流年擎羊同宮＋火星、七殺、地空：擎羊為主，其他列其次
+
+
+def test_tendency_kinds_and_degrees():
+    t = H.tendency(2027, "辰", "正式提醒", [], [], [])
+    assert "身體右側的胸部、手臂" in t and H.NO_SHA_KIND in t and "通常可以恢復" in t and "多留意一些" not in t
+    t = H.tendency(2027, "辰", "正式提醒＋中度參考", [], ["陀羅"], [])
+    assert "撞擊" in t and "力道較同宮輕" in t and "多留意一些" in t
+    assert "外傷類" in H.tendency(2027, "午", "重點關注", ["擎羊"], [], []) and "頭部、腦為主" in H.tendency(2027, "午", "觀察", [], [], [])
+
+
+def test_prompt_requires_specific_health():
+    for sp in (system_prompt(load_persona(), "ziwei"),):
+        assert "綜合傾向（程式判定）" in sp and "不可只寫「注意交通」「注意視力」" in sp and "不可寫得更重或更輕" in sp
