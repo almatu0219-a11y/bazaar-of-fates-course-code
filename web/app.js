@@ -1320,7 +1320,7 @@ async function castAll(birth) {
     state.castSeq += 1;
     const prevCast = state.castKey;
     state.castKey = birthKey(birth);
-    resetReadingFor(birth, prevCast, Boolean(prevCast) && prevCast !== state.castKey);
+    resetReadingFor(birth, prevCast);
     noteFirstPerson();                               // 換了人：第二個人的欄位清空
     checkSynastryStale();                            // 換了人：舊的合盤結果清掉
     if (state.chat.birthKey && state.chat.birthKey !== birthKey(birth)) resetChatFor(birth);   // 換了人：對話重新開始
@@ -1531,14 +1531,14 @@ function sectionCards(sections, charts, deepen) {
     deepen && deepen(s)));
 }
 
-/** 重新排盤：上一份解讀、同盤問三次結果清掉，免得看錯人或看到舊流派的解讀；換了人連「想問的重點」也清掉 */
-function resetReadingFor(birth, had, otherPerson) {
+/** 重新排盤：上一份解讀、同盤問三次結果、「想問的重點」都清掉，免得看錯人或看到舊流派的解讀 */
+function resetReadingFor(birth, had) {
   state.reading = null;
   state.readingKey = null;
   state.consistency = null;
   state.readingFocus = '';
   clear($('#consistency-area'));
-  if (otherPerson) $('#reading-form').elements.focus.value = '';
+  $('#reading-form').elements.focus.value = '';    // 使用者 2026-12-13：重新排盤後「想問的重點」一律清空（同一個人也清）
   clear($('#reading-area')).append(el('p', { class: 'empty', text: had
     ? `已重新排盤：「${describeBirth(birth)}」。請按「請命理師解讀」重新解讀。` : '按「請命理師解讀」開始解讀。' }));
   $('#print-reading').disabled = true;
