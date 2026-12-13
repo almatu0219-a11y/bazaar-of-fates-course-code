@@ -166,8 +166,9 @@ _DEPTH_RULE = {
 
 
 def depth_rule(system: str) -> str:
-    """八字、紫微的加深解讀規則；其他系統只用共通四步。"""
-    return _DEPTH_COMMON + _DEPTH_RULE.get(system, "")
+    """八字、紫微的加深解讀規則；其他系統只用共通四步。八字、紫微另加「必寫重點」規則（2026-12-13）。"""
+    from fortune.reading.keypoints import KEYPOINT_RULE
+    return _DEPTH_COMMON + _DEPTH_RULE.get(system, "") + (KEYPOINT_RULE if system in ("bazi", "ziwei") else "")
 
 
 def company_rule(system: str) -> str:
@@ -227,6 +228,9 @@ def user_prompt(chart: ChartData, cards: list[Card], dirs: list[Direction], focu
                           + f"　相關事實：{', '.join(d.evidence)}"
                           for (k, t), d in zip(sections_for(chart.system, chart_kind(chart), is_minor(chart)), dirs))
     cards_text = "\n\n".join(c.brief() for c in cards) or "（無）"
+    from fortune.reading.keypoints import block as _kp_block
+    kp = _kp_block(chart, sections_for(chart.system, chart_kind(chart), is_minor(chart))) if chart_kind(chart) == "person" else ""
+    keypoints_text = f"\n=== 各段必寫重點（程式依重要性排好；每段先把這些逐條寫透）===\n{kp}\n" if kp else ""
     if focus and chart_kind(chart) == "question":
         focus_line = f"\n\n所問之事：{focus}（六段都圍繞這件事回答，仍只用上面的事實與卡）"
     else:
@@ -240,7 +244,7 @@ def user_prompt(chart: ChartData, cards: list[Card], dirs: list[Direction], focu
 
 === {"各段方向（程式已判定，照抄）" if judged else "各段程式整理的重點（中性，不是吉凶結論）"} ===
 {dir_lines}
-
+{keypoints_text}
 === 知識卡（唯一可引用的卡）===
 {cards_text}{focus_line}{minor_rule(chart)}
 

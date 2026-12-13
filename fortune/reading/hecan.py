@@ -18,6 +18,7 @@ from fortune.config import get_settings
 from fortune.knowledge.store import Card, select_cards
 from fortune.reading import llm
 from fortune.reading import prompt as P
+from fortune.reading.keypoints import KEYPOINT_RULE, block
 from fortune.reading.persona import Persona, load_persona
 from fortune.reading.sections import Direction, chart_kind, directions, is_minor, sections_for, judging
 from fortune.ziwei.layers import filter_chart
@@ -67,8 +68,9 @@ HECAN_RULE = (
     "{JUDGE}"
     "- 八字看法、紫微看法、合參的內文都不寫術語（照下面的生活化規則），八字和紫微的專業根據各自放在自己那一小段的「依據」。"
     "命主自己問到術語時，同名術語要標明系統：八字的七殺寫「十神七殺」，紫微的七殺寫「七殺星」。\n"
-    "- 八字看法、紫微看法各寫：結論 → 原因（生活化）→ 時間點（有相關年份、月份就寫出來）；"
-    "具體建議寫在合參裡。只用盤面事實與知識卡，事實不夠就少寫，不要湊字。\n"
+    "- 八字看法、紫微看法各寫：結論 → 原因（生活化，把相關因素怎麼互相牽動說清楚）→ 生活情境（這樣的盤在日常裡可能是什麼樣子，只描述、不判好壞）"
+    "→ 時間點（有相關年份、月份就寫出來）；具體建議（兩三條，做什麼、什麼時候、怎麼做）寫在合參裡。"
+    "只用盤面事實與知識卡；字數是上限參考，事實不夠就寫短一點，不要湊字、不要編造。\n"
     # 合參看盤順序（使用者 2026-12-10：合參也照八字、紫微兩個固定順序）
     "- 看盤順序：「八字看法」照八字固定順序（日主→月令→旺衰→喜用忌→格局→十神組合→干支刑沖合害→大運→流年），"
     "「紫微看法」照紫微固定順序（本宮→對宮→三合→暗合→四化→飛星）。「合參」也依這兩個順序一步一步對照："
@@ -83,17 +85,17 @@ def output_format(kind: str | None, minor: bool = False) -> str:
     rest = "\n".join(f"## {t}\n...（同上）" for t in titles[1:])
     head = ("八字方向：吉／平／凶（照我給的，不可改）\n紫微方向：吉／平／凶（照我給的，不可改）\n合參：一致／部分一致／分歧（照我給的，不可改）\n"
             if judging("hecan", kind) else "")
-    return f"""輸出格式（嚴格遵守，六段都要有，順序固定，不加其他段落標題）：
+    return f"""輸出格式（嚴格遵守，六段都要有，段名照下面一字不改，順序固定，不加其他段落標題）：
 
 ## {titles[0]}
 {head}### 八字看法
-（150–200 字）
+（250–400 字）
 依據：bazi.開頭的事實id, ...
 ### 紫微看法
-（150–200 字）
+（250–400 字）
 依據：ziwei.開頭的事實id, ...
 ### 合參
-（100–200 字：兩者比較＋一兩條具體建議）
+（200–300 字：兩者比較＋兩三條具體建議）
 依據：事實id, ...（兩邊都可）
 知識卡：卡id, 卡id（沒有就寫「無」）
 
@@ -106,7 +108,7 @@ def system_prompt(persona: Persona, kind: str | None, minor: bool = False) -> st
     avoid = persona.avoid({"醫療": "醫療診斷", "投資": "投資標的或進出時機", "法律": "法律結論", "生死": "壽命生死"})
     company = kind == "company"
     extra = (P._LIUYUE_RULE + P._OVERLAY_RULE + P._ZW_LIUYUE_RULE + P.BRIGHTNESS_RULE
-             + ("" if company else P.HEALTH_RULE) + P._DEPTH_RULE["bazi"] + P._DEPTH_RULE["ziwei"])
+             + ("" if company else P.HEALTH_RULE) + P._DEPTH_RULE["bazi"] + P._DEPTH_RULE["ziwei"] + KEYPOINT_RULE)
     comp = ("\n" + P.COMPANY_RULE + "\n" + P.COMPANY_ZIWEI_RULE + "\n" + P.COMPANY_ADVICE_RULE) if company else ""
     return f"""你是命理師「{persona.name}」。{persona.style}
 
@@ -133,6 +135,9 @@ def user_prompt(bz: ChartData, zw: ChartData, cards: list[Card], db: list[Direct
         else:
             lines.append(f"- {title}（{key}）：八字重點：{b.reason}；紫微重點：{z.reason}")
     cards_text = "\n\n".join(c.brief() for c in cards) or "（無）"
+    secs = sections_for("bazi", chart_kind(bz), is_minor(bz))
+    kp = "" if chart_kind(bz) == "company" else "\n".join(x for x in (block(bz, secs, "・八字看法"), block(zw, secs, "・紫微看法")) if x)
+    kp_text = f"\n\n=== 各段必寫重點（程式依重要性排好；八字看法、紫微看法各自先把這些逐條寫透）===\n{kp}" if kp else ""
     focus_line = f"\n\n命主特別想問：{focus}（請在相關段落多著墨，但仍只用上面的事實與卡）" if focus else ""
     return f"""命主：{P.ai_subject(bz)}
 系統：八字＋紫微斗數合參
@@ -145,7 +150,7 @@ def user_prompt(bz: ChartData, zw: ChartData, cards: list[Card], db: list[Direct
 {zw.facts_text()}
 
 === {"各段方向與合參結論（程式已判定，照抄）" if any(d.direction for d in db + dz) else "各段程式整理的重點（中性，不是吉凶結論）"} ===
-{chr(10).join(lines)}
+{chr(10).join(lines)}{kp_text}
 
 === 知識卡（唯一可引用的卡）===
 {cards_text}{focus_line}{P.minor_rule(bz).replace("八字原本論事業", "八字看法、紫微看法（紫微官祿宮）原本論事業")}
