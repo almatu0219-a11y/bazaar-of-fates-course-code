@@ -51,6 +51,8 @@ const state = {
   readingSystem: 'bazi',
   reading: null,
   readingKey: null,          // 目前畫面上的解讀是哪一份出生資料的（換人重排時用來清掉舊解讀）
+  castKey: null,             // 上一次排盤是哪一份出生資料（判斷是不是換了人）
+  castSeq: 0,                // 第幾次排盤：解讀送出後又重新排盤，回來的舊解讀就不顯示（使用者 2026-12-13）
   consistency: null,                     // 同盤問三次的報告
   synastry: null,
   chat: { sessionId: null },
@@ -1314,7 +1316,11 @@ async function castAll(birth) {
     state.liurenError = data.liuren_error || null;
     learnSchool(state.charts.liuren);
     state.candidates = data.ziwei ? null : (data.ziwei_candidates || null);
-    if (state.readingKey && state.readingKey !== birthKey(birth)) resetReadingFor(birth);     // 換了人：舊解讀清掉
+    // 重新排盤（換人、換流派、改資料都算）：解讀分頁全部清掉重來；還在寫的解讀回來也不顯示（使用者 2026-12-13）
+    state.castSeq += 1;
+    const prevCast = state.castKey;
+    state.castKey = birthKey(birth);
+    resetReadingFor(birth, prevCast, Boolean(prevCast) && prevCast !== state.castKey);
     noteFirstPerson();                               // 換了人：第二個人的欄位清空
     checkSynastryStale();                            // 換了人：舊的合盤結果清掉
     if (state.chat.birthKey && state.chat.birthKey !== birthKey(birth)) resetChatFor(birth);   // 換了人：對話重新開始
@@ -1525,13 +1531,18 @@ function sectionCards(sections, charts, deepen) {
     deepen && deepen(s)));
 }
 
-/** 換了人重新排盤：上一個人的解讀、同盤問三次結果清掉，免得看錯人 */
-function resetReadingFor(birth) {
+/** 重新排盤：上一份解讀、同盤問三次結果清掉，免得看錯人或看到舊流派的解讀；換了人連「想問的重點」也清掉 */
+function resetReadingFor(birth, had, otherPerson) {
   state.reading = null;
   state.readingKey = null;
+  state.consistency = null;
+  state.readingFocus = '';
   clear($('#consistency-area'));
-  clear($('#reading-area')).append(el('p', { class: 'empty', text: `已換成「${describeBirth(birth)}」，請按「請命理師解讀」重新解讀。` }));
+  if (otherPerson) $('#reading-form').elements.focus.value = '';
+  clear($('#reading-area')).append(el('p', { class: 'empty', text: had
+    ? `已重新排盤：「${describeBirth(birth)}」。請按「請命理師解讀」重新解讀。` : '按「請命理師解讀」開始解讀。' }));
   $('#print-reading').disabled = true;
+  setBusy($('#reading-btn'), false);
 }
 
 // 指定時段（國曆某月或某天）：八字、紫微；合參只有主題解讀能選指定年份（見 TOPIC_SYSTEMS、updatePeriodRow）
@@ -1647,6 +1658,7 @@ async function requestReading(focus) {
   const sentSchool = schoolCurrentInfo();
   setBusy(btn, true, '命理師思考中…');
   notice('');
+  const seq = state.castSeq;                       // 解讀途中重新排盤：回來的舊解讀丟掉
   const box = el('div', { class: 'stream-box' });
   clear(area).append(el('div', { class: 'card' }, el('h3', { text: '命理師正在細看命盤…' }), box));
   const onDelta = (t) => { box.append(t); };
@@ -1659,12 +1671,14 @@ async function requestReading(focus) {
       box.append('\n（串流不可用，改用一般模式…）');
       reading = await request(API.reading, { method: 'POST', body });
     }
+    if (seq !== state.castSeq) return;
     if (reading && typeof reading === 'object' && !reading.school) reading._sentSchool = sentSchool;
     localize(reading, birth);
     state.reading = reading;
     state.readingKey = birthKey(birth);              // 記住這份解讀是誰的盤
     renderReading(reading);
   } catch (e) {
+    if (seq !== state.castSeq) return;
     clear(area).append(el('p', { class: 'empty', text: explainError(e) }));
     if (e instanceof ApiError && e.code === 'needs_birth_time') {
       state.candidates = e.data.candidates || state.candidates;
@@ -1673,7 +1687,7 @@ async function requestReading(focus) {
       notice(explainError(e), 'error');
     }
   } finally {
-    setBusy(btn, false);
+    if (seq === state.castSeq) setBusy(btn, false);  // 重新排盤時按鈕已經恢復，舊請求不要再動它
   }
 }
 
@@ -1726,12 +1740,15 @@ async function requestConsistency() {
   setBusy(btn, true, '解讀中…（會呼叫三次模型）');
   notice('');
   clear(area).append(el('div', { class: 'card consistency pending' }, el('h3', { text: '同一張盤問三次' }), el('div', { class: 'stream-box', text: '正在把同一張盤拿去問三次，比對方向與依據是否一致…' })));
+  const seq = state.castSeq;
   try {
     const rep = await request(API.consistency, { method: 'POST', body });
+    if (seq !== state.castSeq) return;               // 途中重新排盤：舊結果丟掉
     state.consistency = rep;
     state.readingKey = birthKey(birth);
     renderConsistency(rep);
   } catch (e) {
+    if (seq !== state.castSeq) return;
     clear(area);
     if (e instanceof ApiError && e.code === 'needs_birth_time') {
       state.candidates = e.data.candidates || state.candidates;
