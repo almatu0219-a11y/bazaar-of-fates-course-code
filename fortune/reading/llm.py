@@ -49,13 +49,30 @@ class Busy:
     message: str
 
 
+def _status(e: Exception):
+    return getattr(e, "status_code", None) or getattr(getattr(e, "response", None), "status_code", None)
+
+
+def busy_kind(e: Exception) -> str:
+    """分辨「太忙」是哪一種（使用者 2026-12-13 要分清楚）：
+    quota_day＝今天的免費額度用完（重試沒用）；quota＝每分鐘次數或額度到上限；busy＝供應商（Google）伺服器太忙；""＝都不是。"""
+    raw = str(e)
+    low = raw.lower().replace(" ", "").replace("_", "")
+    if _status(e) == 429 or "429" in raw or "resourceexhausted" in low or "quota" in low or "ratelimit" in low:
+        return "quota_day" if "perday" in low else "quota"
+    if _status(e) in (500, 503, 529) or "overloaded" in low or "503serviceunavailable" in low or "unavailable" in low:
+        return "busy"
+    return ""
+
+
+BUSY_TEXT = {"quota": "免費額度這一分鐘的次數用完了", "busy": "Google（模型那邊）暫時太忙"}
+
+
 def is_busy(e: Exception) -> bool:
-    """這個錯誤值得等一下重試嗎？只認「太忙」與「暫時到上限」；金鑰錯、模型不存在等不重試。"""
-    status = getattr(e, "status_code", None) or getattr(getattr(e, "response", None), "status_code", None)
-    if status in (429, 503, 529):
-        return True
-    low = str(e).lower()
-    return "overloaded" in low or "503 service unavailable" in low
+    """這個錯誤值得等一下重試嗎？只認「太忙」與「每分鐘次數到上限」；今天額度用完、金鑰錯、模型不存在等不重試。"""
+    if _status(e) == 500:
+        return False
+    return busy_kind(e) in ("quota", "busy")
 
 
 def call_with_retry(fn: Callable, on_retry: Callable[[int, int], None] | None = None):
@@ -67,7 +84,7 @@ def call_with_retry(fn: Callable, on_retry: Callable[[int, int], None] | None = 
             if attempt == len(RETRY_DELAYS) or not is_busy(e):
                 raise
             delay = RETRY_DELAYS[attempt]
-            print(f"[llm] 模型太忙，{delay} 秒後重試（第 {attempt + 1} 次）：{str(e)[:120]}")
+            print(f"[llm] {BUSY_TEXT[busy_kind(e)]}，{delay} 秒後重試（第 {attempt + 1} 次）：{str(e)[:120]}")
             if on_retry:
                 on_retry(attempt + 1, delay)
             _sleep(delay)
@@ -85,12 +102,18 @@ def explain_failure(e: Exception, p=None) -> str:
     if key:
         raw = raw.replace(key, "***")
     low = raw.lower()
-    if "429" in raw or "quota" in low or "rate" in low or "resource_exhausted" in low:
-        why = "額度或每分鐘次數到上限（等一下再試，或到供應商後台看額度）"
+    kind = busy_kind(e)
+    if kind == "quota_day":
+        why = ("【額度用完】今天的免費額度用完了（Google 每天的次數上限，台灣時間大約下午 3～4 點重置）。"
+               "可以等重置後再試；急著用的話，到「AI 設定」換成付費金鑰")
+    elif kind == "quota":
+        why = ("【額度用完】免費額度這一分鐘的次數用完了（每分鐘上限）。等一兩分鐘再按一次；"
+               "常常發生的話，可以到「AI 設定」換成付費金鑰")
     elif "timeout" in low or "timed out" in low:
         why = "等太久沒有回應（模型思考太久或網路慢）"
-    elif "503" in raw or "overloaded" in low or "unavailable" in low or "500" in raw:
-        why = "模型那邊暫時太忙或故障"
+    elif kind == "busy" or "500" in raw:
+        why = ("【Google 太忙】這是 Google（模型那邊）的伺服器暫時太忙或故障，不是你的額度問題，換付費金鑰也可能遇到。"
+               "等幾分鐘再試")
     elif "401" in raw or "403" in raw or "api key" in low or "permission" in low:
         why = "金鑰無效或沒有權限"
     elif "404" in raw or "not found" in low:
@@ -225,8 +248,8 @@ def stream(system: str, user: str, *, fallback: Callable[[], str], max_tokens: i
             if not started and attempt < len(RETRY_DELAYS) and is_busy(e):
                 delay = RETRY_DELAYS[attempt]
                 attempt += 1
-                print(f"[llm:{p.backend}] 模型太忙，{delay} 秒後重試（第 {attempt} 次）：{str(e)[:120]}")
-                yield Busy(f"模型太忙，{delay} 秒後自動重試（第 {attempt} 次）…")
+                print(f"[llm:{p.backend}] {BUSY_TEXT[busy_kind(e)]}，{delay} 秒後重試（第 {attempt} 次）：{str(e)[:120]}")
+                yield Busy(f"{BUSY_TEXT[busy_kind(e)]}，{delay} 秒後自動重試（第 {attempt} 次）…")
                 _sleep(delay)
                 continue
             _fail(p, e, fallback)                  # 自帶金鑰：丟 AIFailed；站台的 AI：印紀錄後往下走離線版

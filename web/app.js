@@ -164,7 +164,7 @@ async function request(path, { method = 'GET', body } = {}) {
 /** 把 API 錯誤翻成使用者看得懂的訊息；需要時辰的 422 交給呼叫端處理 */
 function explainError(err) {
   if (!(err instanceof ApiError)) return err.message || String(err);
-  if (err.status === 429) return '今日次數已達上限，明天再來吧。';
+  if (err.status === 429) return `${err.message || '今日次數已達上限'}。（這是本網站自己的限制，不是 Google 的額度）`;
   if (err.status === 503) return '命理師暫時休息中，請稍後再試。';
   if (err.status === 400 && err.code === 'refused') return err.data.reply || err.message;
   if (err.status === 422 && err.code === 'needs_birth_time' && err.data && err.data.system === 'meihua') return err.message || '梅花易數需要出生時辰。';

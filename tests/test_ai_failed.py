@@ -53,7 +53,19 @@ def test_explain_failure_masks_key():
     class P:
         api_key = "sk-abc"
     msg = llm.explain_failure(RuntimeError("429 quota exceeded for key sk-abc"), P())
-    assert msg.startswith("額度或每分鐘次數到上限") and "sk-abc" not in msg
+    assert msg.startswith("【額度用完】免費額度這一分鐘") and "sk-abc" not in msg
+
+
+def test_busy_kinds():
+    """使用者 2026-12-13：分清楚「額度用完」和「Google 太忙」；今天額度用完不重試。"""
+    day = RuntimeError("429 RESOURCE_EXHAUSTED quotaId: GenerateRequestsPerDayPerProjectPerModel-FreeTier")
+    minute = RuntimeError("429 Quota exceeded quotaId: GenerateRequestsPerMinutePerProjectPerModel-FreeTier")
+    busy = RuntimeError("503 The model is overloaded. Please try again later. UNAVAILABLE")
+    assert [llm.busy_kind(x) for x in (day, minute, busy)] == ["quota_day", "quota", "busy"]
+    assert not llm.is_busy(day) and llm.is_busy(minute) and llm.is_busy(busy)
+    assert "下午 3～4 點重置" in llm.explain_failure(day) and "付費金鑰" in llm.explain_failure(day)
+    assert llm.explain_failure(busy).startswith("【Google 太忙】") and "不是你的額度問題" in llm.explain_failure(busy)
+    assert llm.busy_kind(RuntimeError("401 invalid api key")) == ""
 
 
 def test_rule_sentence_not_flagged(mei):
