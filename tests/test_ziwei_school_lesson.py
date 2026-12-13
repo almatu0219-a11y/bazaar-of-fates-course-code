@@ -42,3 +42,9 @@ def test_body_palace_meaning_in_fact():
              today=date(2026, 12, 13))
     f = {x.id: x for x in c.facts}["ziwei.body_palace"]
     assert "一生追求" in f.note and "福德宮" in f.value   # 丑時 → 身宮在福德宮
+
+
+def test_book_notes_ch2():
+    assert "使用者流派補充" in get_card("star.tuoluo").brief()
+    assert "己心" in get_card("hua.ji").brief()
+    assert "地圖與功課表" in BRIGHTNESS_RULE
