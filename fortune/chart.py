@@ -148,6 +148,18 @@ def bazi_chart(birth: BirthInput, *, today: date | None = None, years_ahead: int
                           how="冬月（亥子丑）喜火、夏月（巳午未）喜水，春秋不急。"))
         facts.append(Fact(id="bazi.pattern", group="格局", label="月令格局", value=s["pattern"], note=s["pattern_note"],
                           how="以月支本氣對日主的十神取格；比肩為建祿格，劫財陽干為羊刃格、陰干為月劫格。"))
+        if s.get("structure"):                      # v3 第二階段：特殊格局關卡
+            g, alt = s["structure"], s.get("alt")
+            val = ("不成立（一般格局，照扶抑取用）" if g["status"] == "不成立"
+                   else f"{g['status']}：{g['name'] if g['kind'] != '化氣' else '化氣格（' + g['name'] + '）'}")
+            note = "；".join(g["reasons"]) + "。" + g["why"]
+            if alt:
+                note += (f"。另一種看法（{alt['label']}，待人工確認）：喜 {'、'.join(alt['favourable'])}、忌 {'、'.join(alt['avoid'])}、"
+                         f"用神 {alt['yongshen']}；主要仍照上面扶抑的喜用")
+            facts.append(Fact(id="bazi.structure", group="格局", label="特殊格局檢核", value=val, note=note,
+                              how="合沖結算後先檢核特殊格局：專旺格（得令、成方局或土支三個以上、官殺無力、生扶 ≥0.75，四項全中成立、前兩項加後兩項之一為疑似）；"
+                                  "從格（生扶 <0.22、無根、印比無力透干、最重一類佔耗洩一半以上，四項全中成立、前兩項中為疑似）；"
+                                  "化氣格只標疑似（日干與相鄰月時干合、化神得月令、無剋化神透干、日主比劫根 <1.5）。成立才改用神。"))
     else:
         facts.append(Fact(id="bazi.strength", group="旺衰", label="日主旺衰", value=s["label"],
                           note="；".join(s["notes"]) + "。" + s["disclaimer"],

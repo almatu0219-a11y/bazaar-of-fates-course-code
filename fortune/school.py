@@ -112,7 +112,7 @@ OPTION_LABELS: dict[str, dict[str, dict[str, str]]] = {
         "yangren_yin_stems": {"chenwei": "陰干羊刃取辰未戌丑", "yinshen": "陰干羊刃取寅申巳亥", "none": "陰干不論羊刃"},
         "xusui_boundary": {"lunar_new_year": "虛歲過農曆年加一", "lichun": "虛歲過立春加一"},
         "chenggu_year": {"lichun": "稱骨年用年柱", "lunar_year": "稱骨年用農曆年"},
-        "strength_method": {"score_v2": "旺衰 v2：月令旺相休囚死＋加權通根＋透干，附用神／調候／格局", "score_v3": "旺衰 v3：v2＋原局合沖結算（三會、三合、六合、天干五合、六沖先算，再定旺衰）", "score_v1": "旺衰 v1：課程簡化計分（月令±、天干生扶、通根）"},
+        "strength_method": {"score_v2": "旺衰 v2：月令旺相休囚死＋加權通根＋透干，附用神／調候／格局", "score_v3": "旺衰 v3：v2＋原局合沖結算（三會、三合、六合、天干五合、六沖先算）＋特殊格局關卡（專旺、從格；化氣格只標疑似）", "score_v1": "旺衰 v1：課程簡化計分（月令±、天干生扶、通根）"},
     },
     "ziwei": {
         "leap_month": {"split": "閏月上半歸本月、下半歸次月", "same": "閏月全算本月", "next": "閏月全算次月"},

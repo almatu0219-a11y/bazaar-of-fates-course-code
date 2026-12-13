@@ -92,8 +92,22 @@ def analyze(pillars: dict, combine: bool = False) -> dict:
 
     s_sum, d_sum = sum(support.values()), sum(drain.values())
     ratio = s_sum / (s_sum + d_sum) if s_sum + d_sum else 0.5
-    cong = (not has_root) and ratio < 0.22
-    if cong:
+    gate = None
+    if combine:                                    # v3 第二階段：特殊格局關卡（fortune/bazi/structure.py）取代 v2 的「疑從格」判斷
+        from fortune.bazi.structure import check
+        gate = check(pillars, stl, de, me, support, drain, ratio, has_root)
+        cong = gate["kind"] == "從" and gate["status"] == "成立"
+    else:
+        cong = (not has_root) and ratio < 0.22
+    if combine:
+        if ratio >= 0.58:
+            strong, label = True, "身強（喜洩剋耗）"
+        elif ratio <= 0.42:
+            strong, label = False, "身弱（喜生扶）"
+        else:
+            strong = ratio >= 0.5
+            label = "中和偏強（喜洩剋耗）" if strong else "中和偏弱（喜生扶）"
+    elif cong:
         strong, label = False, "身極弱無根・疑從格（從勢）"
     elif ratio >= 0.58:
         strong, label = True, "身強（喜洩剋耗）"
@@ -105,7 +119,11 @@ def analyze(pillars: dict, combine: bool = False) -> dict:
 
     shi_shang, cai, guan_sha = SHENG[de], KE[de], _CTRL_OF[de]
     yin, bi = _GEN_OF[de], de
-    if cong:
+    if gate and gate["status"] == "成立":
+        fav, avoid, primary, why = gate["fav"], gate["avoid"], gate["primary"], gate["why"]
+        strong = gate["kind"] == "專旺"
+        label = f"{gate['name']}（{'順其旺勢' if strong else '順從其勢'}）"
+    elif cong:
         top = max(drain, key=drain.get)
         fav = {"食傷": [shi_shang, cai], "財": [cai, shi_shang], "官殺": [guan_sha, cai]}[top]
         avoid = [bi, yin]
@@ -138,5 +156,9 @@ def analyze(pillars: dict, combine: bool = False) -> dict:
         "tiaohou": tiaohou, "tiaohou_note": tiaohou_note,
         "pattern": pattern, "pattern_note": f"月令 {mb} 本氣 {ben} 為日主之{god} → {pattern}",
         "notes": lines,
+        **({"structure": {k: gate[k] for k in ("kind", "name", "status", "reasons", "why")},
+            "alt": ({"label": f"疑似{gate['name']}" if gate["kind"] != "化氣" else f"疑似化氣格（{gate['name']}）",
+                     "favourable": sorted(set(gate["fav"])), "avoid": sorted(set(gate["avoid"])), "yongshen": gate["primary"], "why": gate["why"]}
+                    if gate["status"] == "疑似" else None)} if gate else {}),
         "disclaimer": "旺衰為可稽核的計分法（月令旺相休囚死、藏干加權通根、透干），流派間仍有差異",
     }

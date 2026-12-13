@@ -83,3 +83,43 @@ def test_school_switch_and_prompt():
     v3 = {f.id: f for f in cast("bazi", b, today=date(2026, 12, 8), overrides={"bazi": {"strength_method": "score_v3"}}).facts}["bazi.strength"]
     assert "合沖結算" not in v2.note and "合沖結算" in v3.note and "v3 先做原局合沖結算" in v3.how
     assert "不要自己重算或改判身強身弱" in system_prompt(load_persona(), "bazi")
+
+
+# ---- 第二階段：特殊格局關卡（2026-12-13 照通行做法）
+def test_zhuanwang_yanshang():
+    s = analyze(pil("戊寅", "丁巳", "丙午", "乙未"), combine=True)        # 丙生巳月、巳午未三會火、無水官殺
+    assert s["structure"]["status"] == "成立" and s["structure"]["name"] == "炎上格"
+    assert s["label"].startswith("炎上格") and s["yongshen"] == "火" and "水" in s["avoid"] and s["alt"] is None
+
+
+def test_cong_cai():
+    s = analyze(pil("丙寅", "甲午", "癸巳", "己未"), combine=True)        # 癸水無根、巳午未火（財）成勢
+    assert s["structure"]["kind"] == "從" and s["structure"]["status"] == "成立" and s["structure"]["name"] == "從財格"
+    assert s["yongshen"] == "火" and {"水", "金"} <= set(s["avoid"])
+
+
+def test_suspected_keeps_fuyi_and_gives_alt():
+    s = analyze(pil("庚辰", "甲申", "丙申", "壬辰"), combine=True)
+    assert s["structure"]["status"] == "疑似" and s["label"].startswith("身弱")         # 主要仍照扶抑
+    assert s["alt"]["label"] == "疑似從財格" and s["alt"]["yongshen"] == "金"
+    h = analyze(pil("戊子", "己未", "甲子", "丁卯"), combine=True)        # 甲己合土、未月土得令
+    assert h["structure"]["kind"] == "化氣" and h["structure"]["status"] == "疑似" and h["alt"]["label"] == "疑似化氣格（化土）"
+    assert not h["label"].startswith("疑似")                                 # 化氣格只標疑似，不改主判斷
+
+
+def test_v2_has_no_gate():
+    s = analyze(pil("戊寅", "丁巳", "丙午", "乙未"))
+    assert "structure" not in s and not s["label"].startswith("炎上格")
+
+
+def test_structure_fact_and_prompt():
+    from datetime import date
+    from fortune.birth import BirthInput
+    from fortune.chart import cast
+    from fortune.reading.persona import load_persona
+    from fortune.reading.prompt import system_prompt
+    b = BirthInput(name="x", birth_date="1990-06-15", birth_time="10:00", gender="female", place="台北")
+    f = {x.id: x for x in cast("bazi", b, today=date(2026, 12, 8), overrides={"bazi": {"strength_method": "score_v3"}}).facts}
+    assert "bazi.structure" in f and f["bazi.structure"].label == "特殊格局檢核"
+    assert "bazi.structure" not in {x.id for x in cast("bazi", b, today=date(2026, 12, 8)).facts}      # v2 沒有
+    assert "不可自己判成專旺、從格或化氣格" in system_prompt(load_persona(), "bazi")
