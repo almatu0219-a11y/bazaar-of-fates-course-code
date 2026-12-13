@@ -53,6 +53,7 @@ const state = {
   readingKey: null,          // 目前畫面上的解讀是哪一份出生資料的（換人重排時用來清掉舊解讀）
   readingAbort: null,        // 正在寫的解讀（「停止解讀」按鈕、重新排盤時用來中斷）
   synastryAbort: null,       // 正在跑的合盤（「停止合盤」按鈕）
+  chatAbort: null,           // 正在等的對話回答（「停止」按鈕）
   castKey: null,             // 上一次排盤是哪一份出生資料（判斷是不是換了人）
   castSeq: 0,                // 第幾次排盤：解讀送出後又重新排盤，回來的舊解讀就不顯示（使用者 2026-12-13）
   consistency: null,                     // 同盤問三次的報告
@@ -1953,6 +1954,7 @@ function renderSessionLine() {
 
 /** 換人了：清掉畫面上的舊對話，順手刪掉伺服器上上一個人的對話（失敗就算了），下一句用新的出生資料重開 */
 function resetChatFor(birth) {
+  if (state.chatAbort) state.chatAbort.abort();      // 換了人：還在等的回答直接停掉，不再花錢
   const old = state.chat.sessionId;
   state.chat.sessionId = null;
   state.chat.birthKey = null;
@@ -2027,8 +2029,12 @@ async function sendChat(message) {
   chatMessage('user', message);
   const pending = chatMessage('bot pending', '…');
   setBusy(btn, true);
+  if (state.chatAbort) state.chatAbort.abort();
+  const ctrl = new AbortController();              // 「停止」按鈕：中斷連線，後端跟著關掉往模型的連線，這一句不存進對話紀錄
+  state.chatAbort = ctrl;
+  $('#chat-stop').hidden = false;
   try {
-    const r = await request(API.chat, { method: 'POST', body });
+    const r = await request(API.chat, { method: 'POST', body, signal: ctrl.signal });
     pending.remove();
     const firstReply = !state.chat.sessionId;
     state.chat.sessionId = r.session_id || state.chat.sessionId;
@@ -2042,9 +2048,11 @@ async function sendChat(message) {
     chatMessage('bot', r.reply, { action: r.action, evidence: r.evidence, cards: r.cards, cost_usd: r.cost_usd, byok: r.byok, offline: r.action !== 'refuse' && !r.backend, checks: r.checks, health: r.health, question: message, evidence_facts: r.evidence_facts });
   } catch (e) {
     pending.remove();
-    if (e instanceof ApiError && e.status === 400 && e.code === 'refused') chatMessage('bot', e.data.reply || e.message, { action: 'refuse' });
+    if (ctrl.signal.aborted) chatMessage('sys', '已停止這次回答，這一句不會記進對話。可以改好問題再送出。（停止前模型已處理的部分仍會計費）');
+    else if (e instanceof ApiError && e.status === 400 && e.code === 'refused') chatMessage('bot', e.data.reply || e.message, { action: 'refuse' });
     else chatMessage('sys', explainError(e));
   } finally {
+    if (state.chatAbort === ctrl) { state.chatAbort = null; $('#chat-stop').hidden = true; }
     setBusy(btn, false);
   }
 }
@@ -2807,6 +2815,7 @@ function init() {
   formB.addEventListener('submit', (e) => { e.preventDefault(); rememberForm(formB, 'bof.birth.b'); requestSynastry(); });
   $('#reading-stop').addEventListener('click', () => { if (state.readingAbort) state.readingAbort.abort(); });
   $('#synastry-stop').addEventListener('click', () => { if (state.synastryAbort) state.synastryAbort.abort(); });
+  $('#chat-stop').addEventListener('click', () => { if (state.chatAbort) state.chatAbort.abort(); });
   $('#reading-form').addEventListener('submit', (e) => { e.preventDefault(); requestReading(new FormData(e.target).get('focus').trim()); });
   document.querySelectorAll('[data-situation]').forEach(bindSituation);
   $('#chat-partner').addEventListener('change', (e) => {   // 切換一個人／兩個人：對話重新開始

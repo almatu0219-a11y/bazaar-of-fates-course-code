@@ -9,6 +9,7 @@
 
 from __future__ import annotations
 
+import threading
 import time
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
@@ -88,6 +89,36 @@ def call_with_retry(fn: Callable, on_retry: Callable[[int, int], None] | None = 
             if on_retry:
                 on_retry(attempt + 1, delay)
             _sleep(delay)
+
+
+class Cancel(threading.Event):
+    """使用者按了停止（連線中斷）：set() 時順便跑登記的收尾（例如關掉往模型的連線，進行中的請求會立刻中斷）。"""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self._hooks: list[Callable[[], None]] = []
+        self._lock = threading.Lock()
+
+    def on_cancel(self, fn: Callable[[], None]) -> None:
+        with self._lock:
+            if not self.is_set():
+                self._hooks.append(fn)
+                return
+        _quiet(fn)
+
+    def set(self) -> None:
+        with self._lock:
+            super().set()
+            hooks, self._hooks = self._hooks, []
+        for fn in hooks:
+            _quiet(fn)
+
+
+def _quiet(fn: Callable[[], None]) -> None:
+    try:
+        fn()
+    except Exception:  # noqa: BLE001 — 收尾失敗不影響停止
+        pass
 
 
 class AIFailed(RuntimeError):

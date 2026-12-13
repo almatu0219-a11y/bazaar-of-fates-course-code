@@ -317,6 +317,8 @@
       <form id="chat-form" class="chat-form" autocomplete="off">
         <input name="message" autocomplete="off" placeholder="問命理師一個問題…" required>
         <button type="submit" class="btn primary" id="chat-btn">送出</button>
+        <!-- 停止回答（使用者 2026-12-13：對話也要能中途停下，少花錢） -->
+        <button type="button" class="btn" id="chat-stop" hidden title="中途停下這次回答（停止前模型已處理的部分仍會計費）">停止</button>
       </form>
       <div class="situation" data-situation id="chat-situation">
           <label class="situation-toggle"><input type="checkbox" data-situation-use> 帶入現況背景（選填）</label>

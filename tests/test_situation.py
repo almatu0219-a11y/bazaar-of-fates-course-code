@@ -47,7 +47,7 @@ def test_chat_situation_only_this_turn(monkeypatch):
     from fortune.chat import session as S
     seen = {}
 
-    def fake(sess, message, situation=None):
+    def fake(sess, message, situation=None, cancel=None):
         seen["situation"] = situation
         return {"action": "answer", "reply": "好", "evidence": [], "cards": []}
     monkeypatch.setattr(S, "_llm_reply", fake)

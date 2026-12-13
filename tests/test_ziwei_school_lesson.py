@@ -303,3 +303,42 @@ def test_maintenance_gate_is_pure_asgi():
     assert any(m.cls.__name__ == "_MaintenanceGate" for m in app.user_middleware)
     from starlette.middleware.base import BaseHTTPMiddleware
     assert not any(m.cls is BaseHTTPMiddleware for m in app.user_middleware)   # 會吃掉連線中斷訊號
+
+
+# ---- 對話停止（使用者 2026-12-13）
+def test_cancel_hooks_run_once():
+    from fortune.reading.llm import Cancel
+    c, hit = Cancel(), []
+    c.on_cancel(lambda: hit.append(1))
+    c.set(); c.set()
+    c.on_cancel(lambda: hit.append(2))                  # 已經停了才登記：馬上執行
+    assert hit == [1, 2]
+
+
+def test_chat_cancel_not_saved(monkeypatch):
+    import pytest
+    from fortune.chat import session as S
+    from fortune.reading.llm import Cancel
+    cancel = Cancel()
+
+    def fake(sess, message, situation=None, cancel=None):
+        cancel.set()
+        raise RuntimeError("連線被關掉")                 # 按停止關掉連線時，進行中的那一輪會丟例外
+    monkeypatch.setattr(S, "_llm_reply", fake)
+    monkeypatch.setattr(type(S.get_settings()), "llm_ready", property(lambda self: True))
+    first = S.chat(None, "你好", _zb())                   # 先開一段對話（離線也行）
+    n = len(S._load(first["session_id"])["history"])
+    with pytest.raises(S.ChatCancelled):
+        S.chat(first["session_id"], "我今年工作如何", cancel=cancel)
+    assert len(S._load(first["session_id"])["history"]) == n   # 停下來的這句不記進對話
+
+
+def test_openai_loop_checks_cancel_before_each_round():
+    import pytest
+    from fortune.chat import session as S
+    from fortune.reading import providers
+    from fortune.reading.llm import Cancel
+    p = providers.Provider("openai", "openai_compatible", "x", "fake", "http://127.0.0.1:9/v1", "測試")
+    c = Cancel(); c.set()
+    with pytest.raises(S.ChatCancelled):
+        S._openai_loop({}, p, "sys", "ctx", [{"role": "user", "content": "hi"}], c)

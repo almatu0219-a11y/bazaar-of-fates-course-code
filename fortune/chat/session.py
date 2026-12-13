@@ -427,7 +427,7 @@ def _parse_tail(text: str) -> tuple[list[str], list[str]]:
     return (split(m1.group(1)) if m1 else []), (split(m2.group(1)) if m2 else [])
 
 
-def _llm_reply(sess: dict[str, Any], message: str, situation: str | None = None) -> dict[str, Any]:
+def _llm_reply(sess: dict[str, Any], message: str, situation: str | None = None, cancel=None) -> dict[str, Any]:
     from fortune.reading import providers
     p = providers.resolve()
     persona = load_persona()
@@ -436,9 +436,10 @@ def _llm_reply(sess: dict[str, Any], message: str, situation: str | None = None)
     from fortune.reading.prompt import situation_block      # 現況背景只附在這一句（不存進對話紀錄）
     history.append({"role": "user", "content": message + situation_block(situation, chat=True)})
     if p.kind == "anthropic":
-        out = _anthropic_loop(sess, p, fixed, context, history)
+        out = _anthropic_loop(sess, p, fixed, context, history, cancel)
     else:
-        out = _openai_loop(sess, p, fixed, context, history)
+        out = _openai_loop(sess, p, fixed, context, history, cancel)
+    _check(cancel)
     if out.get("action") == "refuse":
         return out
     ev, cd = _parse_tail(out["reply"])
@@ -486,15 +487,27 @@ CHAT_MAX_TOKENS = 4000
 CHAT_CARD_LIMIT = 20          # 每張盤帶進對話的知識卡張數（另加的擴充包、健康卡不佔名額）
 
 
-def _anthropic_loop(sess, p, fixed: str, context: str, messages: list[dict[str, Any]]) -> dict[str, Any]:
+class ChatCancelled(Exception):
+    """使用者按了「停止」（連線中斷）：往模型的連線已關掉，這一句不存進對話紀錄。"""
+
+
+def _check(cancel) -> None:
+    if cancel is not None and cancel.is_set():
+        raise ChatCancelled()
+
+
+def _anthropic_loop(sess, p, fixed: str, context: str, messages: list[dict[str, Any]], cancel=None) -> dict[str, Any]:
     import anthropic
     client = anthropic.Anthropic(api_key=p.api_key)
+    if cancel is not None:
+        cancel.on_cancel(client.close)                    # 按停止：關掉連線，進行中的那一輪也立刻中斷
     system = [{"type": "text", "text": fixed, "cache_control": {"type": "ephemeral"}},
               {"type": "text", "text": context, "cache_control": {"type": "ephemeral"}}]
     action, ev, cd = "answer", [], []
     usage_in = usage_out = 0
     for _ in range(4):
         from fortune.reading.llm import _anthropic_extra, call_with_retry
+        _check(cancel)
         resp = call_with_retry(lambda: client.messages.create(model=p.model, max_tokens=CHAT_MAX_TOKENS, system=system, tools=TOOLS,
                                                               messages=messages, **_anthropic_extra()))   # 太忙自動重試
         u = resp.usage
@@ -520,20 +533,24 @@ def _anthropic_loop(sess, p, fixed: str, context: str, messages: list[dict[str, 
             "usage": {"input_tokens": usage_in, "output_tokens": usage_out}, "backend": p.backend, "model": p.model}
 
 
-def _openai_loop(sess, p, fixed: str, context: str, messages: list[dict[str, Any]]) -> dict[str, Any]:
+def _openai_loop(sess, p, fixed: str, context: str, messages: list[dict[str, Any]], cancel=None) -> dict[str, Any]:
     """OpenAI / DeepSeek / Gemini / 本機模型：OpenAI 相容的 function calling。"""
     from fortune.reading import providers
     from fortune.reading.llm import call_with_retry
     client = providers.OpenAICompatible(p)
+    if cancel is not None:
+        cancel.on_cancel(client.client.close)             # 按停止：關掉連線，進行中的那一輪也立刻中斷
     system = fixed + "\n\n" + context
     action, ev, cd = "answer", [], []
     usage_in = usage_out = 0
     r = None
     for _ in range(4):
+        _check(cancel)
         r = call_with_retry(lambda: client.complete(system, messages, max_tokens=CHAT_MAX_TOKENS, tools=TOOLS))   # 太忙自動重試
         usage_in += r.input_tokens
         usage_out += r.output_tokens
         if r.finish_reason == "length" and not r.tool_calls:      # 思考型模型的思考也算 token：被截斷就加倍重試一次
+            _check(cancel)
             r = call_with_retry(lambda: client.complete(system, messages, max_tokens=CHAT_MAX_TOKENS * 2, tools=TOOLS))
             usage_in += r.input_tokens
             usage_out += r.output_tokens
@@ -550,7 +567,7 @@ def _openai_loop(sess, p, fixed: str, context: str, messages: list[dict[str, Any
 
 
 def chat(session_id: str | None, message: str, birth: BirthInput | None = None, school=None, situation: str | None = None,
-         partner: BirthInput | None = None) -> dict[str, Any]:
+         partner: BirthInput | None = None, cancel=None) -> dict[str, Any]:
     sess = _load(session_id) if session_id else None
     if sess is None:
         if birth is None:
@@ -562,8 +579,12 @@ def chat(session_id: str | None, message: str, birth: BirthInput | None = None, 
         out = {"action": "refuse", "reply": refusal.reply, "evidence": [], "cards": [], "topic": refusal.topic}
     elif get_settings().llm_ready:
         try:
-            out = _llm_reply(sess, message, situation)
+            out = _llm_reply(sess, message, situation, cancel)
+        except ChatCancelled:
+            raise
         except Exception as e:  # noqa: BLE001
+            if cancel is not None and cancel.is_set():        # 連線是我們按停止關掉的：不算失敗
+                raise ChatCancelled() from e
             from fortune.reading import llm, providers
             p = providers.resolve()
             if p.byok:                                    # 自帶金鑰：不默默換成離線版，把原因告訴使用者

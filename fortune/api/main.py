@@ -451,24 +451,23 @@ async def _close_on_disconnect(it: Iterator[str]):
                     await anyio.sleep(0.05)
 
 
-@app.post("/api/synastry")
-async def api_synastry(req: SynastryRequest, request: Request):
-    """合盤。使用者按「停止合盤」或關掉頁面（連線中斷）時，立刻關掉往模型的串流，不再計費（使用者 2026-12-13）。"""
+async def _cancellable(request: Request, work):
+    """在背景執行緒跑 work(cancel)；使用者按「停止」或關掉頁面（連線中斷）時 cancel.set()，
+    work 裡登記的收尾會關掉往模型的連線，不再計費（使用者 2026-12-13：合盤、對話都要能停）。停下來回 499。"""
     import threading
 
     import anyio
     from starlette.concurrency import run_in_threadpool
 
     from fortune.bazi.synastry import SynastryCancelled
-    if (r := _count(request)):
-        return r
-    cancel, done = threading.Event(), threading.Event()
+    from fortune.chat.session import ChatCancelled
+    from fortune.reading.llm import Cancel
+    cancel, done = Cancel(), threading.Event()
 
     def run():
         try:                                       # 例外帶出來在 task group 外處理（anyio 會把 task group 裡的例外包成 ExceptionGroup）
-            with _LLMCtx(req.llm):
-                return do_synastry(req.a, req.b, school=_school(req), relation=req.relation, cancel=cancel), None
-        except (SynastryCancelled, AIFailed) as e:
+            return work(cancel), None
+        except BaseException as e:  # noqa: BLE001
             return None, e
 
     async def watch():
@@ -485,20 +484,41 @@ async def api_synastry(req: SynastryRequest, request: Request):
         finally:
             done.set()
             tg.cancel_scope.cancel()
-    if isinstance(err, SynastryCancelled):
+    if isinstance(err, (SynastryCancelled, ChatCancelled)):
         return Response(status_code=499)
-    if isinstance(err, AIFailed):
-        return _ai_failed(request, err)
+    if err is not None:
+        raise err
     return result
 
 
-@app.post("/api/chat")
-def api_chat(req: ChatRequest, request: Request):
+@app.post("/api/synastry")
+async def api_synastry(req: SynastryRequest, request: Request):
+    """合盤。按「停止合盤」或關掉頁面時，立刻關掉往模型的串流（_cancellable）。"""
     if (r := _count(request)):
         return r
+
+    def work(cancel):
+        try:
+            with _LLMCtx(req.llm):
+                return do_synastry(req.a, req.b, school=_school(req), relation=req.relation, cancel=cancel)
+        except AIFailed as e:
+            return _ai_failed(request, e)
+    return await _cancellable(request, work)
+
+
+@app.post("/api/chat")
+async def api_chat(req: ChatRequest, request: Request):
+    """對話。按「停止」或關掉頁面時，立刻關掉往模型的連線，這一句不存進對話紀錄（_cancellable）。"""
+    if (r := _count(request)):
+        return r
+    return await _cancellable(request, lambda cancel: _chat_work(req, request, cancel))
+
+
+def _chat_work(req: ChatRequest, request: Request, cancel):
     try:
         with _LLMCtx(req.llm):
-            out = do_chat(req.session_id, req.message, req.birth, school=_school(req) if (req.school or req.overrides) else None, situation=req.situation, partner=req.partner)
+            out = do_chat(req.session_id, req.message, req.birth, school=_school(req) if (req.school or req.overrides) else None,
+                          situation=req.situation, partner=req.partner, cancel=cancel)
     except AIFailed as e:
         return _ai_failed(request, e)
     except KeyError as e:
