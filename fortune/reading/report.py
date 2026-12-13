@@ -306,9 +306,9 @@ def mock_reading(chart: ChartData, cards: list[Card], dirs: list[Direction], per
             ["ziwei.palace.命宮", "ziwei.five_class", "ziwei.soul_star"], card_for(*life.value.split("、"), "命宮")))
         body = f["ziwei.body_palace"]
         parts.append(sec("personality",
-            (f"公司的經營體質以命宮主星{life.value}為主軸，身宮{body.value}是後天著力之處（{body.note}）。宮位在公司盤的意思見公司對照卡（課程示範）。"
+            (f"公司的經營體質以命宮主星{life.value}為主軸，身宮{body.value}是公司一直在意、站穩之後更會用力的地方（{body.note}）。宮位在公司盤的意思見公司對照卡（課程示範）。"
              if company else
-             f"性格以命宮主星{life.value}為主軸，身宮{body.value}則是後天著力之處（{body.note}）。主星的正面與負面特質見知識卡。"),
+             f"性格以命宮主星{life.value}為主軸，身宮{body.value}則是一輩子在意的地方，自己獨立以後開始起作用（{body.note}）。主星的正面與負面特質見知識卡。"),
             ["ziwei.palace.命宮", "ziwei.body_palace", "ziwei.soul_star"], card_for(*life.value.split("、"), *(["命宮"] if company else []))))
         for key, pname in (("career", "官祿宮"), ("love", "夫妻宮"), ("wealth", "財帛宮")):
             p = f[f"ziwei.palace.{pname}"]

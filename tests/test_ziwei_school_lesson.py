@@ -1,0 +1,28 @@
+"""使用者流派・紫微課堂筆記（2026-12-13）：宮位卡補充、看盤方法規則、身宮說法。"""
+from fortune.knowledge.store import get_card
+from fortune.reading.prompt import BRIGHTNESS_RULE
+
+KEYS = ["ming", "xiongdi", "fuqi", "zinv", "qianyi", "jiaoyou", "guanlu", "tianzhai", "fude"]
+
+
+def test_palace_cards_carry_school_notes():
+    for k in KEYS:
+        c = get_card(f"gong.{k}")
+        assert "使用者流派補充" in c.sections["意義"], k
+        assert "使用者流派補充" in c.brief(), k   # AI 讀得到
+    assert "母親" in get_card("gong.xiongdi").sections["意義"]
+    assert "財庫" in get_card("gong.zinv").sections["意義"]
+    assert "人生的重心" in get_card("gong.guanlu").sections["意義"]
+
+
+def test_reading_method_rules_in_ziwei_prompt():
+    for s in ("本命盤只看態度", "六親宮", "對宮（命遷", "財帛為養命之源", "官祿為榮身之本", "夾宮是間接"):
+        assert s in BRIGHTNESS_RULE, s
+
+
+def test_body_palace_wording():
+    import inspect
+    from fortune.reading import keypoints, report
+    assert "獨立以後開始起作用" in inspect.getsource(keypoints)
+    assert "中年以後" not in inspect.getsource(keypoints)
+    assert "獨立以後開始起作用" in inspect.getsource(report)

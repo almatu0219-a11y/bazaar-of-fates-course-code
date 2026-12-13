@@ -90,7 +90,7 @@ def ziwei_points(c: ChartData) -> dict[str, list[str]]:
             p, body = f.get("ziwei.palace.命宮"), f.get("ziwei.body_palace")
             out[key] = [x for x in (
                 f"命宮主星：{p.value}（{p.note}）——個性的主軸，用生活裡的樣子寫出來（事實：ziwei.palace.命宮）" if p else "",
-                f"身宮：{body.value}（{body.note}）——後天、中年以後更在意、更用力的地方（事實：ziwei.body_palace）" if body else "") if x]
+                f"身宮：{body.value}（{body.note}）——一輩子在意的地方，自己獨立以後開始起作用，怎麼發揮看身宮裡的星（事實：ziwei.body_palace）" if body else "") if x]
             continue
         pts = [f"{t}（事實：ziwei.palace.{name}, ziwei.sanfang.{name}）" for _, t in scored(name, natal)]
         fh = f.get(f"ziwei.feihua.{name}")
