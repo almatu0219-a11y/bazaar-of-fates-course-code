@@ -48,3 +48,9 @@ def test_book_notes_ch2():
     assert "使用者流派補充" in get_card("star.tuoluo").brief()
     assert "己心" in get_card("hua.ji").brief()
     assert "地圖與功課表" in BRIGHTNESS_RULE
+
+
+def test_book_notes_ch3():
+    for k in ("hua.lu", "hua.quan", "hua.ke"):
+        assert "使用者流派補充" in get_card(k).brief(), k
+    assert "這十年最重視" in BRIGHTNESS_RULE and "小限與流年的分工" in BRIGHTNESS_RULE
