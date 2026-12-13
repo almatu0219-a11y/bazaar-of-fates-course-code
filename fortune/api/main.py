@@ -7,7 +7,7 @@ from collections.abc import Iterator
 from typing import Any, Literal
 
 from fastapi import FastAPI, Request
-from fastapi.responses import JSONResponse, StreamingResponse
+from fastapi.responses import JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -79,12 +79,23 @@ def _liuren_guard(system: str, birth: BirthInput) -> JSONResponse | None:
     return None
 
 
-@app.middleware("http")
-async def maintenance_gate(request: Request, call_next):
-    """緊急開關（8-3）：MAINTENANCE=1 時所有 /api 回 503，靜態頁仍可開。"""
-    if get_settings().maintenance and request.url.path.startswith("/api") and request.url.path != "/api/health":
-        return _err(503, "maintenance", "命理師暫時休息中，請稍後再來")
-    return await call_next(request)
+class _MaintenanceGate:
+    """緊急開關（8-3）：MAINTENANCE=1 時所有 /api 回 503，靜態頁仍可開。
+    用純 ASGI 寫（2026-12-13 改）：@app.middleware("http") 會把「連線中斷」訊號吃掉，
+    合盤按「停止」時後端收不到，模型會繼續寫、繼續計費。"""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        path = scope.get("path", "")
+        if scope["type"] == "http" and get_settings().maintenance and path.startswith("/api") and path != "/api/health":
+            await _err(503, "maintenance", "命理師暫時休息中，請稍後再來")(scope, receive, send)
+            return
+        await self.app(scope, receive, send)
+
+
+app.add_middleware(_MaintenanceGate)
 
 
 def _period_guard(req: "ReadingRequest") -> JSONResponse | None:
@@ -441,14 +452,44 @@ async def _close_on_disconnect(it: Iterator[str]):
 
 
 @app.post("/api/synastry")
-def api_synastry(req: SynastryRequest, request: Request):
+async def api_synastry(req: SynastryRequest, request: Request):
+    """合盤。使用者按「停止合盤」或關掉頁面（連線中斷）時，立刻關掉往模型的串流，不再計費（使用者 2026-12-13）。"""
+    import threading
+
+    import anyio
+    from starlette.concurrency import run_in_threadpool
+
+    from fortune.bazi.synastry import SynastryCancelled
     if (r := _count(request)):
         return r
-    try:
-        with _LLMCtx(req.llm):
-            return do_synastry(req.a, req.b, school=_school(req), relation=req.relation)
-    except AIFailed as e:
-        return _ai_failed(request, e)
+    cancel, done = threading.Event(), threading.Event()
+
+    def run():
+        try:                                       # 例外帶出來在 task group 外處理（anyio 會把 task group 裡的例外包成 ExceptionGroup）
+            with _LLMCtx(req.llm):
+                return do_synastry(req.a, req.b, school=_school(req), relation=req.relation, cancel=cancel), None
+        except (SynastryCancelled, AIFailed) as e:
+            return None, e
+
+    async def watch():
+        while not done.is_set():
+            if await request.is_disconnected():
+                cancel.set()
+                return
+            await anyio.sleep(0.3)
+
+    async with anyio.create_task_group() as tg:
+        tg.start_soon(watch)
+        try:
+            result, err = await run_in_threadpool(run)
+        finally:
+            done.set()
+            tg.cancel_scope.cancel()
+    if isinstance(err, SynastryCancelled):
+        return Response(status_code=499)
+    if isinstance(err, AIFailed):
+        return _ai_failed(request, err)
+    return result
 
 
 @app.post("/api/chat")

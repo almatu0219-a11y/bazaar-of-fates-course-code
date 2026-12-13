@@ -270,3 +270,36 @@ def test_synastry_api_accepts_relation():
     r = TestClient(app).post("/api/synastry", json={"a": a, "b": b, "relation": "money"})
     assert r.status_code == 200 and r.json()["relation"] == "money"
     assert TestClient(app).post("/api/synastry", json={"a": a, "b": b, "relation": "xx"}).status_code == 422
+
+
+# ---- 停止合盤（使用者 2026-12-13）：按停止就關掉往模型的串流
+def test_synastry_cancel_closes_model_stream(monkeypatch):
+    import threading
+    import pytest
+    from fortune.bazi import synastry as S
+    from fortune.birth import BirthInput
+    from fortune.reading import llm
+    log, cancel = [], threading.Event()
+
+    def slow(system, user, fallback=None, max_tokens=None, provider=None):
+        try:
+            for i in range(50):
+                log.append(i)
+                if i == 3:
+                    cancel.set()                     # 寫到第 4 段時使用者按了停止
+                yield "字"
+            yield llm.LLMResult(text="x", backend="mock")
+        finally:
+            log.append("closed")
+    monkeypatch.setattr(llm, "stream", slow)
+    b = BirthInput(name="乙", birth_date="1983-02-15", birth_time="14:00", gender="male", place="台北")
+    with pytest.raises(S.SynastryCancelled):
+        S.synastry(_zb(), b, cancel=cancel)
+    assert log[-1] == "closed" and max(x for x in log if x != "closed") <= 4
+
+
+def test_maintenance_gate_is_pure_asgi():
+    from fortune.api.main import app
+    assert any(m.cls.__name__ == "_MaintenanceGate" for m in app.user_middleware)
+    from starlette.middleware.base import BaseHTTPMiddleware
+    assert not any(m.cls is BaseHTTPMiddleware for m in app.user_middleware)   # 會吃掉連線中斷訊號

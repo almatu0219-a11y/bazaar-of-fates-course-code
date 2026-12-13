@@ -166,7 +166,8 @@ def compare_ziwei(a: ChartData, b: ChartData) -> list[SynastryItem]:
     return items
 
 
-def synastry(a_in: BirthInput, b_in: BirthInput, *, today: date | None = None, school=None, relation: str = "love") -> Synastry:
+def synastry(a_in: BirthInput, b_in: BirthInput, *, today: date | None = None, school=None, relation: str = "love",
+             cancel=None) -> Synastry:
     a, b = bazi_chart(a_in, today=today, school=school), bazi_chart(b_in, today=today, school=school)
     items = compare(a, b)
     az = bz = None
@@ -182,7 +183,7 @@ def synastry(a_in: BirthInput, b_in: BirthInput, *, today: date | None = None, s
     summary = f"{na}與{nb}的合盤：下面列出兩張盤之間「容易契合」與「需要磨合」的地方，不打分數、不判合不合。"
     s = Synastry(a=a, b=b, items=items, a_ziwei=az, b_ziwei=bz, ziwei_items=zitems, summary=summary)
     s.relation = relation
-    s.reading = _reading(s, relation)
+    s.reading = _reading(s, relation, cancel)
     return s
 
 
@@ -232,7 +233,11 @@ def person_brief(c: ChartData, z: ChartData | None, who: str) -> str:
     return "\n".join(rows)
 
 
-def _reading(s: Synastry, relation: str = "love") -> str:
+class SynastryCancelled(Exception):
+    """使用者按了「停止合盤」（連線中斷）：往模型的串流已關掉。"""
+
+
+def _reading(s: Synastry, relation: str = "love", cancel=None) -> str:
     from fortune.reading import llm
     from fortune.reading.persona import load_persona
     persona = load_persona()
@@ -265,7 +270,23 @@ def _reading(s: Synastry, relation: str = "love") -> str:
     import re
     # 上限跟一般解讀一樣：思考型模型（例如 Gemini 2.5）的推理 token 也算在內，原本 800 常常寫到一半就被截斷（2026-12-11 修）
     from fortune.config import get_settings
-    res = llm.complete(sysmsg, user, fallback=fallback, max_tokens=get_settings().reading_max_tokens)
+    if cancel is None:
+        res = llm.complete(sysmsg, user, fallback=fallback, max_tokens=get_settings().reading_max_tokens)
+    else:                                                  # 可中途停止（使用者 2026-12-13）：用串流，按停止就關掉往模型的連線、不再計費
+        gen = llm.stream(sysmsg, user, fallback=fallback, max_tokens=get_settings().reading_max_tokens)
+        res = None
+        try:
+            for item in gen:
+                if cancel.is_set():
+                    raise SynastryCancelled()
+                if isinstance(item, llm.LLMResult):
+                    res = item
+        finally:
+            gen.close()
+        if cancel.is_set():
+            raise SynastryCancelled()
+        if res is None:
+            res = llm.LLMResult(text=fallback(), backend="mock")
     text = res.text + ("\n（AI 這次輸出達到長度上限被截斷，內容可能不完整，請再按一次「合盤」。）" if res.truncated else "")
     text = re.sub(r"\*\*(.+?)\*\*", r"\1", text)          # 模型偶爾還是會加粗，拿掉
     text = re.sub(r"^#+\s*", "", text, flags=re.M)

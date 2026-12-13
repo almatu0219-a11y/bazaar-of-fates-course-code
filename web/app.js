@@ -52,6 +52,7 @@ const state = {
   reading: null,
   readingKey: null,          // 目前畫面上的解讀是哪一份出生資料的（換人重排時用來清掉舊解讀）
   readingAbort: null,        // 正在寫的解讀（「停止解讀」按鈕、重新排盤時用來中斷）
+  synastryAbort: null,       // 正在跑的合盤（「停止合盤」按鈕）
   castKey: null,             // 上一次排盤是哪一份出生資料（判斷是不是換了人）
   castSeq: 0,                // 第幾次排盤：解讀送出後又重新排盤，回來的舊解讀就不顯示（使用者 2026-12-13）
   consistency: null,                     // 同盤問三次的報告
@@ -1861,15 +1862,21 @@ async function requestSynastry() {
   if (!llmGuard()) return;
   setBusy(btn, true, '合盤中…');
   notice('');
+  if (state.synastryAbort) state.synastryAbort.abort();
+  const ctrl = new AbortController();              // 「停止合盤」按鈕：中斷連線，後端跟著關掉往模型的串流
+  state.synastryAbort = ctrl;
+  $('#synastry-stop').hidden = false;
   try {
-    const syn = await request(API.synastry, { method: 'POST', body: { a: serverBirth(a), b: serverBirth(b), relation: ($('#syn-relation') || {}).value || 'love', ...schoolPayload(), ...llmPayload() } });
+    const syn = await request(API.synastry, { method: 'POST', signal: ctrl.signal, body: { a: serverBirth(a), b: serverBirth(b), relation: ($('#syn-relation') || {}).value || 'love', ...schoolPayload(), ...llmPayload() } });
     localize(syn.a, a); localize(syn.b, b);
     state.synastry = syn;
     state.synastryKey = chatKey(a, b);             // 記住這份合盤是哪兩個人（只在本機比對）
     renderSynastry(syn);
   } catch (e) {
-    notice(explainError(e), 'error');
+    if (ctrl.signal.aborted) notice('已停止這次合盤。可以修改資料或關係後，再按「合盤」。（停止前已經寫出來的部分仍會計費）', 'info');
+    else notice(explainError(e), 'error');
   } finally {
+    if (state.synastryAbort === ctrl) { state.synastryAbort = null; $('#synastry-stop').hidden = true; }
     setBusy(btn, false);
   }
 }
@@ -2799,6 +2806,7 @@ function init() {
   }
   formB.addEventListener('submit', (e) => { e.preventDefault(); rememberForm(formB, 'bof.birth.b'); requestSynastry(); });
   $('#reading-stop').addEventListener('click', () => { if (state.readingAbort) state.readingAbort.abort(); });
+  $('#synastry-stop').addEventListener('click', () => { if (state.synastryAbort) state.synastryAbort.abort(); });
   $('#reading-form').addEventListener('submit', (e) => { e.preventDefault(); requestReading(new FormData(e.target).get('focus').trim()); });
   document.querySelectorAll('[data-situation]').forEach(bindSituation);
   $('#chat-partner').addEventListener('change', (e) => {   // 切換一個人／兩個人：對話重新開始
