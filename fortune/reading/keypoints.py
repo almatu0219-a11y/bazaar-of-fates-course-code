@@ -300,6 +300,13 @@ TOPICS = {"career": "事業", "wealth": "財運", "love": "感情", "people": "�
 TOPIC_PALACES = {"career": ["官祿宮"], "wealth": ["財帛宮", "田宅宮"], "love": ["夫妻宮"], "people": ["交友宮", "兄弟宮"],
                  "health": ["疾厄宮"], "study": ["官祿宮", "父母宮"]}
 TOPIC_MAX = {"base": 5, "decade": 3, "timing": 5}           # 一題最多 13 條，三段分開放
+# 公司盤（使用者 2026-12-13 加入主題選單）：只有營運管理、財務、合作與團隊三題；宮位照 prompt.COMPANY_PALACES 的公司意思
+COMPANY_TOPICS = {"career": "營運管理", "wealth": "財務", "people": "合作與團隊"}
+COMPANY_TOPIC_PALACES = {"career": ["官祿宮", "命宮"], "wealth": ["財帛宮", "田宅宮"], "people": ["夫妻宮", "兄弟宮", "交友宮"]}
+
+
+def topic_names(kind: str | None) -> dict[str, str]:
+    return COMPANY_TOPICS if kind == "company" else TOPICS
 
 
 def _scored(c: ChartData, name: str, sources_extra: list, yr: int | None = None) -> list[tuple[int, str]]:
@@ -329,8 +336,9 @@ def _zw_years(c: ChartData, period) -> list[int]:
 
 def ziwei_topic_points(c: ChartData, topic: str, period=None) -> dict[str, list[str]]:
     from fortune.ziwei.engine import STEMS
+    from fortune.reading.sections import chart_kind
     f = {x.id: x for x in c.facts}
-    names = TOPIC_PALACES[topic]
+    names = (COMPANY_TOPIC_PALACES if chart_kind(c) == "company" else TOPIC_PALACES)[topic]
     base: list[str] = []
     decade: list[str] = []
     timing: list[str] = []
@@ -389,6 +397,11 @@ BZ_TOPIC_GODS = {
     "people": [("比劫", "朋友、同事、同儕，以及彼此的競爭"), ("官殺", "上司、長官與規矩帶來的壓力"), ("印", "長輩、貴人與照顧你的人")],
     "study": [("印", "學習、考試、證照與讀書的耐性"), ("食傷", "理解、表達與發揮創意的方式"), ("官殺", "考試、名次與紀律的壓力")],
 }
+BZ_COMPANY_GODS = {
+    "career": [("官殺", "規範、主管機關與經營壓力"), ("印", "資源、證照、品牌與靠山"), ("食傷", "產品、服務與創新")],
+    "wealth": [("財", "營收與可運用的資源"), ("食傷", "靠產品、技術帶來營收"), ("比劫", "同業競爭或合夥分利")],
+    "people": [("比劫", "合夥人、股東與同業"), ("官殺", "主管機關與管理制度"), ("印", "上游、銀行與支持者")],
+}
 
 
 def _bz_flow_line(c: ChartData) -> list[str]:
@@ -408,9 +421,15 @@ def _bz_flow_line(c: ChartData) -> list[str]:
 
 
 def bazi_topic_points(c: ChartData, topic: str, period=None) -> dict[str, list[str]]:
+    from fortune.reading.sections import chart_kind
     f, fav, female, god_line, dy_line, ov = _bz_ctx(c)
     base = list(ov[:1])
-    if topic == "love":
+    company = chart_kind(c) == "company"
+    if company:
+        base += [x for x in (god_line(cat, why) for cat, why in BZ_COMPANY_GODS.get(topic, [])) if x]
+        if topic == "people" and f.get("bazi.relations"):
+            base.append(f"原局的合沖：{f['bazi.relations'].value}——白話：合作裡容易結盟或拉扯的地方（事實：bazi.relations）")
+    elif topic == "love":
         spouse = "官殺" if female else "財"
         db = f.get("bazi.god.day_branch")
         rel = f.get("bazi.relations")
@@ -455,10 +474,10 @@ def topic_points(c: ChartData, topic: str, period=None) -> dict[str, list[str]]:
     return {}
 
 
-def topic_block(c: ChartData, topic: str, titles: list[tuple[str, str]], period=None) -> str:
+def topic_block(c: ChartData, topic: str, titles: list[tuple[str, str]], period=None, label: str = "") -> str:
     """主題解讀的必寫重點；任何意外都回空字串（重點只是輔助）。"""
     try:
         pts = topic_points(c, topic, period)
     except Exception:
         return ""
-    return _render(c, pts, titles)
+    return _render(c, pts, titles, label)

@@ -92,14 +92,12 @@ def _period_guard(req: "ReadingRequest") -> JSONResponse | None:
     if req.topic:
         from fortune.reading.topic_reading import check_topic
         try:
-            check_topic(req.system, req.topic)
+            check_topic(req.system, req.topic, req.birth.kind, req.period)
         except ValueError as e:
             return _err(422, "topic_unsupported", str(e))
-        if req.birth.kind != "person":
-            return _err(422, "topic_unsupported", "主題解讀只支援個人盤")
     if not req.period:
         return None
-    if req.system not in ("bazi", "ziwei"):
+    if req.system not in ("bazi", "ziwei") and not (req.topic and req.system == "hecan"):   # 合參只有主題解讀可以選指定年份
         return _err(422, "period_unsupported", "指定時段目前只支援八字、紫微斗數（八字＋紫微合參請分別解讀）")
     from fortune.period import parse_period
     try:

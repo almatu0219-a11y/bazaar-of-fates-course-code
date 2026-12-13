@@ -196,15 +196,15 @@
           <label id="topic-label" title="選一個主題，整篇只寫那一件事（比一般解讀更深入）；可以和時段一起選">主題
             <select name="topic" id="topic-select">
               <option value="">全部（一般解讀）</option>
-              <option value="career">事業</option>
-              <option value="wealth">財運</option>
-              <option value="love">感情</option>
-              <option value="people">人際</option>
-              <option value="health" id="topic-health-opt">健康（紫微）</option>
-              <option value="study">學業（讀書、考試、進修）</option>
+              <option value="career" data-company="營運管理">事業</option>
+              <option value="wealth" data-company="財務">財運</option>
+              <option value="love" data-person-only>感情</option>
+              <option value="people" data-company="合作與團隊">人際</option>
+              <option value="health" id="topic-health-opt" data-person-only>健康（紫微）</option>
+              <option value="study" data-person-only>學業（讀書、考試、進修）</option>
             </select>
           </label>
-          <label>時段
+          <label id="period-label">時段
             <select name="period_mode" id="period-mode">
               <option value="">整體（一生＋今年）</option>
               <option value="year">指定年份（流年）</option>

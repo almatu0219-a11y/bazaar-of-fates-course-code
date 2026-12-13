@@ -219,7 +219,9 @@
 - 段落：`base` 天生底子、`decade` 這十年的大環境（指定大限時是「這個大限的大環境」）、`timing`（今年／這一年／這個月／這一天／這段期間的變化，指定大限時是「十年裡的關鍵年份」）、`advice` 具體建議。紫微問流月、流日（沒有本命層）時沒有 `base`，`decade` 改叫「這段時間的大背景」。
 - 不判吉凶（`direction` 都是空字串）；程式先挑出這個主題的必寫重點（`keypoints.topic_points`）；查核照一般解讀。`topic=health` 附 `health` 提醒。
 - `Reading` 另帶 `topic`；`system_zh` 是「紫微斗數・感情專題」，`period_text` 是「感情・2027 年流年（…）」。
-- 只支援八字、紫微的個人盤：其他系統、公司盤、八字配 `health` 回 `422 topic_unsupported`（扣次數之前擋）。
+- 公司盤（`kind=company`）只有三題：`career` 營運管理、`wealth` 財務、`people` 合作與團隊（宮位、十神照公司的意思）；第一段叫「公司的底子」，最後一段叫「經營建議」。
+- 八字＋紫微合參（`system=hecan`）也可以帶 `topic`（沒有 `health`），`period` 只能不帶或 `year:YYYY`：前三段各分八字看法、紫微看法、合參三小段，建議段只有一小段「綜合建議」；查核照合參（`hecan_checks`）。合參不帶 `topic` 時仍不接受 `period`。
+- 其他系統、問事、公司盤選個人主題、八字或合參配 `health`、合參配年份以外的時段，回 `422 topic_unsupported`（扣次數之前擋）。
 
 ### 紫微三層疊宮（`fortune/ziwei/layers.py`）
 

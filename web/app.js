@@ -1475,7 +1475,7 @@ function renderReading(reading) {
 
 /** 八字＋紫微合參的一段：標題列兩邊方向與合參結論（程式判定），下面三小段各自的依據 */
 const AGREE_CLASS = { 一致: 'agree', 部分一致: 'partial', 分歧: 'diverge' };
-function hecanCard(s, charts) {
+function hecanCard(s, charts, deepen) {
   const d = s.directions || {};
   const chip = (id) => ({ key: id, label: factLabel(id, charts), resolve: () => findFact(id, charts) });
   return el('div', { class: `card section hecan dir-${s.direction || '平'}` },
@@ -1489,16 +1489,19 @@ function hecanCard(s, charts) {
       el('h4', { text: p.title }),
       el('p', { class: 'text', text: p.text }),
       charts && evidenceBar((p.evidence || []).map(chip), p.key === 'hecan' ? s.cards : []),
-      charts && proRef(p.evidence, charts))));
+      charts && proRef(p.evidence, charts))),
+    deepen && deepen(s));
 }
 
-/** 「深入這一段」（使用者 2026-12-13）：一般解讀（八字、紫微個人盤）的事業／學業、感情、財運、健康段，按了就用同一個主題做主題解讀 */
+/** 「深入這一段」（使用者 2026-12-13）：一般解讀（八字、紫微、合參；個人盤或公司盤）的主題段，按了就用同一個主題做主題解讀 */
 const DEEPEN_TOPIC = { career: 'career', love: 'love', wealth: 'wealth', health: 'health' };
+const DEEPEN_COMPANY = { career: 'career', love: 'people', wealth: 'wealth' };     // 公司盤：營運管理、合作與團隊、財務
 function deepenFor(reading) {
-  if (!reading || reading.topic || reading.period || !PERIOD_SYSTEMS.includes(reading.system) || isCompany($('#birth-form'))) return null;
+  if (!reading || reading.topic || reading.period || !TOPIC_SYSTEMS.includes(reading.system)) return null;
   if (reading.system !== state.readingSystem) return null;
+  const company = isCompany($('#birth-form'));
   return (s) => {
-    const topic = s.key === 'career' && s.title === '學業' ? 'study' : DEEPEN_TOPIC[s.key];
+    const topic = company ? DEEPEN_COMPANY[s.key] : s.key === 'career' && s.title === '學業' ? 'study' : DEEPEN_TOPIC[s.key];
     if (!topic || (topic === 'health' && reading.system !== 'ziwei')) return null;
     return el('button', { type: 'button', class: 'btn small deepen-btn', text: `深入這一段：只看${s.title}`,
       title: '用同一張盤、同一個時段，整篇只寫這個主題（會再呼叫 AI 一次）',
@@ -1514,7 +1517,7 @@ function deepenFor(reading) {
 
 /** 六段解讀卡片（解讀分頁與問事分頁共用）；charts 給依據 chip 查事實用，問事紀錄沒有盤就不列依據；deepen 給「深入這一段」按鈕 */
 function sectionCards(sections, charts, deepen) {
-  return (sections || []).map((s) => (Array.isArray(s.parts) && s.parts.length) ? hecanCard(s, charts) : el('div', { class: `card section dir-${s.direction || '平'}` },
+  return (sections || []).map((s) => (Array.isArray(s.parts) && s.parts.length) ? hecanCard(s, charts, deepen) : el('div', { class: `card section dir-${s.direction || '平'}` },
     el('h3', {}, s.title || s.key, s.direction === '' ? null : el('span', { class: `dir dir-tag-${s.direction || '平'}`, text: s.direction || '—' })),
     el('p', { class: 'text', text: s.text }),
     charts && evidenceBar((s.evidence || []).map((id) => ({ key: id, label: factLabel(id, charts), resolve: () => findFact(id, charts) })), s.cards),
@@ -1531,8 +1534,7 @@ function resetReadingFor(birth) {
   $('#print-reading').disabled = true;
 }
 
-// 指定時段（國曆某月或某天）：只有八字、紫微；選了才出現輸入框
-const PERIOD_SYSTEMS = ['bazi', 'ziwei'];
+// 指定時段（國曆某月或某天）：八字、紫微；合參只有主題解讀能選指定年份（見 TOPIC_SYSTEMS、updatePeriodRow）
 /** 紫微大限選單：從排好的紫微盤取十二個大限（年份、歲數），預設目前的大限 */
 function fillDaxianSelect() {
   const sel = $('#period-daxian');
@@ -1549,20 +1551,35 @@ function fillDaxianSelect() {
   if (cur && cur.years) sel.value = `daxian:${cur.years[0]}`;
   return sel.options.length > 0;
 }
+// 主題選單（2026-12-13）：八字、紫微、合參都有；公司盤只有營運管理、財務、合作與團隊
+const TOPIC_SYSTEMS = ['bazi', 'ziwei', 'hecan'];
+function updateTopicOptions(company) {
+  const sel = $('#topic-select');
+  for (const o of sel.options) {
+    if (!o.dataset.person) o.dataset.person = o.textContent;
+    const personOnly = 'personOnly' in o.dataset;
+    const hide = (company && personOnly) || (o.value === 'health' && state.readingSystem !== 'ziwei');   // 八字、合參沒有健康判定
+    o.hidden = hide; o.disabled = hide;
+    o.textContent = company && o.dataset.company ? o.dataset.company : o.dataset.person;
+  }
+  if (sel.selectedOptions[0] && sel.selectedOptions[0].disabled) sel.value = '';
+}
 function updatePeriodRow() {
   const row = $('#period-row'), mode = $('#period-mode'), input = $('#period-input'), dxSel = $('#period-daxian');
-  const ok = PERIOD_SYSTEMS.includes(state.readingSystem);
-  row.hidden = !ok;
-  const dxOk = state.readingSystem === 'ziwei';            // 大限三層（本命、大限、小限）只有紫微
-  const topicSel = $('#topic-select'), company = isCompany($('#birth-form'));
-  $('#topic-label').hidden = company;                       // 主題解讀只給個人盤
-  if (company) topicSel.value = '';
-  $('#topic-health-opt').hidden = !dxOk;                    // 八字盤沒有健康的判定
-  $('#topic-health-opt').disabled = !dxOk;
-  if (!dxOk && topicSel.value === 'health') topicSel.value = '';
-  $('#period-daxian-opt').hidden = !dxOk;
-  $('#period-daxian-opt').disabled = !dxOk;
-  if (!dxOk && mode.value === 'daxian') mode.value = '';
+  const sys = state.readingSystem, hecan = sys === 'hecan';
+  row.hidden = !TOPIC_SYSTEMS.includes(sys);
+  const dxOk = sys === 'ziwei';                            // 大限三層（本命、大限、小限）只有紫微
+  const topicSel = $('#topic-select');
+  updateTopicOptions(isCompany($('#birth-form')));
+  // 合參：一般解讀不分時段；選了主題才能選「整體」或「指定年份」
+  $('#period-label').hidden = hecan && !topicSel.value;
+  for (const o of mode.options) {
+    const off = hecan && !['', 'year'].includes(o.value);
+    o.hidden = off || (o.value === 'daxian' && !dxOk); o.disabled = o.hidden;
+  }
+  if (mode.selectedOptions[0] && mode.selectedOptions[0].disabled) mode.value = '';
+  if (hecan && !topicSel.value) mode.value = '';
+  const ok = TOPIC_SYSTEMS.includes(sys);
   const m = ok ? mode.value : '';
   dxSel.hidden = m !== 'daxian';
   input.hidden = !m || m === 'daxian';
@@ -1583,9 +1600,10 @@ function updatePeriodRow() {
 }
 /** 讀時段：沒選回空字串；看不懂丟錯 */
 function readPeriod() {
-  if (!PERIOD_SYSTEMS.includes(state.readingSystem)) return '';
+  if (!TOPIC_SYSTEMS.includes(state.readingSystem)) return '';
   const m = $('#period-mode').value, raw = $('#period-input').value;
   if (!m) return '';
+  if (state.readingSystem === 'hecan' && (m !== 'year' || !$('#topic-select').value)) return '';   // 合參只有主題解讀能選指定年份
   if (m === 'daxian') {
     if (state.readingSystem !== 'ziwei') return '';
     if (!fillDaxianSelect()) throw new Error('要先排出紫微盤（需要出生時辰與性別）才能選大限。');
@@ -1621,7 +1639,7 @@ async function requestReading(focus) {
   let period;
   try { period = readPeriod(); } catch (e) { notice(e.message, 'error'); $('#period-input').focus(); return; }
   if (period) body.period = period;
-  const topic = PERIOD_SYSTEMS.includes(state.readingSystem) && !isCompany($('#birth-form')) ? $('#topic-select').value : '';
+  const topic = TOPIC_SYSTEMS.includes(state.readingSystem) ? $('#topic-select').value : '';
   if (topic) body.topic = topic;
   const situation = situationFor('#reading-situation', birth);
   if (situation) body.situation = situation;
@@ -2708,6 +2726,7 @@ function init() {
     updatePeriodRow();
   }));
   $('#period-mode').addEventListener('change', updatePeriodRow);
+  $('#topic-select').addEventListener('change', updatePeriodRow);
   updatePeriodRow();
 
   // 表單

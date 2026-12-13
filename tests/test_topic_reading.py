@@ -43,9 +43,20 @@ def test_check_topic():
     with pytest.raises(ValueError):
         check_topic("bazi", "health")                                             # 八字沒有健康判定
     with pytest.raises(ValueError):
-        check_topic("hecan", "career")
+        check_topic("meihua", "career")
     with pytest.raises(ValueError):
         check_topic("ziwei", "money")
+    # 公司盤：只有營運管理、財務、合作與團隊
+    assert check_topic("bazi", "career", "company") == "營運管理" and check_topic("ziwei", "people", "company") == "合作與團隊"
+    for t in ("love", "health", "study"):
+        with pytest.raises(ValueError):
+            check_topic("ziwei", t, "company")
+    # 合參：沒有健康；時段只能整體或指定年份
+    assert check_topic("hecan", "love") == "感情" and check_topic("hecan", "study", "person", "year:2027") == "學業"
+    with pytest.raises(ValueError):
+        check_topic("hecan", "health")
+    with pytest.raises(ValueError):
+        check_topic("hecan", "career", "person", "2027-03")
 
 
 def test_topic_points():
@@ -92,9 +103,37 @@ def test_api_topic(client):
     r = client.post("/api/reading", json={"system": "ziwei", "birth": b, "topic": "career", "period": "year:2027"}).json()
     assert r["topic"] == "career" and [s["key"] for s in r["sections"]] == ["base", "decade", "timing", "advice"]
     assert client.post("/api/reading", json={"system": "bazi", "birth": b, "topic": "health"}).json()["error"] == "topic_unsupported"
-    assert client.post("/api/reading", json={"system": "hecan", "birth": b, "topic": "love"}).json()["error"] == "topic_unsupported"
     co = dict(b, kind="company")
     assert client.post("/api/reading", json={"system": "ziwei", "birth": co, "topic": "love"}).json()["error"] == "topic_unsupported"
+    r = client.post("/api/reading", json={"system": "ziwei", "birth": co, "topic": "wealth"}).json()
+    assert r["system_zh"].endswith("財務專題") and r["sections"][-1]["title"] == "經營建議"
+    r = client.post("/api/reading", json={"system": "hecan", "birth": b, "topic": "love", "period": "year:2027"}).json()
+    assert r["system"] == "hecan" and r["topic"] == "love" and r["checks"]["passed"]
+    assert client.post("/api/reading", json={"system": "hecan", "birth": b, "topic": "love", "period": "2027-03"}).json()["error"] == "topic_unsupported"
+    assert client.post("/api/reading", json={"system": "hecan", "birth": b, "period": "year:2027"}).json()["error"] == "period_unsupported"
     with client.stream("POST", "/api/reading/stream", json={"system": "bazi", "birth": b, "topic": "love"}) as resp:
         body = "".join(resp.iter_text())
     assert "event: done" in body and "感情專題" in body
+
+
+C = BirthInput(name="測試公司", birth_date="2015-03-10", birth_time="09:00", gender="male", place="台北", kind="company")
+
+
+def test_company_topics():
+    for system, topic, period in (("bazi", "career", None), ("ziwei", "people", "2027-03"), ("ziwei", "wealth", "daxian:2027"),
+                                  ("bazi", "wealth", "year:2027")):
+        r, _ = make_reading(system, C, topic=topic, period=period, today=TODAY)
+        assert r.checks["passed"] and r.sections[-1].title == "經營建議", (system, topic, period)
+        assert r.sections[0].title in ("公司的底子", "這段時間的大背景")
+    sp = system_prompt(load_persona(), "ziwei", "people", None, "company")
+    assert "公司" in sp and "夫妻宮（合作對象" in sp
+    zw = cast("ziwei", C, today=TODAY)
+    assert topic_points(zw, "people")["base"][0].startswith("夫妻宮：")             # 公司的合作看夫妻宮
+
+
+def test_hecan_topics():
+    for birth, topic, period in ((B, "love", None), (B, "study", "year:2027"), (C, "wealth", None), (C, "people", "year:2027")):
+        r, _ = make_reading("hecan", birth, topic=topic, period=period, today=TODAY)
+        assert r.system == "hecan" and r.topic == topic and r.checks["passed"], (topic, period, r.checks)
+        assert [len(s.parts) for s in r.sections] == [3, 3, 3, 1]                  # 前三段八字、紫微、合參；建議段只有合參
+        assert all(s.direction == "" for s in r.sections)
