@@ -188,3 +188,16 @@ def test_shaji_layer_filter():
     assert not keep_for("daxian", "ziwei.shaji.2026流年.命宮")
     assert keep_for("liunian", "ziwei.shaji.2026流年.命宮") and keep_for("liunian", "ziwei.ganqing.outside.2026")
     assert not keep_for("liuri", "ziwei.shaji.本命.命宮")
+
+
+def test_book_notes_ch5():
+    from fortune.ziwei import layers as LY
+    from fortune.school import resolve
+    from datetime import date
+    s = resolve()
+    add, _ = LY.month_layers(_zb(), 2027, 3, date(2027, 4, 10), s)
+    assert any("流月祿存" in f.note or "流月擎羊" in f.note for f in add)
+    add, _ = LY.day_layers(_zb(), date(2027, 4, 10), s)
+    assert any("流日陀羅" in f.note or "流日祿存" in f.note for f in add)
+    for w in ("好年發力、差年守成", "挑時機", "找貴人", "子鼠"):
+        assert w in BRIGHTNESS_RULE, w

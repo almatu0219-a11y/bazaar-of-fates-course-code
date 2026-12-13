@@ -9,7 +9,7 @@
 
 - 星曜位置都是本命盤排好的；「疊宮」只是同一個地支在三層各叫哪一宮。
 - 四化：本命用生年四化、大限用大限宮干、流年用年干、流月用流月干（五虎遁）、流日用萬年曆日干；小限用小限命宮的宮干（使用者流派・讀書筆記 2026-12-13）。
-- 祿羊陀：大限、小限也依各自的宮干另起祿存、擎羊、陀羅（前擎羊後陀羅），和流年的流祿流羊流陀一樣只標位置。
+- 祿羊陀：大限、小限、流月、流日也依各自的天干另起祿存、擎羊、陀羅（前擎羊後陀羅），和流年的流祿流羊流陀一樣只標位置。
 - 給 AI 的盤面只放那三層：不在這三層的宮位名稱與四化都不給，AI 也就不能引用。
 - 小限（通行起法）：生年地支三合定起點——寅午戌年生辰宮起、申子辰戌宮、巳酉丑未宮、亥卯未丑宮，虛歲一歲一宮，男順女逆。
 """
@@ -150,9 +150,11 @@ def month_layers(birth, year: int, n: int, when: date, school) -> tuple[list[Fac
     """流月組（大限、流年、流月）。"""
     c, age, cur = _setup(birth, when, school)
     dx = _daxian(cur)
-    layers = [_liuyue(c, year, n, school.ziwei), _liunian(year)] + ([dx] if dx else [])
+    m = _liuyue(c, year, n, school.ziwei)
+    layers = [m, _liunian(year)] + ([dx] if dx else [])
     notes = [] if dx else ["大限資料不足，只疊流月與流年"]
-    return layer_facts(c, layers, f"{year}.{n:02d}", school.ziwei.sihua_variant, _flow_stars(year)), notes
+    return layer_facts(c, layers, f"{year}.{n:02d}", school.ziwei.sihua_variant,
+                       {**_flow_stars(year), **_lu_yang_tuo(m.stem, "流月")}), notes
 
 
 def day_layers(birth, day: date, school) -> tuple[list[Fact], list[str]]:
@@ -166,7 +168,8 @@ def day_layers(birth, day: date, school) -> tuple[list[Fact], list[str]]:
     lday = LunarDate.from_solar_date(day.year, day.month, day.day).day
     dp = E.day_pillar_of(datetime.combine(day, datetime.min.time()))
     d = Layer("流日", (m.life + lday - 1) % 12, dp.stem, f"{day:%Y/%m/%d}（{dp.gz}日）")
-    return layer_facts(c, [d, m, _liunian(ly)], day.isoformat(), school.ziwei.sihua_variant, _flow_stars(ly)), []
+    return layer_facts(c, [d, m, _liunian(ly)], day.isoformat(), school.ziwei.sihua_variant,
+                       {**_flow_stars(ly), **_lu_yang_tuo(m.stem, "流月"), **_lu_yang_tuo(dp.stem, "流日")}), []
 
 
 def daxian_layers(birth, when: date, school) -> tuple[list[Fact], list[str], tuple[int, int] | None]:
