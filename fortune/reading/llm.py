@@ -109,6 +109,9 @@ def explain_failure(e: Exception, p=None) -> str:
     elif kind == "quota":
         why = ("【額度用完】免費額度這一分鐘的次數用完了（每分鐘上限）。等一兩分鐘再按一次；"
                "常常發生的話，可以到「AI 設定」換成付費金鑰")
+    elif "402" in raw or "payment required" in low or "billing" in low and "prepay" in low:
+        why = ("【需要付款】這把金鑰連到的帳單帳戶沒有可用的餘額（例如預付制餘額是 0；Google Cloud 的新用戶試用額度不一定能抵）。"
+               "請到 aistudio.google.com 的帳單（Billing）頁加值，或到「AI 設定」換回免費金鑰")
     elif "timeout" in low or "timed out" in low:
         why = "等太久沒有回應（模型思考太久或網路慢）"
     elif kind == "busy" or "500" in raw:

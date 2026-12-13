@@ -80,3 +80,8 @@ def test_rule_sentence_not_flagged(mei):
         return Reading(system="bazi", system_zh=c.system_zh, subject=c.subject, persona="測", sections=secs, disclaimer="")
     assert chart_check(rd("整體順勢；判定規則：依正官、七殺是否在命中出現，及傷官見官與否。"), c)["ok"]
     assert not chart_check(rd("你的月柱是正官，所以適合公職。"), c)["ok"]      # 真的在講盤上有正官，照樣抓
+
+
+def test_payment_required():
+    msg = llm.explain_failure(RuntimeError("Client error '402 Payment Required' for url 'https://example'"))
+    assert msg.startswith("【需要付款】") and "加值" in msg
