@@ -70,6 +70,17 @@ _HOW_PILLAR = {
 }
 
 
+
+# 身宮落宮的意思（使用者流派・讀書筆記 2026-12-13）：一生追求、放不下的價值，不是「中年以後才看」
+_BODY_MEANING = {
+    "命宮": "重視自我價值與信念，堅持度高，常靠自己打拚或扛起家裡的責任",
+    "福德宮": "重視精神層面的實踐，照自己內心的想法做選擇，不太跟著世俗眼光走",
+    "官祿宮": "追求工作上的成就，要看星曜搭配，留意眼高手低",
+    "遷移宮": "重視內心深處的感受、對外關係與形象，比較愛面子，或帶點固執",
+    "財帛宮": "重視對金錢的掌握，包括怎麼賺、怎麼花，實際樣子看宮內星曜",
+    "夫妻宮": "重視感情，對感情有比較多的想法與期待",
+}
+
 def _age_on(birth_date: date, today: date, boundary: str = "lunar_new_year") -> int:
     """虛歲（命理慣用）：出生算 1 歲，每過一個農曆新年（或依流派：立春）加 1。"""
     if boundary == "lichun":
@@ -283,8 +294,9 @@ def ziwei_chart(birth: BirthInput, *, today: date | None = None, years_ahead: in
     elif twin:
         facts.append(Fact(id="ziwei.twin", group="基本", label="雙胞胎", value="後出生，以原盤兄弟宮立太極為命宮",
                           note="星曜位置、五行局、身宮地支照原盤；十二宮宮名、大限、命主星從新命宮起"))
+    meaning = _BODY_MEANING.get(body.name, "") if birth.kind == "person" else ""
     facts.append(Fact(id="ziwei.body_palace", group="基本", label="身宮", value=f"在{body.name}（{body.branch}）",
-                      note=_stars_text(body)))
+                      note=_stars_text(body) + (f"；身宮在{body.name}：{meaning}（本流派：一生追求、放不下的價值，獨立後起作用，實際怎麼發揮看宮內星曜）" if meaning else "")))
     laiyin = next(p for p in c.palaces if p.is_laiyin)
     facts.append(Fact(id="ziwei.laiyin_palace", group="基本", label="來因宮", value=f"在{laiyin.name}（{laiyin.stem}{laiyin.branch}）",
                       note=f"生年天干{lunar['year_gz'][0]}，宮干也是{laiyin.stem}的那一宮；欽天四化／北派認為生年四化由這一宮發出，三合派一般不論",

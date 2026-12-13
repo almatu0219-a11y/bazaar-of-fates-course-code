@@ -26,3 +26,19 @@ def test_body_palace_wording():
     assert "獨立以後開始起作用" in inspect.getsource(keypoints)
     assert "中年以後" not in inspect.getsource(keypoints)
     assert "獨立以後開始起作用" in inspect.getsource(report)
+
+
+def test_book_notes_ch1_rules():
+    for s in ("談運勢不可只看本命盤", "宮位是要面對的環境", "過旺則不佳", "一起做決定的團隊"):
+        assert s in BRIGHTNESS_RULE, s
+
+
+def test_body_palace_meaning_in_fact():
+    from datetime import date
+    from fortune.birth import BirthInput
+    from fortune.chart import _BODY_MEANING, cast
+    assert set(_BODY_MEANING) == {"命宮", "福德宮", "官祿宮", "遷移宮", "財帛宮", "夫妻宮"}
+    c = cast("ziwei", BirthInput(name="測試", birth_date="1989-12-24", birth_time="02:00", gender="female", place="台北"),
+             today=date(2026, 12, 13))
+    f = {x.id: x for x in c.facts}["ziwei.body_palace"]
+    assert "一生追求" in f.note and "福德宮" in f.value   # 丑時 → 身宮在福德宮
