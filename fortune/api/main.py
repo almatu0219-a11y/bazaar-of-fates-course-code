@@ -397,7 +397,45 @@ def api_reading_stream(req: ReadingRequest, request: Request):
         except Exception as e:  # noqa: BLE001
             yield _sse("error", {"error": "internal", "message": str(e)})
 
-    return StreamingResponse(gen(), media_type="text/event-stream", headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+    return _ClosingStream(_close_on_disconnect(gen()), media_type="text/event-stream", headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
+
+_END = object()
+
+
+class _ClosingStream(StreamingResponse):
+    """連線中斷時 Starlette 不會主動收掉產生器（要等垃圾回收）：這裡不論正常結束或中斷都立刻 aclose。"""
+
+    async def stream_response(self, send) -> None:
+        import anyio
+        try:
+            await super().stream_response(send)
+        finally:
+            aclose = getattr(self.body_iterator, "aclose", None)
+            if aclose:
+                with anyio.CancelScope(shield=True):
+                    await aclose()
+
+
+async def _close_on_disconnect(it: Iterator[str]):
+    """把同步的串流包成非同步：使用者按「停止解讀」或關掉頁面（連線中斷）時，主動關掉產生器，
+    往上游（Google 等）的連線跟著關，模型不再繼續寫、不再計費（使用者 2026-12-13）。"""
+    import anyio
+    from starlette.concurrency import run_in_threadpool
+    try:
+        while True:
+            item = await run_in_threadpool(next, it, _END)
+            if item is _END:
+                break
+            yield item
+    finally:
+        with anyio.CancelScope(shield=True):
+            for _ in range(100):                         # 另一個執行緒可能還在跑 next()：等它跑完再關
+                try:
+                    await run_in_threadpool(it.close)
+                    break
+                except ValueError:
+                    await anyio.sleep(0.05)
 
 
 @app.post("/api/synastry")

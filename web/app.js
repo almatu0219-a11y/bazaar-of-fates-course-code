@@ -51,6 +51,7 @@ const state = {
   readingSystem: 'bazi',
   reading: null,
   readingKey: null,          // 目前畫面上的解讀是哪一份出生資料的（換人重排時用來清掉舊解讀）
+  readingAbort: null,        // 正在寫的解讀（「停止解讀」按鈕、重新排盤時用來中斷）
   castKey: null,             // 上一次排盤是哪一份出生資料（判斷是不是換了人）
   castSeq: 0,                // 第幾次排盤：解讀送出後又重新排盤，回來的舊解讀就不顯示（使用者 2026-12-13）
   consistency: null,                     // 同盤問三次的報告
@@ -148,12 +149,13 @@ class ApiError extends Error {
 }
 
 /** JSON 請求；非 2xx 丟 ApiError（body 依契約為 {error, message, ...}） */
-async function request(path, { method = 'GET', body } = {}) {
+async function request(path, { method = 'GET', body, signal } = {}) {
   if (MOCK) return mockRequest(path, body);
   let res;
   try {
-    res = await fetch(path, { method, headers: body ? { 'Content-Type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined });
+    res = await fetch(path, { method, headers: body ? { 'Content-Type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined, signal });
   } catch (e) {
+    if (signal && signal.aborted) throw e;            // 使用者按了停止
     throw new ApiError(0, { error: 'network', message: '連不上後端，請確認服務是否啟動。' });
   }
   const text = await res.text();
@@ -293,15 +295,18 @@ async function readSSE(response, onEvent) {
 }
 
 /** 串流解讀：delta 逐段回呼，done 回傳完整 Reading。失敗則丟錯，由呼叫端退回非串流端點。 */
-async function streamReading(body, onDelta) {
+async function streamReading(body, onDelta, signal) {
   if (MOCK) {
     const reading = await mockRequest(API.reading, body);
     for (const sec of reading.sections) {
-      for (const ch of `【${sec.title}】${sec.text}\n`) { onDelta(ch); await new Promise((r) => setTimeout(r, 8)); }
+      for (const ch of `【${sec.title}】${sec.text}\n`) {
+        if (signal && signal.aborted) throw new DOMException('使用者停止', 'AbortError');
+        onDelta(ch); await new Promise((r) => setTimeout(r, 8));
+      }
     }
     return reading;
   }
-  const res = await fetch(API.readingStream, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream' }, body: JSON.stringify(body) });
+  const res = await fetch(API.readingStream, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream' }, body: JSON.stringify(body), signal });
   if (!res.ok) {
     let json = null; try { json = await res.json(); } catch { /* 非 JSON */ }
     throw new ApiError(res.status, json);
@@ -1533,6 +1538,7 @@ function sectionCards(sections, charts, deepen) {
 
 /** 重新排盤：上一份解讀、同盤問三次結果、「想問的重點」都清掉，免得看錯人或看到舊流派的解讀 */
 function resetReadingFor(birth, had) {
+  if (state.readingAbort) state.readingAbort.abort();   // 還在寫的舊解讀直接停掉，不再花錢
   state.reading = null;
   state.readingKey = null;
   state.consistency = null;
@@ -1662,14 +1668,18 @@ async function requestReading(focus) {
   const box = el('div', { class: 'stream-box' });
   clear(area).append(el('div', { class: 'card' }, el('h3', { text: '命理師正在細看命盤…' }), box));
   const onDelta = (t) => { box.append(t); };
+  const ctrl = new AbortController();              // 「停止解讀」按鈕：中斷連線，模型那邊也跟著停
+  state.readingAbort = ctrl;
+  $('#reading-stop').hidden = false;
   try {
     let reading;
     try {
-      reading = await streamReading(body, onDelta);
+      reading = await streamReading(body, onDelta, ctrl.signal);
     } catch (e) {
       if (e instanceof ApiError && e.status >= 400) throw e;      // 後端明確拒絕，不重試
+      if (ctrl.signal.aborted) throw e;                            // 使用者按了停止：不要改用一般模式再跑一次
       box.append('\n（串流不可用，改用一般模式…）');
-      reading = await request(API.reading, { method: 'POST', body });
+      reading = await request(API.reading, { method: 'POST', body, signal: ctrl.signal });
     }
     if (seq !== state.castSeq) return;
     if (reading && typeof reading === 'object' && !reading.school) reading._sentSchool = sentSchool;
@@ -1679,6 +1689,10 @@ async function requestReading(focus) {
     renderReading(reading);
   } catch (e) {
     if (seq !== state.castSeq) return;
+    if (ctrl.signal.aborted) {                       // 使用者按了停止
+      clear(area).append(el('p', { class: 'empty', text: '已停止這次解讀。可以修改想問的重點或設定後，再按「請命理師解讀」。（停止前已經寫出來的部分仍會計費）' }));
+      return;
+    }
     clear(area).append(el('p', { class: 'empty', text: explainError(e) }));
     if (e instanceof ApiError && e.code === 'needs_birth_time') {
       state.candidates = e.data.candidates || state.candidates;
@@ -1687,6 +1701,7 @@ async function requestReading(focus) {
       notice(explainError(e), 'error');
     }
   } finally {
+    if (state.readingAbort === ctrl) { state.readingAbort = null; $('#reading-stop').hidden = true; }
     if (seq === state.castSeq) setBusy(btn, false);  // 重新排盤時按鈕已經恢復，舊請求不要再動它
   }
 }
@@ -2778,6 +2793,7 @@ function init() {
     f.addEventListener('change', checkSynastryStale);
   }
   formB.addEventListener('submit', (e) => { e.preventDefault(); rememberForm(formB, 'bof.birth.b'); requestSynastry(); });
+  $('#reading-stop').addEventListener('click', () => { if (state.readingAbort) state.readingAbort.abort(); });
   $('#reading-form').addEventListener('submit', (e) => { e.preventDefault(); requestReading(new FormData(e.target).get('focus').trim()); });
   document.querySelectorAll('[data-situation]').forEach(bindSituation);
   $('#chat-partner').addEventListener('change', (e) => {   // 切換一個人／兩個人：對話重新開始

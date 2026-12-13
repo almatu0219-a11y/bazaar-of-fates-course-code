@@ -102,3 +102,27 @@ def test_verify_retries_without_thinking_param_on_400(monkeypatch, client):
         return srv.handler(request)
     monkeypatch.setattr(providers, "_transport_factory", lambda: httpx.MockTransport(old_model))
     assert client.post("/api/llm/models", json={"backend": "gemini", "api_key": "k"}).json()["ok"]
+
+
+def test_stream_closes_upstream_when_client_stops():
+    """使用者 2026-12-13：按「停止解讀」（連線中斷）時，要立刻關掉往模型的串流，不再計費。"""
+    import anyio
+    from fortune.api.main import _close_on_disconnect
+    log = []
+
+    def upstream():
+        try:
+            for i in range(100):
+                log.append(i)
+                yield f"字{i}"
+        finally:
+            log.append("closed")
+
+    async def main():
+        agen = _close_on_disconnect(upstream())
+        got = [await agen.__anext__() for _ in range(3)]
+        await agen.aclose()                       # _ClosingStream 在連線中斷時會這樣做
+        return got
+
+    assert anyio.run(main) == ["字0", "字1", "字2"]
+    assert log[-1] == "closed" and len(log) <= 5

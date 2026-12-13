@@ -231,6 +231,8 @@
           </div>
         </div>
         <button type="submit" class="btn primary" id="reading-btn">請命理師解讀</button>
+        <!-- 停止解讀（使用者 2026-12-13：打錯字要能中途停下，少花錢） -->
+        <button type="button" class="btn" id="reading-stop" hidden title="中途停下這次解讀（已經寫出來的部分仍會計費）">停止解讀</button>
         <!-- 同盤問三次：使用者 2026-12-10 要求隱藏（一次呼叫三次模型，免費方案容易到上限）；功能保留，拿掉 hidden 就恢復 -->
         <button type="button" class="btn" id="consistency-btn" hidden title="同一張盤問三次模型，看方向與依據是否一致（會呼叫三次）">同盤問三次</button>
         <button type="button" class="btn" id="print-reading" disabled>列印／存 PDF</button>
