@@ -1862,7 +1862,7 @@ async function requestSynastry() {
   setBusy(btn, true, '合盤中…');
   notice('');
   try {
-    const syn = await request(API.synastry, { method: 'POST', body: { a: serverBirth(a), b: serverBirth(b), ...schoolPayload(), ...llmPayload() } });
+    const syn = await request(API.synastry, { method: 'POST', body: { a: serverBirth(a), b: serverBirth(b), relation: ($('#syn-relation') || {}).value || 'love', ...schoolPayload(), ...llmPayload() } });
     localize(syn.a, a); localize(syn.b, b);
     state.synastry = syn;
     state.synastryKey = chatKey(a, b);             // 記住這份合盤是哪兩個人（只在本機比對）

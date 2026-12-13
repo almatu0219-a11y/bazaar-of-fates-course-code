@@ -149,7 +149,7 @@
 | POST | `/api/cast` 大六壬 | `{system: "liuren", birth}`：以 `birth` 的日期時間起課；`/api/cast/all` 另回 `liuren`、`liuren_error`（沒時辰時 `liuren` 為 null、`liuren_error` 寫原因） |
 | POST | `/api/reading` | `{system, birth, focus?}` → `Reading`（含 `checks`） |
 | POST | `/api/reading/stream` | 同上，SSE：`event: delta`（文字片段）、`event: done`（完整 `Reading` JSON）、`event: error` |
-| POST | `/api/synastry` | `{a: birth, b: birth}` → `Synastry` |
+| POST | `/api/synastry` | `{a: birth, b: birth, relation?: love｜work｜money｜team}` → `Synastry` |
 | POST | `/api/chat` | `{session_id?, birth?, message, situation?, partner?}` → `{session_id, reply, action, evidence, cards, chart_summary, checks}` |
 | POST | `/api/check` | `{reading, chart}` → `checks`（獨立查核，教學用） |
 | POST | `/api/consistency` | `{system, birth, runs: 3}` → 同盤問三次的一致性報告 |
@@ -178,7 +178,7 @@
 
 ### 對話 `/api/chat`
 
-合盤對話（2026-12-11）：開新對話時另帶 `partner`（第二個人的出生資料）。對方的盤事實 id 前加 `B.`、標籤加「對方・」，和命主分開；另附程式算好的合盤比對（甲方＝命主、乙方＝對方）。對方只有本命與今年，重算工具只算命主；不給對方的健康事實。盤面核對：一句話跟兩張盤都對不上才列出。`chart_summary.partner` 是對方的一行摘要。合盤（`/api/synastry`）不再打分數：`score` 一律空，`reading` 分「兩人的互動、容易契合的地方、需要磨合的地方、相處建議」四段。
+合盤對話（2026-12-11）：開新對話時另帶 `partner`（第二個人的出生資料）。對方的盤事實 id 前加 `B.`、標籤加「對方・」，和命主分開；另附程式算好的合盤比對（甲方＝命主、乙方＝對方）。對方只有本命與今年，重算工具只算命主；不給對方的健康事實。盤面核對：一句話跟兩張盤都對不上才列出。`chart_summary.partner` 是對方的一行摘要。合盤（`/api/synastry`）不再打分數：`score` 一律空，`reading` 分「兩人的互動、容易契合的地方、需要磨合的地方、相處建議」四段。紫微合盤（2026-12-13，使用者流派・北派飛化）：`ziwei_items` 列出雙方生年祿權科忌飛入對方本命哪一宮，以及在對方目前大限、今年流年是哪一宮（kind＝祿／權／科／忌）；`relation` 選情人伴侶、工作朋友、借錢投資、夥伴下屬，AI 依關係類型解讀，仍只說契合與磨合、不下判斷。
 
 - 第一次呼叫帶 `birth`，後端排盤並建立 session（命盤只算一次，7-1）；之後只帶 `session_id` 與 `message`。
 - `action` ∈ `answer`（直接回答）、`recast`（重算某年流年）、`lookup`（查知識卡）、`refuse`（越界婉拒）。

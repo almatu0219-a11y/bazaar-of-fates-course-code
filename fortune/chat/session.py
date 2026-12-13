@@ -338,8 +338,8 @@ def _mock_reply(sess: dict[str, Any], message: str) -> dict[str, Any]:
     # 合盤對話：問到兩人關係就列程式的合盤比對（離線不判合不合）
     pt = sess.get("partner")
     if pt and re.search(r"我們|對方|兩人|兩個人|合不合|相處|另一半|伴侶|他|她", message):
-        good = [i for i in pt["items"] if i["kind"] in ("合", "生", "同")]
-        bad = [i for i in pt["items"] if i["kind"] in ("沖", "剋")]
+        good = [i for i in pt["items"] if i["kind"] in ("合", "生", "同", "祿", "科")]
+        bad = [i for i in pt["items"] if i["kind"] in ("沖", "剋", "忌")]
         fmt = lambda xs: "\n".join(f"・{i['text']}" for i in xs) or "・沒有特別的項目"   # noqa: E731
         return {"action": "answer", "reply": f"（離線示範）合盤比對（甲方＝你、乙方＝對方）：\n容易契合的地方：\n{fmt(good)}\n需要磨合的地方：\n{fmt(bad)}\n\n{persona.closing}",
                 "evidence": ["bazi.day_master", PARTNER + "bazi.day_master"], "cards": [], "topic": "synastry"}
@@ -394,7 +394,8 @@ def _chat_system(sess: dict[str, Any], persona) -> tuple[str, str]:
     from fortune.reading.prompt import PLAIN_RULE         # 生活化：內文不寫術語，專業根據放在「依據」
     fixed += "\n" + PLAIN_RULE.rstrip("\n")
     if sess.get("partner"):
-        fixed += "\n" + PARTNER_RULE
+        from fortune.bazi.synastry import FEIHUA_RULE
+        fixed += "\n" + PARTNER_RULE + "\n" + FEIHUA_RULE.rstrip("\n")
     for name, c in _charts(sess).items():                 # 公司盤：八字、紫微各加一條公司規則
         if (c.birth or {}).get("kind") == "company" and company_rule(name):
             fixed += "\n" + company_rule(name)

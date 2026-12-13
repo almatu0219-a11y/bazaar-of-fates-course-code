@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Iterator
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, StreamingResponse
@@ -191,6 +191,7 @@ class ReadingRequest(SchoolMixin):
 class SynastryRequest(SchoolMixin):
     a: BirthInput
     b: BirthInput
+    relation: Literal["love", "work", "money", "team"] = "love"   # 關係類型（紫微北派飛化，第六章）
 
 
 class ChatRequest(SchoolMixin):
@@ -445,7 +446,7 @@ def api_synastry(req: SynastryRequest, request: Request):
         return r
     try:
         with _LLMCtx(req.llm):
-            return do_synastry(req.a, req.b, school=_school(req))
+            return do_synastry(req.a, req.b, school=_school(req), relation=req.relation)
     except AIFailed as e:
         return _ai_failed(request, e)
 

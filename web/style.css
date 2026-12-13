@@ -410,9 +410,12 @@ input:focus, select:focus { outline: none; border-color: var(--gold); box-shadow
 .kind { display: inline-block; width: 1.6em; height: 1.6em; line-height: 1.6em; text-align: center; border-radius: 50%; font-size: 0.8rem; margin-right: 6px; border: 1px solid; font-family: var(--serif); }
 .kind-合, .kind-生 { color: var(--gold); border-color: var(--gold); background: var(--gold-soft); }
 .kind-沖, .kind-剋 { color: var(--cinnabar); border-color: var(--cinnabar); background: var(--cinnabar-soft); }
-.kind-同 { color: var(--grey); border-color: var(--grey); background: var(--grey-soft); }
+.kind-同, .kind-權 { color: var(--grey); border-color: var(--grey); background: var(--grey-soft); }
+.kind-祿, .kind-科 { color: var(--gold); border-color: var(--gold); background: var(--gold-soft); }
+.kind-忌 { color: var(--cinnabar); border-color: var(--cinnabar); background: var(--cinnabar-soft); }
 .item.k-合, .item.k-生 { border-left-color: var(--gold); }
-.item.k-沖, .item.k-剋 { border-left-color: var(--cinnabar); }
+.item.k-沖, .item.k-剋, .item.k-忌 { border-left-color: var(--cinnabar); }
+.item.k-祿, .item.k-科 { border-left-color: var(--gold); }
 .tag .who { color: var(--ink-mute); margin-right: 2px; }
 
 /* 對話 */

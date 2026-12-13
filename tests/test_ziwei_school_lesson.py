@@ -231,3 +231,42 @@ def test_day_layer_uses_that_days_month_pillar():
     add, _ = LY.day_layers(_zb(), date(2027, 3, 6), resolve())
     sih = {f.id.rsplit(".", 1)[-1]: f for f in add if ".sihua." in f.id}
     assert "癸干" in sih["流月"].label                                    # 驚蟄當天起用癸卯月柱
+
+
+# ---- 第六章北派飛化（使用者 2026-12-13：合盤維持只說契合與磨合；不做「只知道出生年」）
+def _pair():
+    from datetime import date
+    from fortune.birth import BirthInput
+    from fortune.chart import ziwei_chart
+    t = date(2026, 12, 13)
+    a = ziwei_chart(_zb(), today=t)
+    b = ziwei_chart(BirthInput(name="乙", birth_date="1983-02-15", birth_time="14:00", gender="male", place="台北"), today=t)
+    return a, b
+
+
+def test_feihua_both_directions_four_hua():
+    from fortune.bazi.synastry import compare_ziwei
+    items = compare_ziwei(*_pair())
+    fh = [i for i in items if "生年化" in i.title and "飛入" in i.title]
+    assert len(fh) == 8 and {i.kind for i in fh} == {"祿", "權", "科", "忌"}
+    t = {i.title: i.text for i in fh}
+    # 己年（甲方）：武曲祿、貪狼權、天梁科、文曲忌；癸年（乙方）：破軍祿、巨門權、太陰科、貪狼忌
+    assert "武曲" in t["測試的生年化祿飛入乙的命宮"] and "貪狼" in t["乙的生年化忌飛入測試的官祿宮"]
+    assert all("長遠的影響" in x and "大限" in x and "流年" in x for x in t.values())
+
+
+def test_feihua_rules_and_relations():
+    from fortune.bazi.synastry import FEIHUA_RULE, RELATION_RULE
+    assert set(RELATION_RULE) == {"love", "work", "money", "team"}
+    assert "實際有接觸" in FEIHUA_RULE and "隨運限改變" in FEIHUA_RULE
+    assert all("一定會" not in v and "注定" not in v for v in RELATION_RULE.values())   # 合盤不下定論
+
+
+def test_synastry_api_accepts_relation():
+    from fastapi.testclient import TestClient
+    from fortune.api.main import app
+    b = {"name": "乙", "birth_date": "1983-02-15", "birth_time": "14:00", "gender": "male", "place": "台北"}
+    a = {"name": "甲", "birth_date": "1989-12-24", "birth_time": "02:00", "gender": "female", "place": "台北"}
+    r = TestClient(app).post("/api/synastry", json={"a": a, "b": b, "relation": "money"})
+    assert r.status_code == 200 and r.json()["relation"] == "money"
+    assert TestClient(app).post("/api/synastry", json={"a": a, "b": b, "relation": "xx"}).status_code == 422

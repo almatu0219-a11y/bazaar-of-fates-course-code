@@ -288,6 +288,14 @@
           </div>
           <label class="lng-field">經度 <input name="longitude" type="number" step="0.01" min="-180" max="180" placeholder="填出生地自動補"></label>
           <label>時區 <input name="tz_offset_hours" type="number" step="0.5" min="-12" max="14" value="8"></label>
+          <label>兩人的關係
+            <select name="relation" id="syn-relation">
+              <option value="love" selected>情人、伴侶</option>
+              <option value="work">工作上的朋友</option>
+              <option value="money">借錢、投資往來</option>
+              <option value="team">夥伴、下屬</option>
+            </select><small class="hint">紫微北派飛化：依關係看對方的四化飛進你盤上的哪一宮</small>
+          </label>
           <div class="form-actions">
             <button type="submit" class="btn primary" id="synastry-btn">合盤</button>
           </div>

@@ -30,6 +30,7 @@ class Synastry(BaseModel):
     score: dict[str, int] = Field(default_factory=dict)   # 2026-12-11 起不打分數（使用者：整個系統不判吉凶）；保留欄位相容舊畫面，一律空
     summary: str
     reading: str = ""
+    relation: str = "love"        # 關係類型（第六章）：love 情人伴侶｜work 工作朋友｜money 借錢投資｜team 夥伴下屬
 
 
 _PILLAR_ZH = {"year": "年柱", "month": "月柱", "day": "日柱", "hour": "時柱"}
@@ -103,8 +104,23 @@ def compare(a: ChartData, b: ChartData) -> list[SynastryItem]:
 _KEY = {"年": "year", "月": "month", "日": "day", "時": "hour"}
 
 
+def _luck_names(c: ChartData, branch: str) -> str:
+    """地支 branch 在這張盤目前大限、今年流年各是哪一宮：「大限夫妻宮、2026 流年財帛宮」。"""
+    from fortune.ziwei.engine import BRANCHES, PALACE_NAMES
+    b = BRANCHES.index(branch)
+    out = []
+    dx = next((d for d in ((c.payload.get("luck") or {}).get("daxian") or []) if d.get("current")), None)
+    if dx:
+        out.append(f"大限{PALACE_NAMES[(BRANCHES.index(dx['branch']) - b) % 12]}")
+    ln = next((x for x in c.facts if x.id.startswith("ziwei.liunian.") and "今年" in x.note), None)
+    if ln:
+        y = int(ln.id.rsplit(".", 1)[-1])
+        out.append(f"{y} 流年{PALACE_NAMES[((y - 4) % 12 - b) % 12]}")
+    return "、".join(out)
+
+
 def compare_ziwei(a: ChartData, b: ChartData) -> list[SynastryItem]:
-    """紫微合盤三條通論：對方命宮主星與我夫妻宮、生年四化互入、夫妻宮對照。"""
+    """紫微合盤：對方命宮主星與我夫妻宮、他人生年四化飛入（北派，雙向、祿權科忌、本命與運限）、夫妻宮對照。"""
     na, nb = a.birth.get("name") or "甲方", b.birth.get("name") or "乙方"
     pa = {p["name"]: p for p in a.payload["palaces"]}
     pb = {p["name"]: p for p in b.payload["palaces"]}
@@ -124,18 +140,22 @@ def compare_ziwei(a: ChartData, b: ChartData) -> list[SynastryItem]:
             items.append(SynastryItem(kind="合", title=f"{other}的命宮主星入{me}的夫妻宮",
                                       text=f"{other}命宮主星{'、'.join(hit)}，正是{me}夫妻宮（含對宮）的主星，傳統視為容易把對方當成「理想中的伴侶樣子」。",
                                       evidence=[{"who": who[1], "fact_id": "ziwei.palace.命宮"}, {"who": who[0], "fact_id": "ziwei.palace.夫妻宮"}]))
-    # 2. 生年四化互入：我的化祿／化忌星落在對方命宮或夫妻宮
-    for me, other, cm, po, who in ((na, nb, a, pb, ("a", "b")), (nb, na, b, pa, ("b", "a"))):
-        for hua, kind, word in (("化祿", "生", "帶來緣分與助益"), ("化忌", "剋", "容易成為牽掛或摩擦的來源")):
-            f = cm.fact(f"ziwei.hua.{hua}")
+    # 2. 他人生年四化飛入（北派，使用者流派・讀書筆記第六章 2026-12-13）：對方生年祿權科忌四顆星落在我盤的哪一宮，
+    #    雙向都算；本命宮位是長遠影響，目前大限、今年流年的宮位隨運限改變
+    for giver, receiver, cg, cr, who in ((na, nb, a, b, ("a", "b")), (nb, na, b, a, ("b", "a"))):
+        for hua in ("化祿", "化權", "化科", "化忌"):
+            f = cg.fact(f"ziwei.hua.{hua}")
             if not f:
                 continue
             star = f.value.split("（")[0]
-            for pname in ("命宮", "夫妻宮"):
-                if star in po[pname]["major"] + po[pname]["lucky"]:
-                    items.append(SynastryItem(kind=kind, title=f"{me}的{hua}入{other}的{pname}",
-                                              text=f"{me}生年{hua}在{star}，這顆星坐在{other}的{pname}，{word}。",
-                                              evidence=[{"who": who[0], "fact_id": f"ziwei.hua.{hua}"}, {"who": who[1], "fact_id": f"ziwei.palace.{pname}"}]))
+            p = next((p for p in cr.payload["palaces"] if star in p["major"] + p["lucky"] + p["other"]), None)
+            if not p:
+                continue
+            luck = _luck_names(cr, p["branch"])
+            items.append(SynastryItem(
+                kind=hua[-1], title=f"{giver}的生年{hua}飛入{receiver}的{p['name']}",
+                text=f"{giver}生年{hua}在{star}，這顆星在{receiver}的本命{p['name']}（長遠的影響）" + (f"；在{receiver}目前的運限是{luck}（隨運限改變）" if luck else "") + "。",
+                evidence=[{"who": who[0], "fact_id": f"ziwei.hua.{hua}"}, {"who": who[1], "fact_id": f"ziwei.palace.{p['name']}"}]))
     # 3. 兩人夫妻宮主星性質對照（煞星數）
     sa, sb = len(pa["夫妻宮"]["unlucky"]), len(pb["夫妻宮"]["unlucky"])
     kind = "同" if (sa == 0) == (sb == 0) else "沖"
@@ -146,7 +166,7 @@ def compare_ziwei(a: ChartData, b: ChartData) -> list[SynastryItem]:
     return items
 
 
-def synastry(a_in: BirthInput, b_in: BirthInput, *, today: date | None = None, school=None) -> Synastry:
+def synastry(a_in: BirthInput, b_in: BirthInput, *, today: date | None = None, school=None, relation: str = "love") -> Synastry:
     a, b = bazi_chart(a_in, today=today, school=school), bazi_chart(b_in, today=today, school=school)
     items = compare(a, b)
     az = bz = None
@@ -161,11 +181,40 @@ def synastry(a_in: BirthInput, b_in: BirthInput, *, today: date | None = None, s
     # 不打分數、不算淨值（使用者 2026-12-11）：只說明比對項目怎麼分類
     summary = f"{na}與{nb}的合盤：下面列出兩張盤之間「容易契合」與「需要磨合」的地方，不打分數、不判合不合。"
     s = Synastry(a=a, b=b, items=items, a_ziwei=az, b_ziwei=bz, ziwei_items=zitems, summary=summary)
-    s.reading = _reading(s)
+    s.relation = relation
+    s.reading = _reading(s, relation)
     return s
 
 
 SYN_SECTIONS = ("兩人的互動", "容易契合的地方", "需要磨合的地方", "相處建議")
+
+# 他人生年四化飛入怎麼解讀（使用者流派・讀書筆記第六章 2026-12-13；合盤維持只說契合與磨合，不下判斷）
+FEIHUA_RULE = (
+    "- 「生年祿／權／科／忌飛入」是北派飛化：一方的生年四化星落在另一方盤上的哪一宮。落在本命宮位是長遠的影響，"
+    "落在目前大限、今年流年的宮位會隨運限改變（現在契合，換運限後可能變成摩擦或疏離，反過來也一樣）。"
+    "飛化只對實際有接觸、有往來的人有效；對方的化祿只是局部助力，仍要看自己盤上本來的狀況，不可只靠外力。\n"
+    "- 化祿：多出來的緣分、付出、好處或機會。落命宮像照顧全局；落夫妻宮多關懷（同性則是工作、人脈上的幫忙）；"
+    "落子女、財帛、田宅、福德多和進財、用錢、享樂或心靈契合有關；落官祿、遷移、交友、兄弟、父母則是在那方面的人事物上表現善意。\n"
+    "- 化權：加強、掌控、督促或壓力；看兩人親疏與互動多寡，在工作、財務、感情上可能是推動力，也可能帶來被干涉、被管的感覺。\n"
+    "- 化科：名聲、面子、曝光、關注，或表面、口頭上的表現；落遷移、官祿、交友多和名望、人脈、形象有關；"
+    "落財帛、田宅、子女可能是花錢講排場、口頭關心，或有點虛的感覺。\n"
+    "- 化忌：空缺——因為有空缺才有需要與動力（可以變成拚勁或督促），也可能因為太在意、缺乏安全感而有摩擦、花費或牽掛。"
+    "落命宮、夫妻宮、福德宮是情感與心靈上的需要與牽掛；落財帛、田宅、子女和金錢、財庫、家庭、親密關係有關，可能有花費壓力，也可能激發賺錢動力；"
+    "落官祿是工作壓力或內心世界、交友是同事合夥的互動、遷移是內心牽掛或在外表現的顧慮、疾厄是體力付出與親密契合、兄弟看有沒有和母親或手足互動。"
+    "一方化忌入另一方命宮，被飛入的人比較容易在意對方的要求、需要對方。\n")
+RELATION_RULE = {
+    "love": "- 這次看的是情人、伴侶：化祿入命宮或夫妻宮的一方比較會照顧、疼愛對方（化科偏重面子與表面）；化祿之外又有化忌入命宮、夫妻宮或福德宮，"
+            "感情容易升溫也容易牽掛；化忌在命宮、夫妻宮、福德宮或子女宮、疾厄宮，是心靈或親密上的需要，容易讓人深愛；"
+            "彼此有忌也有祿，比較能兼顧深愛與溫柔；只有權與忌、沒有祿和科，容易一方牽腸掛肚或關係緊繃，要多磨合。"
+            "提醒命主先分清楚自己真正在乎和可以不在乎的條件。\n",
+    "work": "- 這次看的是工作上的朋友：對方化祿或化科入命宮、官祿、遷移、財帛、福德、交友，在工作上容易得到幫忙（對外拓展看遷移、官祿，求財看財帛、福德）；"
+            "化忌入命宮或官祿有時是壓力也是動力；化忌入財帛、田宅、子女，合作上要多磨合、多注意界線。\n",
+    "money": "- 這次看的是借錢、投資的往來：資金上的幫助看對方化祿入命宮、遷移、財帛、福德，尤其入子女、田宅（財庫）比較有實質的資金往來；"
+             "化科多半是口頭承諾、說得好聽但不一定真的出資；自己的財庫宮位煞忌多時，錢也不容易留住。不給投資建議，只說兩人在金錢往來上的契合與要注意的地方。\n",
+    "team": "- 這次看的是夥伴、下屬：對方化祿入命宮、遷移、官祿、交友（留意破軍化祿，或太陽在申酉戌亥子丑的限制），或化科入相關宮位，比較願意配合；"
+            "命主自己的化權或化忌入對方的命宮、官祿、夫妻、遷移、福德，比較能帶動對方配合要求；宮內煞忌多時效果打折。\n",
+}
+RELATION_ZH = {"love": "情人、伴侶", "work": "工作上的朋友", "money": "借錢、投資", "team": "夥伴、下屬"}
 
 
 def person_brief(c: ChartData, z: ChartData | None, who: str) -> str:
@@ -183,7 +232,7 @@ def person_brief(c: ChartData, z: ChartData | None, who: str) -> str:
     return "\n".join(rows)
 
 
-def _reading(s: Synastry) -> str:
+def _reading(s: Synastry, relation: str = "love") -> str:
     from fortune.reading import llm
     from fortune.reading.persona import load_persona
     persona = load_persona()
@@ -198,14 +247,15 @@ def _reading(s: Synastry) -> str:
               "- 不判合不合、配不配，不打分數，不說「吉」「凶」「注定」「一定會分開」這類定論；只說哪裡容易契合、哪裡需要磨合、為什麼、可以怎麼做。\n"
               "- 內文用生活化的話寫，不寫干支、十神、星曜、宮位這類術語（例如不說「日支六合」，改說「生活步調很合得來」）；"
               "術語只放在每段最後的「依據」行。\n"
+              + FEIHUA_RULE + RELATION_RULE.get(relation, RELATION_RULE["love"]) +
               f"- 用繁體中文，分 {secs} 四段，順序固定；每段 150–300 字，段名單獨一行、後接全形冒號，段與段之間空一行。"
               "每段最後另起一行寫「依據：」，列出這段用到的比對項目標題（照下面清單的標題原文，用頓號分隔；沒有就寫「無」）。"
               "不要用 Markdown（不要 ** 或 #）。")
     user = f"{s.summary}\n\n=== 兩人摘要 ===\n{person_brief(s.a, s.a_ziwei, '甲方')}\n\n{person_brief(s.b, s.b_ziwei, '乙方')}\n\n=== 比對結果 ===\n{facts}"
 
     def fallback() -> str:
-        good = [i for i in allitems if i.kind in ("合", "生", "同")]
-        bad = [i for i in allitems if i.kind in ("沖", "剋")]
+        good = [i for i in allitems if i.kind in ("合", "生", "同", "祿", "科")]
+        bad = [i for i in allitems if i.kind in ("沖", "剋", "忌")]
         line = lambda xs: "；".join(i.text for i in xs) or "沒有特別的項目"   # noqa: E731
         ev = lambda xs: "、".join(i.title for i in xs) or "無"   # noqa: E731
         return ("（離線示範）\n兩人的互動：\n" + s.summary + "\n依據：無\n\n"
