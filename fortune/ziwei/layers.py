@@ -228,6 +228,9 @@ def keep_for(group: str, fid: str) -> bool:
         return group == "liuri"                        # 流日事實寫成 流日＝流月＝流年
     if fid.startswith(("ziwei.liunian.", "ziwei.overlay.", "ziwei.jiaji.")):
         return group == "liunian"
+    if fid.startswith("ziwei.shaji.") or fid.startswith("ziwei.ganqing."):   # 煞忌分級：本命／大限／流年各一組
+        tier = "流年" if fid.startswith("ziwei.ganqing.") else fid.split(".")[2]
+        return ("本命" in layers) if tier == "本命" else ("大限" in layers) if tier == "大限" else group == "liunian"
     if fid == "ziwei.daxian.current":
         return "本命" in layers and "大限" in layers   # 這條用本命宮名寫大限位置；流月組的大限改看三層疊宮
     if fid.startswith(_NATAL_PREFIX) or fid in _NATAL_IDS:

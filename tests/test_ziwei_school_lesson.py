@@ -128,3 +128,63 @@ def test_book_notes_ch4_compatible():
     for k in ("star.qingyang", "star.huoxing", "star.lingxing"):
         assert "使用者流派補充" in get_card(k).brief(), k
     assert "剋夫" in BRIGHTNESS_RULE and "命理是推演" in BRIGHTNESS_RULE and "空宮只有煞星" in BRIGHTNESS_RULE
+
+
+# ---- 第四章判斷（使用者 2026-12-13 確認照書寫）：煞忌分級、實務判斷、感情外來人事中性提醒
+def _shaji(today=(2026, 12, 13)):
+    from datetime import date
+    from fortune.chart import cast
+    c = cast("ziwei", _zb(), today=date(*today))
+    return c, {f.id: f for f in c.facts if f.group == "煞忌分級"}
+
+
+def test_shaji_grades_natal():
+    _, f = _shaji()
+    assert f["ziwei.shaji.本命.命宮"].value == "人生要面對的重大考驗"                       # 鈴星＋陀羅、文曲忌＋擎羊＝4
+    assert f["ziwei.shaji.本命.兄弟宮"].value.startswith("可以承受")
+    assert f["ziwei.shaji.本命.夫妻宮"].value == "兩個煞忌同在一宮，比較麻煩"
+    assert f["ziwei.shaji.本命.財帛宮"].value == "兩個煞忌分在不同宮，問題較小"
+    assert "集中在本宮與對宮" in f["ziwei.shaji.本命.遷移宮"].value
+    assert f["ziwei.shaji.本命.平穩"].value == "疾厄宮、田宅宮"
+    assert "地空" not in "".join(x.note for x in f.values())                                 # 空劫不算
+
+
+def test_shaji_tianliang_exception_and_layers():
+    _, f = _shaji()
+    assert "天梁，通常不算被破壞" in f["ziwei.shaji.2026流年.命宮"].value
+    assert "大限化忌" in f["ziwei.shaji.大限.兄弟宮"].note
+    assert "流年陀羅" in f["ziwei.shaji.2026流年.夫妻宮"].note
+
+
+def test_shaji_grade_rules_unit():
+    from fortune.school import resolve
+    from fortune.ziwei import engine as Z
+    from fortune.ziwei import shaji as S
+    c = Z.cast(_zb(), school=resolve())
+    b = Z.BRANCHES.index("子")
+    empty = {x: [] for x in range(12)}
+    assert S.grade(c, empty, b)[1] == "平穩"
+    three_same = dict(empty); three_same[b] = ["擎羊", "陀羅", "某星生年化忌"]
+    assert "集中在同一宮" in S.grade(c, three_same, b)[1]
+    spread = dict(empty); spread[(b + 4) % 12] = ["擎羊"]; spread[(b + 8) % 12] = ["火星"]; spread[b] = ["鈴星"]
+    assert S.grade(c, spread, b)[1] == "這組宮位多半受到破壞"
+
+
+def test_outside_reminder_is_neutral():
+    from fortune.reading.prompt import BRIGHTNESS_RULE
+    from fortune.ziwei import shaji as S
+    assert "外遇" not in S.HOW_OUTSIDE
+    assert "不可寫「外遇」" in BRIGHTNESS_RULE
+    found = None
+    for y in range(2020, 2040):                                    # 找一年有提醒的，檢查說法中性
+        _, f = _shaji((y, 6, 1))
+        found = found or next((x for k, x in f.items() if k.startswith("ziwei.ganqing.")), None)
+    assert found and found.value == "感情裡可能有外來的人事介入，宜多溝通"
+
+
+def test_shaji_layer_filter():
+    from fortune.ziwei.layers import keep_for
+    assert keep_for("daxian", "ziwei.shaji.大限.命宮") and keep_for("daxian", "ziwei.shaji.本命.命宮")
+    assert not keep_for("daxian", "ziwei.shaji.2026流年.命宮")
+    assert keep_for("liunian", "ziwei.shaji.2026流年.命宮") and keep_for("liunian", "ziwei.ganqing.outside.2026")
+    assert not keep_for("liuri", "ziwei.shaji.本命.命宮")

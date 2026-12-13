@@ -411,6 +411,9 @@ def ziwei_chart(birth: BirthInput, *, today: date | None = None, years_ahead: in
                           how="流年命宮＝該年地支所在的本命宮；流年四化以該年天干起；流祿羊陀魁鉞昌依年干、流馬依年支三合。"))
 
     facts += _ziwei_overlay_facts(c, cur, lunar_this, school.ziwei.sihua_variant)
+    from fortune.ziwei import shaji as _SJ          # 煞忌分級＋感情外來人事提醒（使用者流派・讀書筆記第四章）
+    facts += [f for f in _SJ.facts(c, cur, lunar_this, school.ziwei.sihua_variant, Fact)
+              if not (birth.is_company and f.id.startswith("ziwei.ganqing."))]
     facts += _ziwei_liuyue_facts(c, cur, lunar_this, school.ziwei, today)
     from fortune.ziwei import health as _H          # 健康提醒（自訂流派健康表；公司盤不套用）
     facts += _H.health_facts(c, cur, lunar_this, school.ziwei.sihua_variant, company=birth.is_company,
