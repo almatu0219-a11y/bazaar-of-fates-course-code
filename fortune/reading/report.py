@@ -55,6 +55,7 @@ class Reading(BaseModel):
     health: list[dict[str, Any]] = Field(default_factory=list)   # 紫微健康提醒（程式依自訂健康表判定，不靠 AI）
     period: str = ""                                          # 指定時段解讀才有：2027-03 或 2027-03-15（國曆）
     period_text: str = ""                                     # 給人看的時段，例如「國曆 2027/03/15」
+    topic: str = ""                                           # 主題解讀才有：career／wealth／love／people／health／study
     # 引用到的事實內容（專業對照用）：指定時段的流月、流日、三層疊宮等不在畫面上的命盤裡，一併回傳才查得到
     evidence_facts: list[dict[str, Any]] = Field(default_factory=list)
     situation: str = ""                                       # 有帶「現況背景」才有：命主自己寫的狀況（不是盤面事實）
@@ -446,7 +447,10 @@ def with_situation(r: Reading, situation: str | None) -> Reading:
 
 
 def make_reading(system: str, birth: BirthInput, *, focus: str | None = None, today: date | None = None, school=None,
-                 period: str | None = None, situation: str | None = None) -> tuple[Reading, ChartData]:
+                 period: str | None = None, situation: str | None = None, topic: str | None = None) -> tuple[Reading, ChartData]:
+    if topic:                                                 # 主題解讀（只寫一個主題）：fortune/reading/topic_reading.py
+        from fortune.reading.topic_reading import make_topic_reading
+        return make_topic_reading(system, birth, topic, period=period, focus=focus, today=today, school=school, situation=situation)
     if period:                                                # 指定時段（國曆某月或某天）：另一條流程（fortune/reading/period_reading.py）
         from fortune.reading.period_reading import make_period_reading
         return make_period_reading(system, birth, period, focus=focus, school=school, situation=situation)
@@ -460,8 +464,13 @@ def make_reading(system: str, birth: BirthInput, *, focus: str | None = None, to
 
 
 def stream_reading(system: str, birth: BirthInput, *, focus: str | None = None, today: date | None = None, school=None,
-                   provider=None, period: str | None = None, situation: str | None = None) -> Iterator[str | tuple[Reading, ChartData]]:
+                   provider=None, period: str | None = None, situation: str | None = None,
+                   topic: str | None = None) -> Iterator[str | tuple[Reading, ChartData]]:
     """逐字 yield 文字；最後 yield (Reading, ChartData)。provider：自帶金鑰時明確傳入（串流跨執行緒，不能靠 contextvar）。"""
+    if topic:
+        from fortune.reading.topic_reading import stream_topic_reading
+        yield from stream_topic_reading(system, birth, topic, period=period, focus=focus, today=today, school=school, provider=provider, situation=situation)
+        return
     if period:
         from fortune.reading.period_reading import stream_period_reading
         yield from stream_period_reading(system, birth, period, focus=focus, school=school, provider=provider, situation=situation)

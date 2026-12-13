@@ -88,7 +88,15 @@ async def maintenance_gate(request: Request, call_next):
 
 
 def _period_guard(req: "ReadingRequest") -> JSONResponse | None:
-    """指定時段只支援八字、紫微；日期要看得懂。在扣次數之前先擋。"""
+    """指定時段、主題解讀只支援八字、紫微；日期要看得懂。在扣次數之前先擋。"""
+    if req.topic:
+        from fortune.reading.topic_reading import check_topic
+        try:
+            check_topic(req.system, req.topic)
+        except ValueError as e:
+            return _err(422, "topic_unsupported", str(e))
+        if req.birth.kind != "person":
+            return _err(422, "topic_unsupported", "主題解讀只支援個人盤")
     if not req.period:
         return None
     if req.system not in ("bazi", "ziwei"):
@@ -178,6 +186,7 @@ class ReadingRequest(SchoolMixin):
     focus: str | None = None
     period: str | None = None                                    # 指定時段（國曆）：2027-03（整個月）或 2027-03-15（某一天）；只支援八字、紫微
     situation: str | None = Field(default=None, max_length=2000)   # 現況背景（選填，命主自述；不是盤面事實，不當依據）
+    topic: str | None = None                                     # 主題解讀：career／wealth／love／people／health／study（只寫一個主題；八字、紫微個人盤）
 
 
 class SynastryRequest(SchoolMixin):
@@ -334,7 +343,7 @@ def api_reading(req: ReadingRequest, request: Request):
         return r
     try:
         with _LLMCtx(req.llm):
-            reading, _chart = make_reading(req.system, req.birth, focus=req.focus, school=_school(req), period=req.period, situation=req.situation)
+            reading, _chart = make_reading(req.system, req.birth, focus=req.focus, school=_school(req), period=req.period, situation=req.situation, topic=req.topic)
     except AIFailed as e:
         return _ai_failed(request, e)
     except HecanNeedsTime as e:                   # 八字＋紫微合參沒有時辰：退回這次額度，請改用單獨解八字
@@ -370,7 +379,7 @@ def api_reading_stream(req: ReadingRequest, request: Request):
 
     def gen() -> Iterator[str]:
         try:
-            for item in stream_reading(req.system, req.birth, focus=req.focus, school=school, provider=provider, period=req.period, situation=req.situation):
+            for item in stream_reading(req.system, req.birth, focus=req.focus, school=school, provider=provider, period=req.period, situation=req.situation, topic=req.topic):
                 if isinstance(item, tuple):
                     reading, _chart = item
                     _charge(reading, "reading_stream")

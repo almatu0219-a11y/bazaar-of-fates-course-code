@@ -227,6 +227,7 @@ async function mockRequest(path, body) {
     if (body.system === 'ziwei' && !birthHasTime(body.birth)) throw new ApiError(422, { error: 'needs_birth_time', message: '紫微斗數需要出生時辰', candidates: M.ziwei_candidates });
     return withSchool(body.system === 'ziwei' ? M.ziwei : M.bazi);
   }
+  if (path === API.reading && body.topic) throw new ApiError(422, { error: 'topic_unsupported', message: 'mock 模式沒有「主題解讀」的示範資料，請連後端使用。' });
   if (path === API.reading && body.period) throw new ApiError(422, { error: 'period_unsupported', message: 'mock 模式沒有「指定時段」的示範資料，請連後端使用。' });
   if (path === API.reading && body.system === 'hecan') throw new ApiError(422, { error: 'hecan_unsupported', message: 'mock 模式沒有八字＋紫微合參的示範資料，請連後端使用。' });
   if (path === API.reading) {
@@ -1465,7 +1466,7 @@ function renderReading(reading) {
       period: reading.period || '',
       conclusion: firstSentence(((reading.sections || [])[0] || {}).parts ? (((reading.sections[0].parts || []).find((x) => x.key === 'hecan') || {}).text) : ((reading.sections || [])[0] || {}).text),
       basis: resolveBasis((reading.sections || []).flatMap((s) => s.evidence || []), charts), source: '解盤', snapshot: readingSnapshot(reading) })),
-    sectionCards(reading.sections, charts),
+    sectionCards(reading.sections, charts, deepenFor(reading)),
     healthBlock(reading.health),
     reading.disclaimer && el('p', { class: 'disclaimer', text: reading.disclaimer }),
   );
@@ -1491,13 +1492,34 @@ function hecanCard(s, charts) {
       charts && proRef(p.evidence, charts))));
 }
 
-/** 六段解讀卡片（解讀分頁與問事分頁共用）；charts 給依據 chip 查事實用，問事紀錄沒有盤就不列依據 */
-function sectionCards(sections, charts) {
+/** 「深入這一段」（使用者 2026-12-13）：一般解讀（八字、紫微個人盤）的事業／學業、感情、財運、健康段，按了就用同一個主題做主題解讀 */
+const DEEPEN_TOPIC = { career: 'career', love: 'love', wealth: 'wealth', health: 'health' };
+function deepenFor(reading) {
+  if (!reading || reading.topic || reading.period || !PERIOD_SYSTEMS.includes(reading.system) || isCompany($('#birth-form'))) return null;
+  if (reading.system !== state.readingSystem) return null;
+  return (s) => {
+    const topic = s.key === 'career' && s.title === '學業' ? 'study' : DEEPEN_TOPIC[s.key];
+    if (!topic || (topic === 'health' && reading.system !== 'ziwei')) return null;
+    return el('button', { type: 'button', class: 'btn small deepen-btn', text: `深入這一段：只看${s.title}`,
+      title: '用同一張盤、同一個時段，整篇只寫這個主題（會再呼叫 AI 一次）',
+      onclick: () => {
+        $('#topic-select').value = topic;
+        $('#period-mode').value = '';
+        updatePeriodRow();
+        $('#reading-form').scrollIntoView({ behavior: 'smooth', block: 'start' });
+        requestReading(state.readingFocus);
+      } });
+  };
+}
+
+/** 六段解讀卡片（解讀分頁與問事分頁共用）；charts 給依據 chip 查事實用，問事紀錄沒有盤就不列依據；deepen 給「深入這一段」按鈕 */
+function sectionCards(sections, charts, deepen) {
   return (sections || []).map((s) => (Array.isArray(s.parts) && s.parts.length) ? hecanCard(s, charts) : el('div', { class: `card section dir-${s.direction || '平'}` },
     el('h3', {}, s.title || s.key, s.direction === '' ? null : el('span', { class: `dir dir-tag-${s.direction || '平'}`, text: s.direction || '—' })),
     el('p', { class: 'text', text: s.text }),
     charts && evidenceBar((s.evidence || []).map((id) => ({ key: id, label: factLabel(id, charts), resolve: () => findFact(id, charts) })), s.cards),
-    charts && proRef(s.evidence, charts)));
+    charts && proRef(s.evidence, charts),
+    deepen && deepen(s)));
 }
 
 /** 換了人重新排盤：上一個人的解讀、同盤問三次結果清掉，免得看錯人 */
@@ -1532,6 +1554,12 @@ function updatePeriodRow() {
   const ok = PERIOD_SYSTEMS.includes(state.readingSystem);
   row.hidden = !ok;
   const dxOk = state.readingSystem === 'ziwei';            // 大限三層（本命、大限、小限）只有紫微
+  const topicSel = $('#topic-select'), company = isCompany($('#birth-form'));
+  $('#topic-label').hidden = company;                       // 主題解讀只給個人盤
+  if (company) topicSel.value = '';
+  $('#topic-health-opt').hidden = !dxOk;                    // 八字盤沒有健康的判定
+  $('#topic-health-opt').disabled = !dxOk;
+  if (!dxOk && topicSel.value === 'health') topicSel.value = '';
   $('#period-daxian-opt').hidden = !dxOk;
   $('#period-daxian-opt').disabled = !dxOk;
   if (!dxOk && mode.value === 'daxian') mode.value = '';
@@ -1546,10 +1574,11 @@ function updatePeriodRow() {
     return;
   }
   if (!m) return;
-  const type = m === 'day' || m === 'span' ? 'date' : 'month';
-  if (input.type !== type) { input.value = ''; input.type = type; }
-  input.placeholder = m === 'month' ? '國曆，例：2027-03' : m === 'span' ? '起日，例：2027-03-10' : '國曆，例：2027-03-15';
-  $('#reading-form').elements.focus.placeholder = m === 'day' ? '想問的重點（可留空），例：這天適合簽約嗎？'
+  const type = m === 'year' ? 'number' : m === 'day' || m === 'span' ? 'date' : 'month';
+  if (input.type !== type) { input.value = m === 'year' ? String(new Date().getFullYear() + 1) : ''; input.type = type; }
+  if (m === 'year') { input.min = '1900'; input.max = '2100'; } else { input.removeAttribute('min'); input.removeAttribute('max'); }
+  input.placeholder = m === 'year' ? '西元年，例：2027' : m === 'month' ? '國曆，例：2027-03' : m === 'span' ? '起日，例：2027-03-10' : '國曆，例：2027-03-15';
+  $('#reading-form').elements.focus.placeholder = m === 'year' ? '想問的重點（可留空），例：這一年適合換工作嗎？' : m === 'day' ? '想問的重點（可留空），例：這天適合簽約嗎？'
     : m === 'span' ? '想問的重點（可留空），例：這段期間去日本旅行，要注意什麼？' : '想問的重點（可留空），例：這個月適合談合作嗎？';
 }
 /** 讀時段：沒選回空字串；看不懂丟錯 */
@@ -1570,6 +1599,11 @@ function readPeriod() {
     if ((new Date(b) - new Date(a)) / 86400000 + 1 > 366) throw new Error('指定期間最長 12 個月；更長請看一般解讀的流年，或紫微的指定大限。');
     return a === b ? a : `${a}~${b}`;
   }
+  if (m === 'year') {
+    const y = Number(String(raw).trim());
+    if (!Number.isInteger(y) || y < 1900 || y > 2100) throw new Error('請填要看的西元年份，例：2027。');
+    return `year:${y}`;
+  }
   if (!String(raw).trim()) throw new Error(m === 'day' ? '請填要看的國曆日期，例：2027-03-15。' : '請填要看的國曆月份，例：2027-03。');
   const v = m === 'day' ? toYMD(raw) : toYM(raw);
   if (!v) throw new Error(m === 'day' ? '日期看不懂，請寫成像 2027-03-15 這樣。' : '月份看不懂，請寫成像 2027-03 這樣。');
@@ -1587,6 +1621,8 @@ async function requestReading(focus) {
   let period;
   try { period = readPeriod(); } catch (e) { notice(e.message, 'error'); $('#period-input').focus(); return; }
   if (period) body.period = period;
+  const topic = PERIOD_SYSTEMS.includes(state.readingSystem) && !isCompany($('#birth-form')) ? $('#topic-select').value : '';
+  if (topic) body.topic = topic;
   const situation = situationFor('#reading-situation', birth);
   if (situation) body.situation = situation;
   state.readingFocus = focus || '';
@@ -2681,11 +2717,12 @@ function init() {
   setupPlaceField(formB);
   loadCities();
   setupShichen(formA); setupShichen(formB);
-  formA.elements.kind.addEventListener('change', () => applyKind(formA));              // 先放好時辰選項，restoreForm 才填得回去
+  formA.elements.kind.addEventListener('change', () => { applyKind(formA); updatePeriodRow(); });   // 先放好時辰選項，restoreForm 才填得回去；公司盤不給主題選單
   restoreForm(formA, 'bof.birth.a');
   restoreForm(formB, 'bof.birth.b');
   state.firstKey = personKey(formA);                       // 開頁時的第一個人：之後換人才清第二個人
   applyKind(formA);                                       // 上次存的是公司就換回公司的欄位名稱
+  updatePeriodRow();
   migrateProfiles();                                      // 舊名單補編號、姓名欄合併；日誌改接編號
   setupProfileBar(formA);
   setupProfileBar(formB);

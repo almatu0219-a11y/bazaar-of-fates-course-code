@@ -192,9 +192,22 @@
           <button type="button" class="seg-btn" data-system="liuren">六壬</button>
         </div>
         <div class="period-row" id="period-row" title="八字、紫微可以專門解讀國曆某個月、某一天或一段期間（出國、搬家、計畫）；紫微還可以看某個大限（十年）">
+          <!-- 主題解讀（使用者 2026-12-13）：選一個主題，整篇只寫那件事，寫得比較深 -->
+          <label id="topic-label" title="選一個主題，整篇只寫那一件事（比一般解讀更深入）；可以和時段一起選">主題
+            <select name="topic" id="topic-select">
+              <option value="">全部（一般解讀）</option>
+              <option value="career">事業</option>
+              <option value="wealth">財運</option>
+              <option value="love">感情</option>
+              <option value="people">人際</option>
+              <option value="health" id="topic-health-opt">健康（紫微）</option>
+              <option value="study">學業（讀書、考試、進修）</option>
+            </select>
+          </label>
           <label>時段
             <select name="period_mode" id="period-mode">
               <option value="">整體（一生＋今年）</option>
+              <option value="year">指定年份（流年）</option>
               <option value="month">指定月份（國曆）</option>
               <option value="day">指定日期（國曆）</option>
               <option value="span">指定期間（國曆起訖）</option>

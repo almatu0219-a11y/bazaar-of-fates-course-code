@@ -62,7 +62,7 @@ def _judged(chart: ChartData, period: Period) -> list[Direction]:
             pairs = [(f, t) for f in targets for t in ("喜用到位", "部分喜用", "非喜用") if f"而言：{t}" in f.note]
             tones = [t for _, t in pairs]
             d = _tone_dir(tones)
-            if period.span:                                   # 期間：列出較順與要留意的日子（月份）
+            if period.span or period.year:                    # 期間、整年：列出較順與要留意的日子（月份）
                 name = lambda f: f.label.split(" ", 1)[0][5:] if period.daily else f.label  # noqa: E731 — 日子寫 03/15，月份寫完整標籤
                 good = "、".join(name(f) for f, t in pairs if t == "喜用到位") or "無"
                 bad = "、".join(name(f) for f, t in pairs if t == "非喜用") or "無"
@@ -96,6 +96,14 @@ SAFETY_RULE = (
     "或八字流日與本命、大運的沖刑），點出哪幾天要多留意交通、行程與身體，給具體的預防建議（行程留餘裕、不趕路、注意交通安全等）。"
     "這是提醒不是預言：不可說「一定出事」「有血光之災」之類的話，不談生死；盤面沒有明顯的訊號就說「沒有特別的警訊，照一般安全習慣即可」。\n"
 )
+YEAR_RULE = (
+    "- 這是「指定年份」解讀：只談這一個流年（盤面事實的「指定時段」一條寫明國曆起訖；八字以立春、紫微以農曆新年為界），"
+    "不要談一生的性格，也不要談其他年份。\n"
+    "- 八字：依據以流年為主，搭配當時的大運與本命；十二個流月已算好，點出較順、可以安排重要事情的月份與要留意的月份，"
+    "寫出國曆起訖（照事實寫）。「整體」段有方向時，照方向理由裡程式列出的月份寫，不要自己另判。\n"
+    "- 紫微：這次只疊本命、大限、流年三層，依疊宮與流年四化說明；不談流月、流日，不要自己推算月份。\n"
+    "- 「方向」空白的段落不判吉凶，不可寫「吉」「凶」「大吉」之類的定論，只能說哪裡要留意、哪裡可以把握，並寫出依據。\n"
+)
 DAXIAN_RULE = (
     "- 這是「指定大限」解讀：只談這個大限的十年（盤面事實的「指定時段」一條寫明起訖），不要談一生的性格，也不要逐月逐日談。\n"
     "- 依據以大限十二宮疊本命、大限四化與生年四化為主，小限只用來指出十年裡哪幾年特別被引動；小限沒有四化，不要自己替小限起四化。\n"
@@ -123,8 +131,8 @@ def system_prompt(persona: Persona, system: str, kind: str, group: str = "liuyue
     from fortune.ziwei import layers as LY
     rules = "\n".join(f"- {r}" for r in persona.tone_rules) or "- 只根據提供的事實與知識卡說話"
     avoid = persona.avoid({"醫療": "醫療診斷", "投資": "投資標的或進出時機", "法律": "法律結論", "生死": "壽命生死"})
-    extra = (LY.rule_text(group) + P.BRIGHTNESS_RULE + ("" if kind == "company" else P.HEALTH_RULE)) if system == "ziwei" else ""
-    period_rule = DAXIAN_RULE if group == "daxian" else PERIOD_RULE + (SPAN_RULE + ("" if kind == "company" else SAFETY_RULE) if span else "")
+    extra = (LY.rule_text(group) + (P._OVERLAY_RULE.replace("今年", "這一年") if group == "liunian" else "") + P.BRIGHTNESS_RULE + ("" if kind == "company" else P.HEALTH_RULE)) if system == "ziwei" else ""
+    period_rule = DAXIAN_RULE if group == "daxian" else YEAR_RULE if group == "liunian" else PERIOD_RULE + (SPAN_RULE + ("" if kind == "company" else SAFETY_RULE) if span else "")
     comp = ("\n" + P.company_rule(system) + "\n" + P.COMPANY_ADVICE_RULE) if kind == "company" else ""
     return f"""你是命理師「{persona.name}」。{persona.style}
 
