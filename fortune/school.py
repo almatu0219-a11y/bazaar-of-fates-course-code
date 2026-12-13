@@ -47,6 +47,7 @@ class ZiweiRules(BaseModel):
     hour_source: Literal["true_solar", "clock"] = "true_solar"             # 時支用真太陽時｜手錶時間
     late_zi: Literal["same_day", "next_day"] = "same_day"                  # 晚子時的農曆日：不換｜換隔日
     tianma_basis: Literal["year_branch", "month_branch"] = "year_branch"   # 天馬以年支｜月支起
+    daxian_age: Literal["shisui", "xusui"] = "shisui"                     # 大限歲數：實歲（過國曆生日加一，使用者流派 2026-12-13）｜虛歲
     liuyue_method: Literal["doujun", "month_branch"] = "doujun"            # 流月起法：斗君法（流年命宮起正月逆數生月、順數生時）｜月建法（流月命宮在當月月支宮）
 
 
@@ -120,6 +121,7 @@ OPTION_LABELS: dict[str, dict[str, dict[str, str]]] = {
         "hour_source": {"true_solar": "時支用真太陽時", "clock": "時支用手錶時間"},
         "late_zi": {"same_day": "晚子時農曆日不換", "next_day": "晚子時農曆日算隔日"},
         "tianma_basis": {"year_branch": "天馬以年支起", "month_branch": "天馬以月支起"},
+        "daxian_age": {"shisui": "大限用實歲（過國曆生日換限）", "xusui": "大限用虛歲（過農曆年換限）"},
         "liuyue_method": {"doujun": "流月用斗君法（流年命宮起正月逆數生月、順數生時）", "month_branch": "流月用月建法（流月命宮在當月月支宮）"},
     },
     "xiaoliuren": {

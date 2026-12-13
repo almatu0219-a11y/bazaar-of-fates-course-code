@@ -16,7 +16,7 @@ def test_past_year_uses_that_years_luck():
     ids = {i["id"]: i for i in r["items"]}
     assert r["as_of"] == "2019-07-01"
     assert {"bazi.liunian.2019", "bazi.dayun.current", "ziwei.liunian.2019", "ziwei.daxian.current", "ziwei.overlay.2019.sihua"} <= set(ids)
-    assert ids["ziwei.daxian.current"]["label"].startswith("2019 年當時大限（30 歲）")   # 不是今天的歲數
+    assert ids["ziwei.daxian.current"]["label"].startswith("2019 年當時大限（實歲 29 歲）")   # 不是今天的歲數；本流派大限用實歲
     assert ids["bazi.dayun.current"]["label"].startswith("2019 年當時")
     assert not any("2020" in i or "liuyue" in i for i in ids)                        # 只要那一年，不要流月
     assert all(not i.startswith("ziwei.health.") or ".2019." in i for i in ids)

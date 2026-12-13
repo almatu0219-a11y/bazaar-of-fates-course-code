@@ -23,7 +23,8 @@ _LIUCHANG = [5, 6, 8, 9, 8, 9, 11, 0, 2, 3]
 _TIANMA = [2, 8, 11, 5]
 
 
-def build(z: ZiweiChart, male: bool | None, today: date, sihua_variant: str = "standard", xusui: int | None = None) -> dict | None:
+def build(z: ZiweiChart, male: bool | None, today: date, sihua_variant: str = "standard", xusui: int | None = None,
+          shisui_birth: date | None = None) -> dict | None:
     """回傳 {start_age, forward, age_now, daxian[12]{…, liunian[10]}}；性別未填回 None（方向無法定）。
     同時在 z.palaces 上補 changsheng / boshi。"""
     life_b = BRANCHES.index(z.life_branch)
@@ -49,11 +50,11 @@ def build(z: ZiweiChart, male: bool | None, today: date, sihua_variant: str = "s
         b = (life_b + sign * k) % 12
         pal = by_branch[b]
         a0 = start + 10 * k
-        y0 = lunar_year + a0 - 1
+        y0 = shisui_birth.year + a0 if shisui_birth else lunar_year + a0 - 1   # 實歲：滿 a0 歲那年（過國曆生日換限）
         row = sihua_for(pal.stem, sihua_variant)
         liunian = []
         for a in range(a0, a0 + 10):
-            yr = lunar_year + a - 1
+            yr = y0 + a - a0
             lys, lyb = (yr - 4) % 10, (yr - 4) % 12
             lrow = sihua_for(STEMS[lys], sihua_variant)
             lu = _LUCUN[lys]

@@ -71,6 +71,8 @@ _HOW_PILLAR = {
 
 
 
+_AGE_WORD = {"shisui": "實歲", "xusui": "虛歲"}
+
 # 身宮落宮的意思（使用者流派・讀書筆記 2026-12-13）：一生追求、放不下的價值，不是「中年以後才看」
 _BODY_MEANING = {
     "命宮": "重視自我價值與信念，堅持度高，常靠自己打拚或扛起家裡的責任",
@@ -80,6 +82,21 @@ _BODY_MEANING = {
     "財帛宮": "重視對金錢的掌握，包括怎麼賺、怎麼花，實際樣子看宮內星曜",
     "夫妻宮": "重視感情，對感情有比較多的想法與期待",
 }
+
+def birthday_in(birth_date: date, year: int) -> date:
+    """那一年的國曆生日（2/29 出生遇平年用 2/28）。"""
+    try:
+        return birth_date.replace(year=year)
+    except ValueError:
+        return date(year, 2, 28)
+
+
+def daxian_age(birth_date: date, when: date, school) -> int:
+    """紫微找大限用的歲數：實歲（過國曆生日加一，使用者流派預設）或虛歲（依 xusui_boundary）。"""
+    if school.ziwei.daxian_age == "xusui":
+        return _age_on(birth_date, when, school.bazi.xusui_boundary)
+    return when.year - birth_date.year - ((when.month, when.day) < (birth_date.month, birth_date.day))
+
 
 def _age_on(birth_date: date, today: date, boundary: str = "lunar_new_year") -> int:
     """虛歲（命理慣用）：出生算 1 歲，每過一個農曆新年（或依流派：立春）加 1。"""
@@ -354,24 +371,26 @@ def ziwei_chart(birth: BirthInput, *, today: date | None = None, years_ahead: in
 
     facts += _FX.palace_facts(c, school.ziwei.sihua_variant, Fact)   # 宮干飛化：飛出、忌轉忌、祿隨忌走、飛入
 
-    age = _age_on(birth.birth_date, today, school.bazi.xusui_boundary)
+    age = daxian_age(birth.birth_date, today, school)
     cur = c.current_daxian(age)
     from fortune.ziwei import luck as L
     male = {"male": True, "female": False}.get(birth.gender or "")
-    luck = L.build(c, male, today, sihua_variant=school.ziwei.sihua_variant, xusui=age)
+    luck = L.build(c, male, today, sihua_variant=school.ziwei.sihua_variant, xusui=age,
+                   shisui_birth=birth.birth_date if school.ziwei.daxian_age == "shisui" else None)
     if cur:
         dx = next((d for d in (luck or {}).get("daxian", []) if d["current"]), None)
         note = _stars_text(cur)
         if dx:
             note += f"；大限四化（{dx['stem']}干）：" + "、".join(f"{h}入{dx['sihua_landing'][h[-2:]]}" for h in dx["sihua"]) + f"；大限十二長生 {dx['changsheng']}"
-        facts.append(Fact(id="ziwei.daxian.current", group="大限", label=f"目前大限（{age} 歲）",
+        facts.append(Fact(id="ziwei.daxian.current", group="大限", label=f"目前大限（{_AGE_WORD[school.ziwei.daxian_age]} {age} 歲）",
                           value=f"{cur.name}（{cur.daxian[0]}–{cur.daxian[1]} 歲）", note=note,
-                          how="第一大限從命宮起、以局數為起歲，每宮十年；陽男陰女順行（往父母宮）、陰男陽女逆行（往兄弟宮）。大限四化以大限宮干起。"))
+                          how="第一大限從命宮起、以局數為起歲，每宮十年；陽男陰女順行（往父母宮）、陰男陽女逆行（往兄弟宮）。大限四化以大限宮干起。"
+                              + ("本流派大限歲數用實歲，過國曆生日換限。" if school.ziwei.daxian_age == "shisui" else "大限歲數用虛歲。")))
     elif "gender" in c.missing:
         facts.append(Fact(id="ziwei.daxian.current", group="大限", label="目前大限", value="資料不足（性別未填）"))
     else:
         first = min((p for p in c.palaces if p.daxian), key=lambda p: p.daxian[0])
-        facts.append(Fact(id="ziwei.daxian.current", group="大限", label=f"目前大限（{age} 歲）",
+        facts.append(Fact(id="ziwei.daxian.current", group="大限", label=f"目前大限（{_AGE_WORD[school.ziwei.daxian_age]} {age} 歲）",
                           value=f"尚未起大限（{first.daxian[0]} 歲起第一大限，在{first.name}）", note="起限前傳統以童限論，本課程不另算"))
 
     lunar_this = _lunar_year_of(today)
@@ -575,7 +594,7 @@ def _school_info(school, system: str | None = None) -> dict[str, Any]:
 # 哪些開關會影響哪個系統的盤；換一派重排一次、把值不同的事實標出來
 _SWITCHES = {
     "bazi": [("bazi", k) for k in ("year_boundary", "month_stem_follows", "late_zi", "true_solar_time", "minggong_month", "yangren_yin_stems", "xusui_boundary", "chenggu_year")],
-    "ziwei": [("ziwei", k) for k in ("leap_month", "sihua_variant", "hour_source", "late_zi", "tianma_basis")] + [("bazi", "xusui_boundary")],
+    "ziwei": [("ziwei", k) for k in ("leap_month", "sihua_variant", "hour_source", "late_zi", "tianma_basis", "daxian_age")] + [("bazi", "xusui_boundary")],
 }
 _SWITCHES["meihua"] = [("meihua", k) for k in ("hour_source", "late_zi")]
 

@@ -97,10 +97,10 @@ def layer_facts(c, layers: list[Layer], key: str, variant: str, flow_stars: dict
 
 # ---------------------------------------------------------------- 依時間範圍組出三層
 def _setup(birth, when: date, school):
-    from fortune.chart import _age_on
+    from fortune.chart import daxian_age
     from fortune.ziwei import engine as Z
     c = Z.cast(birth, school=school)
-    age = _age_on(birth.birth_date, when, school.bazi.xusui_boundary)
+    age = daxian_age(birth.birth_date, when, school)
     cur = c.current_daxian(age)
     return c, age, cur
 
@@ -168,7 +168,9 @@ def daxian_layers(birth, when: date, school) -> tuple[list[Fact], list[str], tup
     nat, dx = _natal(c), _daxian(cur)
     facts = layer_facts(c, [dx, nat], f"daxian.{cur.daxian[0]}", school.ziwei.sihua_variant)
     male = {"male": True, "female": False}.get(birth.gender or "")
-    y0 = int(c.lunar["year"]) + cur.daxian[0] - 1               # 虛歲 a 歲那年＝出生農曆年＋a－1
+    shisui = school.ziwei.daxian_age == "shisui"
+    # 實歲：滿 a 歲那年＝出生國曆年＋a（過國曆生日換限）；虛歲：虛歲 a 歲那年＝出生農曆年＋a－1
+    y0 = birth.birth_date.year + cur.daxian[0] if shisui else int(c.lunar["year"]) + cur.daxian[0] - 1
     years = (y0, y0 + cur.daxian[1] - cur.daxian[0])
     notes = []
     if male is None:
@@ -176,9 +178,9 @@ def daxian_layers(birth, when: date, school) -> tuple[list[Fact], list[str], tup
     else:
         natal_at = {Z.BRANCHES.index(p.branch): p for p in c.palaces}
         yb = c.lunar["year_gz"][1]
-        for a in range(cur.daxian[0], cur.daxian[1] + 1):
+        for y in range(years[0], years[1] + 1):
+            a = y - int(c.lunar["year"]) + 1                     # 小限照舊用虛歲（農曆年）
             b = xiaoxian_branch(yb, a, male)
-            y = years[0] + a - cur.daxian[0]
             p = natal_at[b]
             facts.append(Fact(id=f"ziwei.xiaoxian.{y}", group="小限", label=f"{y} 小限（虛歲 {a}）",
                               value=f"小限命宮在{Z.BRANCHES[b]}＝{chain([dx, nat], b)}",

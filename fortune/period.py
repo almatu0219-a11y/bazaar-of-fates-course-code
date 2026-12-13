@@ -200,6 +200,8 @@ def period_chart(system: str, birth: BirthInput, period: Period, school=None) ->
     else:
         months = _bazi_months(period, birth.tz) if system == "bazi" else _ziwei_months(period, school.ziwei.leap_month)
     when = max(period.start, birth.birth_date)
+    if system == "ziwei" and period.year and school.ziwei.daxian_age == "shisui":
+        when = _year_daxian_when(birth, period, school, when)
     base = cast(system, birth, today=when, school=school, years_ahead=0)
     label_when = period.key
     facts: list[Fact] = []
@@ -243,6 +245,20 @@ def period_chart(system: str, birth: BirthInput, period: Period, school=None) ->
     return base.model_copy(update={"facts": [target] + facts, "warnings": list(dict.fromkeys(base.warnings + warnings))})
 
 
+def _year_daxian_when(birth: BirthInput, period: Period, school, when: date) -> date:
+    """紫微指定年份＋實歲：這一年中間過國曆生日換了大限，就以生日後的大限為主，標籤加註生日前仍是上一個大限。"""
+    from fortune.chart import birthday_in, daxian_age
+    from fortune.ziwei import engine as Z
+    c = Z.cast(birth, school=school)
+    a, b = (c.current_daxian(daxian_age(birth.birth_date, d, school)) for d in (when, period.end))
+    if a is b or b is None:
+        return when
+    bd = next(d for d in (birthday_in(birth.birth_date, y) for y in (period.start.year, period.start.year + 1)) if when <= d <= period.end)
+    period.label = (period.label or "") + f"；這一年 {bd:%m/%d}（國曆生日）換大限，以新大限為主" + (
+        f"，生日前仍是上一個大限（{a.daxian[0]}–{a.daxian[1]} 歲，在{a.name}）" if a else "，生日前尚未起大限")
+    return bd
+
+
 def _whole_year(period: Period, system: str, birth: BirthInput, school) -> dict[int, list[int]]:
     """指定年份（流年）：八字從立春到下一個立春前一天、紫微從正月初一到除夕；十二個流月全看（紫微含閏月）。
     會把 period 的國曆起訖改成這一年的實際範圍，並寫好標籤。"""
@@ -260,15 +276,19 @@ def _whole_year(period: Period, system: str, birth: BirthInput, school) -> dict[
 
 def _daxian_chart(birth: BirthInput, period: Period, school) -> ChartData:
     """指定大限（紫微）：本命、大限、小限三層。以指定年份年中為「當時」找出所在的大限。"""
+    from fortune.chart import birthday_in
     from fortune.ziwei import layers as LY
     when = max(period.start, birth.birth_date)
+    if school.ziwei.daxian_age == "shisui":                    # 實歲：以那一年過完國曆生日後的大限為準
+        when = max(birthday_in(birth.birth_date, period.start.year), birth.birth_date)
     base = cast("ziwei", birth, today=when, school=school, years_ahead=0)
     add, warnings, years = LY.daxian_layers(birth, when, school)
     if not years:
         raise ValueError("；".join(warnings) or "這一年沒有大限可看")
     dx = base.fact("ziwei.daxian.current")
     ages = dx.value.split("（", 1)[-1].rstrip("）") if dx else ""
-    period.label = f"大限（{years[0]}–{years[1]} 年，{ages}）"
+    period.label = f"大限（{years[0]}–{years[1]} 年，{ages}）" + (
+        f"；實歲換限：{years[0]} 年國曆生日起進入、{years[1] + 1} 年國曆生日起換下一個大限" if school.ziwei.daxian_age == "shisui" else "")
     facts = [_clean(f, f"{period.start.year} 年") for f in base.facts if LY.keep_for("daxian", f.id)] + add
     target = Fact(id="ziwei.period.target", group="指定時段", label="指定時段", value=period.label,
                   note=f"只疊本命、大限、小限三層；小限列出這個大限十年每一年的位置",

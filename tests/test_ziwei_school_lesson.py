@@ -54,3 +54,59 @@ def test_book_notes_ch3():
     for k in ("hua.lu", "hua.quan", "hua.ke"):
         assert "使用者流派補充" in get_card(k).brief(), k
     assert "這十年最重視" in BRIGHTNESS_RULE and "小限與流年的分工" in BRIGHTNESS_RULE
+
+
+# ---- 大限用實歲（使用者流派 2026-12-13，過國曆生日換限）；合成命例 1989-12-24 女，田宅宮大限 36–45 歲
+def _zb():
+    from fortune.birth import BirthInput
+    return BirthInput(name="測試", birth_date="1989-12-24", birth_time="02:00", gender="female", place="台北")
+
+
+def test_daxian_switches_on_birthday():
+    from datetime import date
+    from fortune.chart import cast
+    before = cast("ziwei", _zb(), today=date(2025, 12, 23)).fact("ziwei.daxian.current")
+    after = cast("ziwei", _zb(), today=date(2025, 12, 24)).fact("ziwei.daxian.current")
+    assert before.value.startswith("福德宮") and "實歲 35" in before.label
+    assert after.value.startswith("田宅宮") and "實歲 36" in after.label
+    assert "實歲" in after.how
+
+
+def test_daxian_xusui_switch_still_available():
+    from datetime import date
+    from fortune.chart import cast
+    from fortune.school import resolve
+    s = resolve()
+    s = s.model_copy(update={"ziwei": s.ziwei.model_copy(update={"daxian_age": "xusui"})})
+    f = cast("ziwei", _zb(), today=date(2025, 12, 23), school=s).fact("ziwei.daxian.current")
+    assert f.value.startswith("田宅宮") and "虛歲 37" in f.label
+
+
+def test_luck_years_follow_shisui():
+    from datetime import date
+    from fortune.chart import cast
+    dx = cast("ziwei", _zb(), today=date(2026, 12, 13)).payload["luck"]["daxian"]
+    cur = next(d for d in dx if d["current"])
+    assert cur["palace"] == "田宅宮" and cur["years"] == [2025, 2034]
+    assert [x["year"] for x in cur["liunian"]] == list(range(2025, 2035))
+
+
+def test_period_daxian_and_year_labels():
+    from fortune.period import parse_period, period_chart
+    p = parse_period("daxian:2025")
+    c = period_chart("ziwei", _zb(), p)
+    assert "2025–2034" in p.label and "國曆生日起進入" in p.label
+    assert c.fact("ziwei.daxian.current").value.startswith("田宅宮")
+    xs = [f for f in c.facts if f.id.startswith("ziwei.xiaoxian.")]
+    assert xs and "虛歲" in xs[0].label                     # 小限照舊用虛歲
+
+
+def test_year_with_birthday_switch_uses_new_daxian():
+    from fortune.period import parse_period, period_chart
+    p = parse_period("year:2025")
+    c = period_chart("ziwei", _zb(), p)
+    assert "12/24（國曆生日）換大限" in p.label and "福德宮" in p.label
+    assert c.fact("ziwei.daxian.current").value.startswith("田宅宮")
+    p2 = parse_period("year:2027")                         # 整年都在同一個大限：不加註
+    period_chart("ziwei", _zb(), p2)
+    assert "換大限" not in p2.label
