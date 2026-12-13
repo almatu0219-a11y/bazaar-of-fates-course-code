@@ -7,7 +7,8 @@
 
 from __future__ import annotations
 
-from datetime import date, datetime
+import functools
+from datetime import date, datetime, timedelta, timezone
 from typing import Any, Literal
 
 from pydantic import BaseModel, Field
@@ -414,7 +415,7 @@ def ziwei_chart(birth: BirthInput, *, today: date | None = None, years_ahead: in
     from fortune.ziwei import shaji as _SJ          # 煞忌分級＋感情外來人事提醒（使用者流派・讀書筆記第四章）
     facts += [f for f in _SJ.facts(c, cur, lunar_this, school.ziwei.sihua_variant, Fact)
               if not (birth.is_company and f.id.startswith("ziwei.ganqing."))]
-    facts += _ziwei_liuyue_facts(c, cur, lunar_this, school.ziwei, today)
+    facts += _ziwei_liuyue_facts(c, cur, lunar_this, school.ziwei, today, birth.tz)
     from fortune.ziwei import health as _H          # 健康提醒（自訂流派健康表；公司盤不套用）
     facts += _H.health_facts(c, cur, lunar_this, school.ziwei.sihua_variant, company=birth.is_company,
                              next_year=(lunar_this + 1, c.current_daxian(age + 1)))   # 明年也判定（大限依明年的歲數）
@@ -597,7 +598,7 @@ def _school_info(school, system: str | None = None) -> dict[str, Any]:
 # 哪些開關會影響哪個系統的盤；換一派重排一次、把值不同的事實標出來
 _SWITCHES = {
     "bazi": [("bazi", k) for k in ("year_boundary", "month_stem_follows", "late_zi", "true_solar_time", "minggong_month", "yangren_yin_stems", "xusui_boundary", "chenggu_year")],
-    "ziwei": [("ziwei", k) for k in ("leap_month", "sihua_variant", "hour_source", "late_zi", "tianma_basis", "daxian_age")] + [("bazi", "xusui_boundary")],
+    "ziwei": [("ziwei", k) for k in ("leap_month", "sihua_variant", "hour_source", "late_zi", "tianma_basis", "daxian_age", "liuyue_stem")] + [("bazi", "xusui_boundary")],
 }
 _SWITCHES["meihua"] = [("meihua", k) for k in ("hour_source", "late_zi")]
 
@@ -740,7 +741,11 @@ def _ziwei_doujun(c, year: int, rules) -> int:
     return (yb - (int(c.lunar["month"]) - 1) + Z.BRANCHES.index(c.hour_branch)) % 12
 
 
-def _ziwei_liuyue_facts(c, cur, year: int, rules, today: date) -> list[Fact]:
+_HOW_ZW_STEM = {"jieqi": "（本流派：流月天干改照農民曆月柱，以節氣那天換干，流月命宮仍照農曆月。）",
+                "lunar_month": ""}
+
+
+def _ziwei_liuyue_facts(c, cur, year: int, rules, today: date, tz=None) -> list[Fact]:
     """紫微流月（今年農曆十二個月）：流月命宮疊流年、大限、本命，流月四化飛入的三層宮位，國曆起訖日期。"""
     from lunardate import LunarDate
     from fortune.ziwei import engine as Z
@@ -767,20 +772,29 @@ def _ziwei_liuyue_facts(c, cur, year: int, rules, today: date) -> list[Fact]:
                 value=f"{'斗君法' if rules.liuyue_method == 'doujun' else '月建法'}・正月流月命宮在{Z.BRANCHES[doujun]}",
                 note=start_note + (f"；今年有閏{_LUNAR_MONTH[leap - 1]}，依閏月設定分配日期" if leap else "") + no_dx,
                 how=_HOW_ZW_LIUYUE[rules.liuyue_method])]
+    tz = tz or timezone(timedelta(hours=8))
     for n in range(1, 13):
         b = (doujun + n - 1) % 12
-        stem = Z.STEMS[(yin_stem + n - 1) % 10]
-        mb = Z.BRANCHES[(n + 1) % 12]
-        fly = "、".join(f"{s}{h}入{where(star_branch[s])}" if s in star_branch else f"{s}{h}（盤上找不到這顆星）"
-                       for s, h in zip(Z.sihua_for(stem, rules.sihua_variant), Z.HUA_NAMES))
+        segs = ziwei_liuyue_segments(year, n, rules, tz) if rules.liuyue_stem == "jieqi" else \
+            [(a, e, Z.STEMS[(yin_stem + n - 1) % 10], Z.BRANCHES[(n + 1) % 12]) for a, e in ranges[n]]
+
+        def fly(stem: str) -> str:
+            return "、".join(f"{s}{h}入{where(star_branch[s])}" if s in star_branch else f"{s}{h}（盤上找不到這顆星）"
+                            for s, h in zip(Z.sihua_for(stem, rules.sihua_variant), Z.HUA_NAMES))
         rs = ranges[n]
         dates = "、".join(f"{a:%Y/%m/%d}–{e:%m/%d}" for a, e in rs)
         now = any(a <= today <= e for a, e in rs)
+        pillars = list(dict.fromkeys(f"{s}{br}" for _, _, s, br in segs))
+        if len(pillars) == 1:
+            hua = f"流月四化（{segs[0][2]}干）：{fly(segs[0][2])}"
+        else:                                          # 節氣落在這個農曆月中間：分段列流月四化
+            hua = "流月天干照農民曆月柱，月中換干，分段：" + "；".join(
+                f"國曆 {a:%m/%d}–{e:%m/%d}（{s}{br}）流月四化：{fly(s)}" for a, e, s, br in segs)
         out.append(Fact(
-            id=f"ziwei.liuyue.{year}.{n:02d}", group="流月", label=f"{year} 流年・農曆{_LUNAR_MONTH[n - 1]}（{stem}{mb}）",
+            id=f"ziwei.liuyue.{year}.{n:02d}", group="流月", label=f"{year} 流年・農曆{_LUNAR_MONTH[n - 1]}（{'→'.join(pillars)}）",
             value=f"流月命宮在{Z.BRANCHES[b]}＝{where(b)}",
-            note=f"國曆 {dates}；宮內主星 {'、'.join(natal_at[b].major) or '空宮'}；流月四化（{stem}干）：{fly}" + ("・本月" if now else ""),
-            how=_HOW_ZW_LIUYUE[rules.liuyue_method]))
+            note=f"國曆 {dates}；宮內主星 {'、'.join(natal_at[b].major) or '空宮'}；{hua}" + ("・本月" if now else ""),
+            how=_HOW_ZW_LIUYUE[rules.liuyue_method] + _HOW_ZW_STEM[rules.liuyue_stem]))
     return out
 
 
@@ -789,11 +803,50 @@ _HOW_LIUYUE = ("流月以「節」換月（立春寅月、驚蟄卯月…小寒�
 _MONTH_NO = "正二三四五六七八九十冬臘"
 
 
-def _bazi_month_starts(year: int, tz) -> list[datetime]:
-    """八字 year 年（立春起）十二個節月的起點，最後再加下一年立春：共 13 個時刻。"""
+def _wuhu_month_stem(year: int, idx: int) -> str:
+    """五虎遁：year 年天干起寅月，第 idx 個月（0＝寅月／正月）的天干。"""
+    from fortune.ziwei.engine import STEMS
+    return STEMS[((2 + 2 * ((year - 4) % 10 % 5)) + idx) % 10]
+
+
+def jie_month_pillar(d: date, tz) -> tuple[str, str]:
+    """農民曆月柱（以「節」換月）：回 (天干, 地支)。和八字流月同一個判法：以當天中午落在哪個節月為準。"""
+    from fortune.ziwei.engine import BRANCHES
+    noon = datetime.combine(d, datetime.min.time().replace(hour=12), tzinfo=tz)
+    for y in (d.year, d.year - 1):
+        st = _bazi_month_starts(y, tz)
+        if st[0] <= noon < st[12]:
+            i = max(k for k in range(12) if st[k] <= noon)
+            return _wuhu_month_stem(y, i), BRANCHES[(i + 2) % 12]
+    raise ValueError(f"找不到 {d} 的節月")
+
+
+def ziwei_liuyue_segments(year: int, n: int, rules, tz) -> list[tuple[date, date, str, str]]:
+    """紫微流年 year 農曆 n 月的國曆日期，依流月天干分段：[(起, 訖, 天干, 月支)]。
+    lunar_month：整月同一干（五虎遁）；jieqi：照農民曆月柱，節氣那天換干，一個農曆月可能分兩段。"""
+    from fortune.ziwei.engine import BRANCHES
+    out: list[tuple[date, date, str, str]] = []
+    for a, e in _lunar_month_ranges(year, rules.leap_month)[n]:
+        if rules.liuyue_stem == "lunar_month":
+            out.append((a, e, _wuhu_month_stem(year, n - 1), BRANCHES[(n + 1) % 12]))
+            continue
+        d = a
+        while d <= e:
+            stem, br = jie_month_pillar(d, tz)
+            if out and out[-1][2] == stem and out[-1][3] == br and out[-1][1] == d - timedelta(days=1):
+                out[-1] = (out[-1][0], d, stem, br)
+            else:
+                out.append((d, d, stem, br))
+            d += timedelta(days=1)
+    return out
+
+
+@functools.lru_cache(maxsize=256)
+def _bazi_month_starts(year: int, tz) -> tuple[datetime, ...]:
+    """八字 year 年（立春起）十二個節月的起點，最後再加下一年立春：共 13 個時刻（有快取，回 tuple 不可改）。"""
     from fortune.calendar.solar_terms import term_time
     order = ["立春", "驚蟄", "清明", "立夏", "芒種", "小暑", "立秋", "白露", "寒露", "立冬", "大雪", "小寒"]
-    return [term_time(year + (1 if t == "小寒" else 0), t, tz) for t in order] + [term_time(year + 1, "立春", tz)]
+    return tuple([term_time(year + (1 if t == "小寒" else 0), t, tz) for t in order] + [term_time(year + 1, "立春", tz)])
 
 
 def _bazi_liuyue_facts(c, birth: BirthInput, year: int, favourable: list[str], today: date) -> list[Fact]:

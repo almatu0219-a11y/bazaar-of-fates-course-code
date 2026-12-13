@@ -23,7 +23,9 @@ def test_doujun_default(mei):
     assert ly["ziwei.liuyue.2026.01"].value.startswith("流月命宮在酉＝流年田宅宮＝大限父母宮")
     assert ly["ziwei.liuyue.2026.02"].value.startswith("流月命宮在戌")                    # 每月順行一宮
     assert ly["ziwei.liuyue.2026.01"].note.startswith("國曆 2026/02/17–03/18")            # 2026 年農曆正月初一＝2/17
-    assert "（庚寅）" in ly["ziwei.liuyue.2026.01"].label and "太陽化祿入" in ly["ziwei.liuyue.2026.01"].note   # 丙年正月庚寅，庚干太陽化祿
+    # 本流派流月天干照農民曆月柱：2026/3/5 驚蟄在農曆正月中間 → 正月前段庚寅（庚干太陽化祿）、後段辛卯（辛干巨門化祿）
+    assert "（庚寅→辛卯）" in ly["ziwei.liuyue.2026.01"].label
+    assert "（庚寅）流月四化：太陽化祿入" in ly["ziwei.liuyue.2026.01"].note and "（辛卯）流月四化：巨門化祿入" in ly["ziwei.liuyue.2026.01"].note
     assert [k for k, f in ly.items() if "本月" in f.note] == ["ziwei.liuyue.2026.10"]   # 12/6 是農曆十月
 
 

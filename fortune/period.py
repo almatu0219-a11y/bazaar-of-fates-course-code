@@ -230,13 +230,23 @@ def period_chart(system: str, birth: BirthInput, period: Period, school=None) ->
             add, warn = LY.day_layers(birth, period.day, school)
             facts += add; warnings += warn
         elif not period.daily and not period.year:             # 指定年份用流年組（本命、大限、流年），不另疊流月；期間逐日時，每天的流日事實已寫明三層，不另列十二宮疊法
-            many = sum(len(ns) for ns in months.values()) > 2
+            from fortune.chart import ziwei_liuyue_segments
+            jobs = []                                          # (年, 月, 當時, 天干分段, 段標記)
             for y, ns in months.items():
                 for n in ns:
                     mid = max(_first_day_in(period, "ziwei", y), birth.birth_date)
-                    add, warn = LY.month_layers(birth, y, n, mid, school)
-                    facts += [f for f in add if not many or ".sihua." in f.id]   # 跨很多個月：只留四化落點，十二宮疊法太長
-                    warnings += warn
+                    if school.ziwei.liuyue_stem != "jieqi":
+                        jobs.append((y, n, mid, None, ""))
+                        continue
+                    segs = [s for s in ziwei_liuyue_segments(y, n, school.ziwei, birth.tz)
+                            if s[0] <= period.end and period.start <= s[1] and s[1] >= birth.birth_date]
+                    for k, s in enumerate(segs):            # 節氣落在月中：每一段天干各疊一次
+                        jobs.append((y, n, max(s[0], period.start, birth.birth_date), s, "abcd"[k] if len(segs) > 1 else ""))
+            many = len({(y, n) for y, n, *_ in jobs}) > 2         # 以農曆月數判斷；同一個月分兩段天干不算多
+            for y, n, when, seg, part in jobs:
+                add, warn = LY.month_layers(birth, y, n, when, school, seg, part)
+                facts += [f for f in add if not many or ".sihua." in f.id]   # 跨很多個月：只留四化落點，十二宮疊法太長
+                warnings += warn
         facts = [f for f in facts if LY.keep_for(period.group, f.id)]
     target = Fact(id=f"{system}.period.target", group="指定時段", label="指定時段",
                   value=period.text + (f"（{lunar_text(period.day)}）" if period.day else ""),

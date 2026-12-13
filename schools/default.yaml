@@ -19,6 +19,7 @@ ziwei:
   hour_source: true_solar
   late_zi: same_day
   tianma_basis: year_branch
+  liuyue_stem: jieqi        # 流月天干用農民曆月柱，節氣那天換干（使用者流派 2026-12-13）
   daxian_age: shisui        # 大限用實歲，過國曆生日換限（使用者流派 2026-12-13）
 meihua:
   hour_source: true_solar

@@ -59,7 +59,9 @@ def test_leap_month_follows_setting():
 def test_month_crossing_new_year_keeps_both_years():
     c = period_chart("ziwei", MEI, parse_period("2027-02"))
     ids = c.fact_ids()
-    assert {"ziwei.liuyue.2026.12", "ziwei.liuyue.2027.01", "ziwei.layer.2026.12.命宮", "ziwei.layer.2027.01.命宮"} <= ids
+    assert {"ziwei.liuyue.2026.12", "ziwei.liuyue.2027.01", "ziwei.layer.2027.01.命宮"} <= ids
+    # 本流派流月天干照農民曆月柱：2027/2/4 立春落在農曆十二月中間 → 十二月分兩段（丑月柱、寅月柱）各疊一次
+    assert {"ziwei.layer.2026.12a.命宮", "ziwei.layer.2026.12b.命宮"} <= ids
     assert not any(i.startswith("ziwei.liuyue.2027.0") and i not in ("ziwei.liuyue.2027.01",) for i in ids)
     b = period_chart("bazi", MEI, parse_period("2027-02"))
     assert {"bazi.liuyue.2026.12", "bazi.liuyue.2027.01"} <= b.fact_ids()

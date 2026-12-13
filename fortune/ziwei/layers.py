@@ -8,7 +8,7 @@
 | 流日   | 流年、流月、流日   |
 
 - 星曜位置都是本命盤排好的；「疊宮」只是同一個地支在三層各叫哪一宮。
-- 四化：本命用生年四化、大限用大限宮干、流年用年干、流月用流月干（五虎遁）、流日用萬年曆日干；小限用小限命宮的宮干（使用者流派・讀書筆記 2026-12-13）。
+- 四化：本命用生年四化、大限用大限宮干、流年用年干、流月用流月干（本流派照農民曆月柱、節氣換干；可切回五虎遁）、流日用萬年曆日干；小限用小限命宮的宮干（使用者流派・讀書筆記 2026-12-13）。
 - 祿羊陀：大限、小限、流月、流日也依各自的天干另起祿存、擎羊、陀羅（前擎羊後陀羅），和流年的流祿流羊流陀一樣只標位置。
 - 給 AI 的盤面只放那三層：不在這三層的宮位名稱與四化都不給，AI 也就不能引用。
 - 小限（通行起法）：生年地支三合定起點——寅午戌年生辰宮起、申子辰戌宮、巳酉丑未宮、亥卯未丑宮，虛歲一歲一宮，男順女逆。
@@ -123,11 +123,11 @@ def _liunian(year: int) -> Layer:
     return Layer("流年", (year - 4) % 12, Z.STEMS[(year - 4) % 10], f"{year} 年")
 
 
-def _liuyue(c, year: int, n: int, rules) -> Layer:
-    from fortune.chart import _LUNAR_MONTH, _ziwei_doujun
-    from fortune.ziwei import engine as Z
-    yin_stem = (2 + 2 * ((year - 4) % 10 % 5)) % 10
-    return Layer("流月", (_ziwei_doujun(c, year, rules) + n - 1) % 12, Z.STEMS[(yin_stem + n - 1) % 10], f"{year} 流年農曆{_LUNAR_MONTH[n - 1]}")
+def _liuyue(c, year: int, n: int, rules, stem: str | None = None, span: str = "") -> Layer:
+    """流月層：命宮照農曆月（斗君起）；天干預設五虎遁，農民曆月柱（節氣）由呼叫端給 stem。"""
+    from fortune.chart import _LUNAR_MONTH, _wuhu_month_stem, _ziwei_doujun
+    return Layer("流月", (_ziwei_doujun(c, year, rules) + n - 1) % 12, stem or _wuhu_month_stem(year, n - 1),
+                 f"{year} 流年農曆{_LUNAR_MONTH[n - 1]}{span}")
 
 
 def _lu_yang_tuo(stem: str, prefix: str) -> dict[str, str]:
@@ -146,14 +146,15 @@ def _flow_stars(year: int) -> dict[str, str]:
     return {"流祿": BRANCHES[lu], "流羊": BRANCHES[(lu + 1) % 12], "流陀": BRANCHES[(lu - 1) % 12]}
 
 
-def month_layers(birth, year: int, n: int, when: date, school) -> tuple[list[Fact], list[str]]:
-    """流月組（大限、流年、流月）。"""
+def month_layers(birth, year: int, n: int, when: date, school, seg: tuple | None = None, part: str = "") -> tuple[list[Fact], list[str]]:
+    """流月組（大限、流年、流月）。seg＝(起, 訖, 天干, 月支)：流月天干照農民曆月柱時，這個農曆月的其中一段。"""
     c, age, cur = _setup(birth, when, school)
     dx = _daxian(cur)
-    m = _liuyue(c, year, n, school.ziwei)
+    span = f"（國曆 {seg[0]:%m/%d}–{seg[1]:%m/%d}，{seg[2]}{seg[3]}月柱）" if seg and part else ""
+    m = _liuyue(c, year, n, school.ziwei, seg[2] if seg else None, span)
     layers = [m, _liunian(year)] + ([dx] if dx else [])
     notes = [] if dx else ["大限資料不足，只疊流月與流年"]
-    return layer_facts(c, layers, f"{year}.{n:02d}", school.ziwei.sihua_variant,
+    return layer_facts(c, layers, f"{year}.{n:02d}{part}", school.ziwei.sihua_variant,
                        {**_flow_stars(year), **_lu_yang_tuo(m.stem, "流月")}), notes
 
 
@@ -164,7 +165,8 @@ def day_layers(birth, day: date, school) -> tuple[list[Fact], list[str]]:
     from fortune.chart import ziwei_month_of
     c, age, cur = _setup(birth, day, school)
     ly, n = ziwei_month_of(day, school.ziwei.leap_month)
-    m = _liuyue(c, ly, n, school.ziwei)
+    from fortune.chart import jie_month_pillar
+    m = _liuyue(c, ly, n, school.ziwei, jie_month_pillar(day, birth.tz)[0] if school.ziwei.liuyue_stem == "jieqi" else None)
     lday = LunarDate.from_solar_date(day.year, day.month, day.day).day
     dp = E.day_pillar_of(datetime.combine(day, datetime.min.time()))
     d = Layer("流日", (m.life + lday - 1) % 12, dp.stem, f"{day:%Y/%m/%d}（{dp.gz}日）")

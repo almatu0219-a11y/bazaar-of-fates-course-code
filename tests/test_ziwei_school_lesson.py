@@ -201,3 +201,33 @@ def test_book_notes_ch5():
     assert any("流日陀羅" in f.note or "流日祿存" in f.note for f in add)
     for w in ("好年發力、差年守成", "挑時機", "找貴人", "子鼠"):
         assert w in BRIGHTNESS_RULE, w
+
+
+# ---- 流月天干照農民曆月柱（使用者流派 2026-12-13，節氣那天換干；流月命宮照農曆月）
+def test_jie_month_pillar_switches_on_jie_day():
+    from datetime import date
+    from fortune.chart import jie_month_pillar
+    tz = _zb().tz
+    assert jie_month_pillar(date(2027, 3, 5), tz) == ("壬", "寅")        # 丁未年寅月壬寅
+    assert jie_month_pillar(date(2027, 3, 6), tz) == ("癸", "卯")        # 驚蟄
+    assert jie_month_pillar(date(2027, 4, 5), tz) == ("甲", "辰")        # 清明
+    assert jie_month_pillar(date(2027, 1, 20), tz) == ("辛", "丑")       # 立春前仍屬丙午年丑月
+
+
+def test_liuyue_stem_switch_back_to_lunar_month():
+    from datetime import date
+    from fortune.chart import cast
+    from fortune.school import resolve
+    s = resolve()
+    s = s.model_copy(update={"ziwei": s.ziwei.model_copy(update={"liuyue_stem": "lunar_month"})})
+    f = cast("ziwei", _zb(), today=date(2027, 6, 1), school=s).fact("ziwei.liuyue.2027.01")
+    assert f.label.endswith("（壬寅）") and "分段" not in f.note
+
+
+def test_day_layer_uses_that_days_month_pillar():
+    from datetime import date
+    from fortune.school import resolve
+    from fortune.ziwei import layers as LY
+    add, _ = LY.day_layers(_zb(), date(2027, 3, 6), resolve())
+    sih = {f.id.rsplit(".", 1)[-1]: f for f in add if ".sihua." in f.id}
+    assert "癸干" in sih["流月"].label                                    # 驚蟄當天起用癸卯月柱
