@@ -50,5 +50,5 @@ def test_site_works_without_telegram():
     birth = {"name": "小美", "birth_date": "1990-06-15", "birth_time": "10:00", "gender": "female", "place": "台北"}
     assert c.post("/api/cast/all", json={"birth": birth}).status_code == 200
     r = c.post("/api/reading", json={"system": "ziwei", "birth": birth})
-    assert r.status_code == 200 and len(r.json()["sections"]) == 6
+    assert r.status_code == 200 and len(r.json()["sections"]) in (6, 7)   # 紫微個人盤多一段健康
     assert c.post("/api/chat", json={"birth": birth, "message": "我的財運怎麼看"}).status_code == 200

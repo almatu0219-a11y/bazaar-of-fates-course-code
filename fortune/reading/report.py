@@ -77,6 +77,11 @@ _TITLE_NOISE = re.compile(r"[*_`#]|^(?:[（(][一二三四五六七八九十\d]+
 def _split_by_titles(text: str, title_to_key: dict[str, str]) -> list[tuple[str, str]]:
     """依段落標題切段。模型常把標題寫成「## **財運**」「## 五、財運」「### 財運：錢好不好存」，
     去掉粗體、編號後，以段名開頭就算；段內的小標題（例如「### 盤面分析」）不是段名，留在內文。"""
+    title_to_key = dict(title_to_key)
+    for t, k in list(title_to_key.items()):                 # 學業⇄事業 互為別名（未成年段名改了，模型常照舊寫「事業」）
+        for a, b in (("學業", "事業"), ("事業", "學業")):
+            if a in t:
+                title_to_key.setdefault(t.replace(a, b), k)
     out: list[tuple[str, list[str]]] = []
     for line in text.strip().splitlines():
         m = _HEADING.match(line)
@@ -104,6 +109,8 @@ def parse_sections(text: str, dirs: list[Direction], system: str = "bazi", kind:
     titles = dict(sections)
     title_to_key = {t: k for k, t in sections}
     dmap = {d.key: d for d in dirs}
+    for k, _ in sections:                                    # 沒有方向的段（例如舊資料沒有健康段的方向）補中性空方向
+        dmap.setdefault(k, Direction(k, "", "", []))
     found: dict[str, Section] = {}
     for key, body in _split_by_titles(text, title_to_key):
         if key in found:
@@ -315,6 +322,15 @@ def mock_reading(chart: ChartData, cards: list[Card], dirs: list[Direction], per
             parts.append(sec(key,
                 f"{pname}主星{p.value}，{p.note}。{tone[d.direction]}；{'判定規則' if d.direction else '重點'}：{d.reason}。",
                 [p.id], card_for(pname, *p.value.split("、"))))
+        if "health" in titles:
+            from fortune.ziwei.health import DISCLAIMER, card_ids
+            hf = [x for x in chart.facts if x.group == "健康"]
+            told = [x for x in hf if ".alert." in x.id or ".watch." in x.id]
+            lines = [next((n for n in x.note.split("；") if n.startswith("綜合傾向")), x.value) for x in told]
+            natal = [x for x in hf if ".natal." in x.id]
+            body = ("；".join(lines) + "。" if lines else "今年與明年沒有化忌引動或煞曜觀察的健康提醒。") \
+                + (f"天生體質：{'；'.join(x.value.split('：', 1)[-1] for x in natal)}。" if natal else "") + DISCLAIMER
+            parts.append(sec("health", body, [x.id for x in hf], card_ids(hf)))
         ln = next((x for x in chart.facts if x.id.startswith("ziwei.liunian.") and "今年" in x.note), None)
         d = next(x for x in dirs if x.key == "year")
         if ln:

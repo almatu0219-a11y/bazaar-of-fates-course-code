@@ -7,7 +7,7 @@ from fortune.chart import cast
 from fortune.reading.checks import boundary_check, chart_check, citation_check
 from fortune.reading.consistency import consistency_report
 from fortune.reading.report import Reading, Section, make_reading, parse_sections
-from fortune.reading.sections import SECTIONS, directions
+from fortune.reading.sections import SECTIONS, ZIWEI_PERSON, directions
 
 TODAY = date(2026, 10, 8)
 
@@ -15,7 +15,7 @@ TODAY = date(2026, 10, 8)
 def test_offline_reading_has_six_sections_with_evidence(mei):
     for system in ("bazi", "ziwei"):
         r, chart = make_reading(system, mei, today=TODAY)
-        assert [s.key for s in r.sections] == [k for k, _ in SECTIONS]
+        assert [s.key for s in r.sections] == [k for k, _ in (ZIWEI_PERSON if system == "ziwei" else SECTIONS)]   # 紫微多一段健康（2026-12-13）
         assert all(s.evidence for s in r.sections), system
         assert all(e in chart.fact_ids() for s in r.sections for e in s.evidence)
         assert r.checks["passed"], r.checks
@@ -120,3 +120,24 @@ def test_boundary_check_negated_guarantees(mei):
 def test_consistency_offline_is_perfect(mei):
     rep = consistency_report("bazi", mei, runs=3, today=TODAY)
     assert rep["ok"] and rep["worst_score"] == 1.0
+
+
+def test_ziwei_reading_has_health_section_and_company_does_not(mei):
+    from fortune.reading.prompt import output_format
+    from fortune.reading.sections import sections_for
+    r, chart = make_reading("ziwei", mei, today=TODAY)
+    h = next(s for s in r.sections if s.key == "health")
+    assert h.title == "健康" and "以醫師檢查為準" in h.text and all(e.startswith("ziwei.health.") for e in h.evidence)
+    assert "health" not in [k for k, _ in sections_for("ziwei", "company")] and "health" not in [k for k, _ in sections_for("bazi")]
+    assert "7 段都要有" in output_format("ziwei") and "6 段都要有" in output_format("bazi")
+
+
+def test_minor_section_accepts_shiye_heading():
+    """未成年段名是「學業」，模型照舊寫「## 事業」也要認得（2026-12-13 使用者回報學業段缺漏）。"""
+    from fortune.reading.report import parse_sections
+    from fortune.reading.sections import Direction
+    text = "\n".join(f"## {t}\n內文{t}\n依據：無\n知識卡：無" for t in ("總論", "性格", "事業", "感情", "財運", "健康", "流年"))
+    secs = parse_sections(text, [Direction(k, "", "", []) for k in ("overview", "personality", "career", "love", "wealth", "health", "year")],
+                          "ziwei", minor=True)
+    career = next(s for s in secs if s.key == "career")
+    assert career.title == "學業" and career.text == "內文事業" and "缺漏" not in "".join(s.text for s in secs)

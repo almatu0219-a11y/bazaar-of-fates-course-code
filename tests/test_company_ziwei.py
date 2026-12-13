@@ -8,7 +8,7 @@ from fortune.knowledge.store import load_cards, select_cards
 from fortune.reading.persona import load_persona
 from fortune.reading.prompt import COMPANY_RULE, COMPANY_ZIWEI_RULE, system_prompt
 from fortune.reading.report import make_reading
-from fortune.reading.sections import COMPANY_SECTIONS, SECTIONS, directions, sections_for
+from fortune.reading.sections import COMPANY_SECTIONS, SECTIONS, ZIWEI_PERSON, directions, sections_for
 from fortune.ziwei.engine import PALACE_NAMES
 
 TODAY = date(2026, 12, 6)
@@ -35,7 +35,7 @@ def test_person_ziwei_unchanged(mei):
     ids = [c.id for c in select_cards(cast("ziwei", mei, today=TODAY))]
     assert not any(i.startswith("qiye.") for i in ids) and "gong.ming" in ids
     p = load_persona()
-    assert COMPANY_ZIWEI_RULE not in system_prompt(p, "ziwei") and sections_for("ziwei") == SECTIONS
+    assert COMPANY_ZIWEI_RULE not in system_prompt(p, "ziwei") and sections_for("ziwei") == ZIWEI_PERSON
     assert "通論" not in next(d for d in directions(cast("ziwei", mei, today=TODAY)) if d.key == "love").reason
 
 

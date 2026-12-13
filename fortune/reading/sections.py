@@ -27,6 +27,9 @@ SECTIONS_BY_SYSTEM["liuren"] = [("overview", "總論"), ("personality", "課體"
                                 ("love", "發端"), ("wealth", "經過"), ("year", "結果")]
 
 
+# 紫微個人盤：多一段「健康」放在流年之前（使用者 2026-12-13：解讀都要有健康）；公司盤不加（疾厄宮是內部制度）
+ZIWEI_PERSON = [s for s in SECTIONS if s[0] != "year"] + [("health", "健康"), ("year", "流年")]
+
 # 公司命盤（八字）：把公司當一個「人」看，六段換成經營角度；key 不變（畫面、查核、一致性照常運作）
 COMPANY_SECTIONS = [("overview", "總論"), ("personality", "經營體質"), ("career", "營運管理"),
                     ("love", "合作與團隊"), ("wealth", "財務"), ("year", "流年")]
@@ -67,7 +70,7 @@ def sections_for(system: str, kind: str | None = None, minor: bool = False) -> l
         return COMPANY_SECTIONS
     if kind == "question" and system == "meihua":
         return QUESTION_MEIHUA
-    secs = SECTIONS_BY_SYSTEM.get(system, SECTIONS)
+    secs = ZIWEI_PERSON if system == "ziwei" else SECTIONS_BY_SYSTEM.get(system, SECTIONS)
     return [(k, "學業" if k == "career" else t) for k, t in secs] if minor else secs
 
 
@@ -188,6 +191,9 @@ def _ziwei_directions(c: ChartData) -> list[Direction]:
         out.append(Direction(key, J.verdict(pts), f"{label}三方四正，總分 {pts:+d}：{'；'.join(why)}{note}（{J.RULE_TEXT}）".replace("+-", "−"),
                              [f"ziwei.palace.{name}", f"ziwei.sanfang.{name}"]))
     out.insert(1, Direction("personality", "平", "性格段為描述，不判吉凶（主星只談特質與需求）", ["ziwei.palace.命宮", "ziwei.soul_star"]))
+    if chart_kind(c) != "company":
+        hids = [x.id for x in c.facts if x.group == "健康"]
+        out.append(Direction("health", "平", "健康段為描述，不判吉凶：照程式的健康提醒（綜合傾向、對象、等級）與天生體質寫", hids))
     ln = next((x for x in c.facts if x.id.startswith("ziwei.liunian.") and "今年" in x.note), None)
     if ln:
         year = int(ln.id.rsplit(".", 1)[-1])

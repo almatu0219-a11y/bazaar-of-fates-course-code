@@ -215,7 +215,7 @@ def test_tendency_gives_part_kind_and_degree(zw):
     assert "程度：要認真防範" in alert                                                    # 重點關注
     watch = h["ziwei.health.watch.2026.交友宮"].note
     assert watch.startswith("綜合傾向（程式判定）") and "程度：輕微" in watch
-    assert "類型偏向外傷類：刀割、金屬、車禍碰撞或手術（其次：" in watch    # 流年擎羊同宮＋火星、七殺、地空：擎羊為主，其他列其次
+    assert "類型偏向外傷類：刀割、金屬、車禍碰撞或需要外科處理（其次：" in watch    # 流年擎羊同宮＋火星、七殺、地空：擎羊為主，其他列其次
 
 
 def test_tendency_kinds_and_degrees():

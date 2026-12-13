@@ -12,7 +12,7 @@ from fortune.knowledge.store import load_cards, select_cards
 from fortune.reading.persona import load_persona
 from fortune.reading.prompt import COMPANY_RULE, system_prompt
 from fortune.reading.report import make_reading
-from fortune.reading.sections import COMPANY_SECTIONS, SECTIONS, directions, sections_for
+from fortune.reading.sections import COMPANY_SECTIONS, SECTIONS, ZIWEI_PERSON, directions, sections_for
 
 TODAY = date(2026, 12, 6)
 CO = {"kind": "company", "name": "測試公司", "birth_date": "2015-03-02", "shichen": "巳", "gender": "male", "place": "台北"}
@@ -49,7 +49,7 @@ def test_person_charts_unchanged(mei):
     persona = load_persona()
     assert system_prompt(persona, "bazi") == system_prompt(persona, "bazi", "person")
     assert COMPANY_RULE not in system_prompt(persona, "bazi") and COMPANY_RULE in system_prompt(persona, "bazi", "company")
-    assert sections_for("bazi") == SECTIONS and sections_for("ziwei") == SECTIONS and sections_for("meihua", "company") != COMPANY_SECTIONS
+    assert sections_for("bazi") == SECTIONS and sections_for("ziwei") == ZIWEI_PERSON and sections_for("meihua", "company") != COMPANY_SECTIONS
     c = cast("bazi", mei, today=TODAY)
     assert not any(x.id.startswith("qiye.") for x in select_cards(c))         # 個人盤挑不到公司卡
     assert "通論" in next(d for d in directions(c) if d.key == "love").reason
