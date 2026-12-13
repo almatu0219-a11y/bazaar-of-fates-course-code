@@ -401,7 +401,7 @@ def _chat_system(sess: dict[str, Any], persona) -> tuple[str, str]:
     if "ziwei" in sess["charts"]:                         # 紫微三層疊宮：依問題時間範圍四組選一
         fixed += ("\n- 紫微每次只疊三層，依問題的時間範圍選一組：問大限（十年）看本命、大限、小限（recast_daxian）；問流年看本命、大限、流年"
                   "（盤面事實與 recast_year）；問某月看大限、流年、流月；問某天看流年、流月、流日（recast_date）。"
-                  "回答時只用那一組三層的宮位名稱與四化，不可混用其他層；小限沒有四化。")
+                  "回答時只用那一組三層的宮位名稱與四化，不可混用其他層；小限四化依小限命宮宮干，照工具結果寫，不要自己推算。")
     if "bazi" in sess["charts"]:                          # 八字看盤固定順序（使用者指定：旺衰優先）
         from fortune.reading.prompt import BAZI_ORDER_RULE
         fixed += "\n" + BAZI_ORDER_RULE.rstrip("\n")

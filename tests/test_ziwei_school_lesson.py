@@ -110,3 +110,21 @@ def test_year_with_birthday_switch_uses_new_daxian():
     p2 = parse_period("year:2027")                         # 整年都在同一個大限：不加註
     period_chart("ziwei", _zb(), p2)
     assert "換大限" not in p2.label
+
+
+def test_xiaoxian_sihua_and_lu_yang_tuo():
+    from fortune.period import parse_period, period_chart
+    c = period_chart("ziwei", _zb(), parse_period("daxian:2027"))
+    x = c.fact("ziwei.xiaoxian.2025")
+    assert x.value.startswith("小限命宮在未")
+    # 1989 己年：未宮宮干辛 → 巨門祿、太陽權、文曲科、文昌忌；辛祿存在酉、擎羊戌、陀羅申
+    assert "小限四化（辛干）：巨門化祿" in x.note and "文昌化忌" in x.note
+    assert "小限祿存在酉、小限擎羊在戌、小限陀羅在申" in x.note
+    assert any("大限祿存" in f.note for f in c.facts if f.group == "三層疊宮")
+
+
+def test_book_notes_ch4_compatible():
+    from fortune.knowledge.store import get_card
+    for k in ("star.qingyang", "star.huoxing", "star.lingxing"):
+        assert "使用者流派補充" in get_card(k).brief(), k
+    assert "剋夫" in BRIGHTNESS_RULE and "命理是推演" in BRIGHTNESS_RULE and "空宮只有煞星" in BRIGHTNESS_RULE

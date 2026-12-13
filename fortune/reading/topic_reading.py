@@ -124,7 +124,7 @@ def _time_rule(system: str, period: Period | None) -> str:
         zw = LY.rule_text(period.group) + (P._OVERLAY_RULE.replace("今年", "這一年") if period.group == "liunian" else "")
     if period.daxian:
         return zw + ("- 指定的是一個大限（十年）：依大限十二宮疊本命、大限四化與生年四化；小限只用來指出十年裡哪幾年特別被引動，"
-                     "小限沒有四化，不要自己替小限起四化。\n")
+                     "小限四化照盤面小限事實寫（依小限命宮宮干），不要自己推算。\n")
     if period.year:
         return zw + ("- 指定的是一個流年（盤面事實的「指定時段」寫明國曆起訖）。八字的十二個流月已算好，點出較順與要留意的月份並寫出國曆起訖；"
                      "紫微這次不談流月、流日。\n") if system == "bazi" else zw + "- 指定的是一個流年（盤面事實的「指定時段」寫明國曆起訖）；紫微這次不談流月、流日。\n"
