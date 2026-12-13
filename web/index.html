@@ -220,6 +220,9 @@
             <small class="hint">31 天以內逐日看，超過逐月看，最長 12 個月</small>
           </span>
           <select name="period_daxian" id="period-daxian" hidden title="紫微大限只疊本命、大限、小限三層"></select>
+          <!-- 只看時段變化（使用者 2026-12-13）：主題解讀不寫天生底子與大環境，只寫時間點的變化與建議；選月份、日期、期間時預設勾 -->
+          <label id="brief-label" hidden title="不另外寫天生底子和這十年大環境，只寫這段時間的變化與具體建議（排盤與判斷根據不變，只是少寫兩段、比較省）">
+            <input type="checkbox" id="brief-check"> 只看時段變化</label>
         </div>
         <input name="focus" autocomplete="off" placeholder="想問的重點（可留空），例：今年換工作合適嗎？">
         <!-- 現況背景（使用者 2026-12-11 選 A）：選填、預設不帶；大事紀不送 AI -->

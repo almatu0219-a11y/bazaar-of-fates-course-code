@@ -27,6 +27,11 @@ from fortune.reading.sections import chart_kind
 
 NO_JUDGE = "這一段不判吉凶：照盤面事實說明哪裡要留意、哪裡可以把握"
 LENGTH = {"base": "400–600", "decade": "300–500", "timing": "500–800", "advice": "300–500"}
+BRIEF_TIMING = "800–1200"          # 只看時段變化：時間點這段寫長一點
+BRIEF_RULE = ("- 這次只看時段變化：不要另外談天生的個性、底子或這十年的大環境；需要時只用一兩句帶出背景，"
+              "把篇幅放在指定時間裡哪些日子（月份、年份）要留意、可以把握，以及為什麼，日期照事實寫。"
+              "說「為什麼」時，要依疊宮、飛化（誰飛忌進來、飛忌到哪裡）或十神與合沖的事實，說明變化是從哪一方面引起或牽動的"
+              "（例如工作、另一半、家人、朋友合夥、健康）；盤面沒有這種線索就不要自己推測原因。\n")
 
 TOPIC_LOOK = {
     "career": {"ziwei": "官祿宮為主，搭配三方四正的命宮、財帛宮、遷移宮",
@@ -88,10 +93,13 @@ def _timing_title(period: Period | None) -> str:
     return "這一天的變化" if period.day else "這個月的變化"
 
 
-def sections(system: str, period: Period | None, kind: str | None = "person") -> list[tuple[str, str]]:
+def sections(system: str, period: Period | None, kind: str | None = "person", brief: bool = False) -> list[tuple[str, str]]:
+    """brief（使用者 2026-12-13「只看時段變化」）：不寫天生底子與大環境，只寫時間點的變化與建議。"""
     group = period.group if period is not None else "liunian"
     timing = ("timing", _timing_title(period))
     advice = ("advice", "經營建議" if kind == "company" else "具體建議")
+    if brief:
+        return [timing, advice]
     if system == "ziwei" and group in ("liuyue", "liuri"):      # 紫微流月、流日組沒有本命層：不談天生底子
         return [("decade", "這段時間的大背景"), timing, advice]
     decade = ("decade", "這個大限的大環境" if period is not None and period.daxian else "這十年的大環境")
@@ -125,9 +133,9 @@ def _time_rule(system: str, period: Period | None) -> str:
                  "流日的算法：八字是那一天的日柱；紫微照文墨天機的取法，程式已算好，不要自己推算。\n")
 
 
-def output_format(system: str, period: Period | None, kind: str | None = "person") -> str:
-    secs = sections(system, period, kind)
-    body = "\n\n".join(f"## {t}\n（內文 {LENGTH[k]} 字：{SECTION_JOB[k]}）\n依據：事實id, 事實id, ...\n知識卡：卡id, 卡id（沒有就寫「無」）"
+def output_format(system: str, period: Period | None, kind: str | None = "person", brief: bool = False) -> str:
+    secs = sections(system, period, kind, brief)
+    body = "\n\n".join(f"## {t}\n（內文 {BRIEF_TIMING if brief and k == 'timing' else LENGTH[k]} 字：{SECTION_JOB[k]}）\n依據：事實id, 事實id, ...\n知識卡：卡id, 卡id（沒有就寫「無」）"
                        for k, t in secs)
     return f"""輸出格式（嚴格遵守，{len(secs)} 段都要有，段名照下面一字不改，順序固定，不加其他標題）：
 
@@ -141,7 +149,7 @@ def _company_rules(system: str) -> str:
     return P.company_rule(system) + "\n" + P.COMPANY_ADVICE_RULE + "\n"
 
 
-def system_prompt(persona: Persona, system: str, topic: str, period: Period | None, kind: str | None = "person") -> str:
+def system_prompt(persona: Persona, system: str, topic: str, period: Period | None, kind: str | None = "person", brief: bool = False) -> str:
     rules = "\n".join(f"- {r}" for r in persona.tone_rules) or "- 只根據提供的事實與知識卡說話"
     avoid = persona.avoid({"醫療": "醫療診斷", "投資": "投資標的或進出時機", "法律": "法律結論", "生死": "壽命生死"})
     name = topic_names(kind)[topic]
@@ -158,10 +166,10 @@ def system_prompt(persona: Persona, system: str, topic: str, period: Period | No
 - 資料不足（時辰不明、性別未填）時，相關判斷要明說「資料不足」，不要補猜。
 - 這是「{name}」專題解讀：整篇只談{name}。其他方面（例如家庭、健康、錢）只有在直接影響{name}時才一兩句帶過，不要另外展開。
 - 看盤重點：{_look(kind)[topic][system]}。
-{STUDY_NOTE if topic == "study" else ""}{company}{_time_rule(system, period)}{zw}{P.depth_rule(system)}- 盤面事實末尾列出的「流派歧見」是換一派會得到的不同結果；提到那些格子時要說明本盤依哪一派，不可自行換派。
+{STUDY_NOTE if topic == "study" else ""}{company}{BRIEF_RULE if brief else ""}{_time_rule(system, period)}{zw}{P.depth_rule(system)}- 盤面事實末尾列出的「流派歧見」是換一派會得到的不同結果；提到那些格子時要說明本盤依哪一派，不可自行換派。
 - 用繁體中文，口語但不輕浮，每段獨立成文。
 
-{output_format(system, period, kind)}"""
+{output_format(system, period, kind, brief)}"""
 
 
 def _when_text(chart: ChartData, period: Period | None) -> str:
@@ -171,9 +179,9 @@ def _when_text(chart: ChartData, period: Period | None) -> str:
     return f"整體（一生＋今年{' ' + ln.id.rsplit('.', 1)[-1] + ' 年' if ln else ''}）"
 
 
-def user_prompt(chart: ChartData, topic: str, period: Period | None, cards: list[Card], focus: str | None) -> str:
+def user_prompt(chart: ChartData, topic: str, period: Period | None, cards: list[Card], focus: str | None, brief: bool = False) -> str:
     kind = chart_kind(chart)
-    secs = sections(chart.system, period, kind)
+    secs = sections(chart.system, period, kind, brief)
     kp = topic_block(chart, topic, secs, period)
     kp_text = f"\n=== 各段必寫重點（程式依重要性排好；每段先把這些逐條寫透）===\n{kp}\n" if kp else ""
     cards_text = "\n\n".join(c.brief() for c in cards) or "（無）"
@@ -194,10 +202,10 @@ def user_prompt(chart: ChartData, topic: str, period: Period | None, cards: list
 
 
 # ---------------------------------------------------------------- 解析
-def parse(text: str, system: str, period: Period | None, kind: str | None = "person"):
+def parse(text: str, system: str, period: Period | None, kind: str | None = "person", brief: bool = False):
     from fortune.reading.report import Section, _split_by_titles
     from fortune.reading.report import split_ids as split
-    secs = sections(system, period, kind)
+    secs = sections(system, period, kind, brief)
     found: dict[str, Any] = {}
     for key, body in _split_by_titles(text, {t: k for k, t in secs}):
         if key in found:
@@ -214,7 +222,7 @@ def parse(text: str, system: str, period: Period | None, kind: str | None = "per
 
 
 # ---------------------------------------------------------------- 離線示範
-def mock_text(chart: ChartData, topic: str, period: Period | None, persona: Persona) -> str:
+def mock_text(chart: ChartData, topic: str, period: Period | None, persona: Persona, brief: bool = False) -> str:
     from fortune.reading.keypoints import topic_points
     try:
         pts = topic_points(chart, topic, period)
@@ -224,7 +232,7 @@ def mock_text(chart: ChartData, topic: str, period: Period | None, persona: Pers
     kind = chart_kind(chart)
     name = topic_names(kind)[topic]
     out = [f"（離線示範・{name}專題・{persona.name}）\n"]
-    for k, t in sections(chart.system, period, kind):
+    for k, t in sections(chart.system, period, kind, brief):
         cited = lambda p: [i.strip() for m in re.findall(r"（事實：(.*?)）$", p) for i in m.split(",") if i.strip() in have]  # noqa: E731
         lines = [p for p in (pts.get(k) or []) if cited(p)]         # 和 topic_block 一樣：事實已被篩掉的重點不用
         ids = [i for p in lines for i in cited(p)]
@@ -236,7 +244,7 @@ def mock_text(chart: ChartData, topic: str, period: Period | None, persona: Pers
 
 
 # ---------------------------------------------------------------- 流程
-def _prepare(system: str, birth: BirthInput, topic: str, period_s: str | None, focus, today: date | None, school):
+def _prepare(system: str, birth: BirthInput, topic: str, period_s: str | None, focus, today: date | None, school, brief: bool = False):
     from fortune.ziwei.layers import filter_chart
     check_topic(system, topic, birth.kind, period_s)
     period = parse_period(period_s, birth) if period_s else None
@@ -244,12 +252,12 @@ def _prepare(system: str, birth: BirthInput, topic: str, period_s: str | None, f
         filter_chart(cast(system, birth, today=today, school=school), "liunian")
     cards = select_cards(chart)
     persona = load_persona()
-    sp = system_prompt(persona, system, topic, period, chart_kind(chart))
-    fallback = lambda: mock_text(chart, topic, period, persona)  # noqa: E731
-    return chart, period, cards, persona, sp, user_prompt(chart, topic, period, cards, focus), fallback
+    sp = system_prompt(persona, system, topic, period, chart_kind(chart), brief)
+    fallback = lambda: mock_text(chart, topic, period, persona, brief)  # noqa: E731
+    return chart, period, cards, persona, sp, user_prompt(chart, topic, period, cards, focus, brief), fallback
 
 
-def _finish(chart: ChartData, topic: str, period: Period | None, persona, res: llm.LLMResult):
+def _finish(chart: ChartData, topic: str, period: Period | None, persona, res: llm.LLMResult, brief: bool = False):
     from fortune.config import get_settings
     from fortune.reading.checks import run_checks
     from fortune.reading.report import Reading, attach_evidence
@@ -257,11 +265,11 @@ def _finish(chart: ChartData, topic: str, period: Period | None, persona, res: l
     kind = chart_kind(chart)
     name = topic_names(kind)[topic]
     r = Reading(system=chart.system, system_zh=f"{chart.system_zh}・{name}專題", subject=chart.subject, persona=persona.name,
-                sections=parse(res.text, chart.system, period, kind), disclaimer=persona.disclaimer, raw_text=res.text,
+                sections=parse(res.text, chart.system, period, kind, brief), disclaimer=persona.disclaimer, raw_text=res.text,
                 cost_usd=res.cost_usd, backend=res.backend, model=res.model, byok=res.byok,
                 usage={"input_tokens": res.input_tokens, "output_tokens": res.output_tokens, "cache_read_tokens": res.cache_read_tokens},
                 warnings=list(chart.warnings), period=period.key if period else "",
-                period_text=f"{name}・{_when_text(chart, period)}", topic=topic)
+                period_text=f"{name}・{_when_text(chart, period)}{'・只看變化' if brief else ''}", topic=topic)
     if res.truncated:
         r.warnings = r.warnings + [f"模型輸出達 token 上限被截斷（已重試一次），缺漏段落請提高 READING_MAX_TOKENS（目前 {get_settings().reading_max_tokens}）"]
     elif res.retried:
@@ -273,25 +281,27 @@ def _finish(chart: ChartData, topic: str, period: Period | None, persona, res: l
 
 
 def make_topic_reading(system: str, birth: BirthInput, topic: str, *, period: str | None = None, focus: str | None = None,
-                       today: date | None = None, school=None, situation: str | None = None) -> tuple[Any, ChartData]:
+                       today: date | None = None, school=None, situation: str | None = None, brief: bool = False) -> tuple[Any, ChartData]:
     from fortune.reading.report import with_situation
     if system == "hecan":
-        return make_topic_hecan(birth, topic, period=period, focus=focus, today=today, school=school, situation=situation)
-    chart, per, cards, persona, sp, up, fallback = _prepare(system, birth, topic, period, focus, today, school)
+        return make_topic_hecan(birth, topic, period=period, focus=focus, today=today, school=school, situation=situation, brief=brief)
+    chart, per, cards, persona, sp, up, fallback = _prepare(system, birth, topic, period, focus, today, school, brief)
     res = llm.complete(sp, up + P.situation_block(situation), fallback=fallback)
-    return with_situation(_finish(chart, topic, per, persona, res), situation), chart
+    return with_situation(_finish(chart, topic, per, persona, res, brief), situation), chart
 
 
 def stream_topic_reading(system: str, birth: BirthInput, topic: str, *, period: str | None = None, focus: str | None = None,
-                         today: date | None = None, school=None, provider=None, situation: str | None = None) -> Iterator[Any]:
+                         today: date | None = None, school=None, provider=None, situation: str | None = None,
+                         brief: bool = False) -> Iterator[Any]:
     from fortune.reading.report import with_situation
     if system == "hecan":
-        yield from stream_topic_hecan(birth, topic, period=period, focus=focus, today=today, school=school, provider=provider, situation=situation)
+        yield from stream_topic_hecan(birth, topic, period=period, focus=focus, today=today, school=school, provider=provider,
+                                      situation=situation, brief=brief)
         return
-    chart, per, cards, persona, sp, up, fallback = _prepare(system, birth, topic, period, focus, today, school)
+    chart, per, cards, persona, sp, up, fallback = _prepare(system, birth, topic, period, focus, today, school, brief)
     for item in llm.stream(sp, up + P.situation_block(situation), fallback=fallback, provider=provider):
         if isinstance(item, llm.LLMResult):
-            yield with_situation(_finish(chart, topic, per, persona, item), situation), chart
+            yield with_situation(_finish(chart, topic, per, persona, item, brief), situation), chart
         else:
             yield item
 
@@ -300,16 +310,17 @@ def stream_topic_reading(system: str, birth: BirthInput, topic: str, *, period: 
 HECAN_TOPIC_LEN = {"bazi": "250–400", "ziwei": "250–400", "hecan": "150–250"}
 
 
-def _hecan_format(secs: list[tuple[str, str]]) -> str:
+def _hecan_format(secs: list[tuple[str, str]], brief: bool = False) -> str:
     out = []
     for k, t in secs:
         if k == "advice":
             out.append(f"## {t}\n### 合參\n（內文 300–500 字：綜合兩個系統，整理出 3～5 條做得到的建議：做什麼、什麼時候、怎麼做）\n"
                        "依據：事實id, ...（兩邊都可）\n知識卡：卡id, 卡id（沒有就寫「無」）")
             continue
+        n = "400–600" if brief else None                   # 只看時段變化：兩邊各寫長一點
         out.append(f"## {t}\n（這一段談：{SECTION_JOB[k]}）\n"
-                   f"### 八字看法\n（{HECAN_TOPIC_LEN['bazi']} 字）\n依據：bazi.開頭的事實id, ...\n"
-                   f"### 紫微看法\n（{HECAN_TOPIC_LEN['ziwei']} 字）\n依據：ziwei.開頭的事實id, ...\n"
+                   f"### 八字看法\n（{n or HECAN_TOPIC_LEN['bazi']} 字）\n依據：bazi.開頭的事實id, ...\n"
+                   f"### 紫微看法\n（{n or HECAN_TOPIC_LEN['ziwei']} 字）\n依據：ziwei.開頭的事實id, ...\n"
                    f"### 合參\n（{HECAN_TOPIC_LEN['hecan']} 字：兩邊哪裡相同、哪裡不同）\n依據：事實id, ...（兩邊都可）\n"
                    "知識卡：卡id, 卡id（沒有就寫「無」）")
     body = "\n\n".join(out)
@@ -319,7 +330,7 @@ def _hecan_format(secs: list[tuple[str, str]]) -> str:
 """
 
 
-def hecan_system_prompt(persona: Persona, topic: str, period: Period | None, kind: str | None = "person") -> str:
+def hecan_system_prompt(persona: Persona, topic: str, period: Period | None, kind: str | None = "person", brief: bool = False) -> str:
     from fortune.reading import hecan as H
     from fortune.reading.keypoints import KEYPOINT_RULE
     rules = "\n".join(f"- {r}" for r in persona.tone_rules) or "- 只根據提供的事實與知識卡說話"
@@ -337,11 +348,11 @@ def hecan_system_prompt(persona: Persona, topic: str, period: Period | None, kin
 - 資料不足（時辰不明、性別未填）時，相關判斷要明說「資料不足」，不要補猜。
 - 這是「{name}」專題的八字＋紫微合參：整篇只談{name}。其他方面只有在直接影響{name}時才一兩句帶過，不要另外展開。
 - 看盤重點：八字看{look['bazi']}；紫微看{look['ziwei']}。
-{STUDY_NOTE if topic == "study" else ""}{company}{H.HECAN_RULE.replace("{JUDGE}", H.HECAN_NEUTRAL)}- 「具體建議」（公司是「經營建議」）只有「合參」一小段，綜合兩邊寫建議。
+{STUDY_NOTE if topic == "study" else ""}{company}{BRIEF_RULE if brief else ""}{H.HECAN_RULE.replace("{JUDGE}", H.HECAN_NEUTRAL)}- 「具體建議」（公司是「經營建議」）只有「合參」一小段，綜合兩邊寫建議。
 {_time_rule("bazi", period)}{_time_rule("ziwei", period)}{P.BRIGHTNESS_RULE}{P._DEPTH_RULE["bazi"]}{P._DEPTH_RULE["ziwei"]}{KEYPOINT_RULE}- 盤面事實末尾列出的「流派歧見」是換一派會得到的不同結果；提到那些格子時要說明本盤依哪一派，不可自行換派。
 {P.PLAIN_RULE}- 用繁體中文，口語但不輕浮，每段獨立成文。
 
-{_hecan_format(sections("hecan", period, kind))}"""
+{_hecan_format(sections("hecan", period, kind, brief), brief)}"""
 
 
 def _hecan_when(bz: ChartData, period: Period | None) -> str:
@@ -351,9 +362,9 @@ def _hecan_when(bz: ChartData, period: Period | None) -> str:
 
 
 def hecan_user_prompt(bz: ChartData, zw: ChartData, topic: str, period: Period | None, pz: Period | None,
-                      cards: list[Card], focus: str | None) -> str:
+                      cards: list[Card], focus: str | None, brief: bool = False) -> str:
     kind = chart_kind(bz)
-    secs = sections("hecan", period, kind)
+    secs = sections("hecan", period, kind, brief)
     kp = "\n".join(x for x in (topic_block(bz, topic, secs, period, "・八字看法"), topic_block(zw, topic, secs, pz, "・紫微看法")) if x)
     kp_text = f"\n=== 各段必寫重點（程式依重要性排好；八字看法、紫微看法各自先把這些逐條寫透）===\n{kp}\n" if kp else ""
     cards_text = "\n\n".join(c.brief() for c in cards) or "（無）"
@@ -376,11 +387,11 @@ def hecan_user_prompt(bz: ChartData, zw: ChartData, topic: str, period: Period |
 請依格式輸出「{topic_names(kind)[topic]}」專題的合參解讀。"""
 
 
-def parse_hecan(text: str, period: Period | None, kind: str | None = "person"):
+def parse_hecan(text: str, period: Period | None, kind: str | None = "person", brief: bool = False):
     from fortune.reading import hecan as H
     from fortune.reading.report import Section, _split_by_titles
     from fortune.reading.report import split_ids as split
-    secs = sections("hecan", period, kind)
+    secs = sections("hecan", period, kind, brief)
     title_of = dict(H.PARTS)
     found: dict[str, Any] = {}
     for key, body in _split_by_titles(text, {t: k for k, t in secs}):
@@ -431,7 +442,8 @@ def _hecan_section(key: str, title: str, parts: list[dict], cards: list[str]):
                    evidence=list(dict.fromkeys(e for p in parts for e in p["evidence"])), cards=cards, parts=parts)
 
 
-def hecan_mock_text(bz: ChartData, zw: ChartData, topic: str, period: Period | None, pz: Period | None, persona: Persona) -> str:
+def hecan_mock_text(bz: ChartData, zw: ChartData, topic: str, period: Period | None, pz: Period | None, persona: Persona,
+                    brief: bool = False) -> str:
     from fortune.reading.keypoints import topic_points
     kind = chart_kind(bz)
 
@@ -447,7 +459,7 @@ def hecan_mock_text(bz: ChartData, zw: ChartData, topic: str, period: Period | N
         return "；".join(re.sub(r"（事實：.*?）$", "", p) for p in pts[:3]) or "照盤面事實整理重點。", ids
 
     out = [f"（離線示範合參・{topic_names(kind)[topic]}專題・{persona.name}）\n"]
-    for k, t in sections("hecan", period, kind):
+    for k, t in sections("hecan", period, kind, brief):
         if k == "advice":
             out.append(f"## {t}\n### 合參\n依前面幾段，在較順的時候推動重要的事，要留意的時候放慢腳步、多做準備。\n"
                        f"依據：{bz.facts[0].id}, {zw.facts[0].id}\n知識卡：無\n")
@@ -459,7 +471,7 @@ def hecan_mock_text(bz: ChartData, zw: ChartData, topic: str, period: Period | N
     return "\n".join(out)
 
 
-def _prepare_hecan(birth: BirthInput, topic: str, period_s: str | None, focus, today: date | None, school):
+def _prepare_hecan(birth: BirthInput, topic: str, period_s: str | None, focus, today: date | None, school, brief: bool = False):
     from fortune.reading.hecan import HecanNeedsTime
     from fortune.ziwei.engine import NeedsBirthTime
     from fortune.ziwei.layers import filter_chart
@@ -475,24 +487,24 @@ def _prepare_hecan(birth: BirthInput, topic: str, period_s: str | None, focus, t
     cards = list({c.id: c for c in select_cards(bz) + select_cards(zw)}.values())
     persona = load_persona()
     kind = chart_kind(bz)
-    sp = hecan_system_prompt(persona, topic, pb, kind)
-    up = hecan_user_prompt(bz, zw, topic, pb, pz, cards, focus)
-    fallback = lambda: hecan_mock_text(bz, zw, topic, pb, pz, persona)  # noqa: E731
+    sp = hecan_system_prompt(persona, topic, pb, kind, brief)
+    up = hecan_user_prompt(bz, zw, topic, pb, pz, cards, focus, brief)
+    fallback = lambda: hecan_mock_text(bz, zw, topic, pb, pz, persona, brief)  # noqa: E731
     return bz, zw, pb, persona, sp, up, fallback
 
 
-def _finish_hecan(bz: ChartData, zw: ChartData, topic: str, period: Period | None, persona, res: llm.LLMResult):
+def _finish_hecan(bz: ChartData, zw: ChartData, topic: str, period: Period | None, persona, res: llm.LLMResult, brief: bool = False):
     from fortune.reading.checks import hecan_checks
     from fortune.reading.hecan import SYSTEM, SYSTEM_ZH, max_tokens
     from fortune.reading.report import Reading, attach_evidence
     kind = chart_kind(bz)
     name = topic_names(kind)[topic]
     r = Reading(system=SYSTEM, system_zh=f"{SYSTEM_ZH}・{name}專題", subject=bz.subject, persona=persona.name,
-                sections=parse_hecan(res.text, period, kind), disclaimer=persona.disclaimer, raw_text=res.text,
+                sections=parse_hecan(res.text, period, kind, brief), disclaimer=persona.disclaimer, raw_text=res.text,
                 cost_usd=res.cost_usd, backend=res.backend, model=res.model, byok=res.byok,
                 usage={"input_tokens": res.input_tokens, "output_tokens": res.output_tokens, "cache_read_tokens": res.cache_read_tokens},
                 warnings=list(dict.fromkeys(bz.warnings + zw.warnings)), period=period.key if period else "",
-                period_text=f"{name}・{_hecan_when(bz, period)}", topic=topic)
+                period_text=f"{name}・{_hecan_when(bz, period)}{'・只看變化' if brief else ''}", topic=topic)
     if res.truncated:
         r.warnings = r.warnings + [f"模型輸出達 token 上限被截斷（已重試一次），合參的上限是 {max_tokens()}"]
     elif res.retried:
@@ -502,21 +514,22 @@ def _finish_hecan(bz: ChartData, zw: ChartData, topic: str, period: Period | Non
 
 
 def make_topic_hecan(birth: BirthInput, topic: str, *, period: str | None = None, focus: str | None = None,
-                     today: date | None = None, school=None, situation: str | None = None) -> tuple[Any, ChartData]:
+                     today: date | None = None, school=None, situation: str | None = None, brief: bool = False) -> tuple[Any, ChartData]:
     from fortune.reading.hecan import max_tokens
     from fortune.reading.report import with_situation
-    bz, zw, pb, persona, sp, up, fallback = _prepare_hecan(birth, topic, period, focus, today, school)
+    bz, zw, pb, persona, sp, up, fallback = _prepare_hecan(birth, topic, period, focus, today, school, brief)
     res = llm.complete(sp, up + P.situation_block(situation), fallback=fallback, max_tokens=max_tokens())
-    return with_situation(_finish_hecan(bz, zw, topic, pb, persona, res), situation), zw
+    return with_situation(_finish_hecan(bz, zw, topic, pb, persona, res, brief), situation), zw
 
 
 def stream_topic_hecan(birth: BirthInput, topic: str, *, period: str | None = None, focus: str | None = None,
-                       today: date | None = None, school=None, provider=None, situation: str | None = None) -> Iterator[Any]:
+                       today: date | None = None, school=None, provider=None, situation: str | None = None,
+                       brief: bool = False) -> Iterator[Any]:
     from fortune.reading.hecan import max_tokens
     from fortune.reading.report import with_situation
-    bz, zw, pb, persona, sp, up, fallback = _prepare_hecan(birth, topic, period, focus, today, school)
+    bz, zw, pb, persona, sp, up, fallback = _prepare_hecan(birth, topic, period, focus, today, school, brief)
     for item in llm.stream(sp, up + P.situation_block(situation), fallback=fallback, max_tokens=max_tokens(), provider=provider):
         if isinstance(item, llm.LLMResult):
-            yield with_situation(_finish_hecan(bz, zw, topic, pb, persona, item), situation), zw
+            yield with_situation(_finish_hecan(bz, zw, topic, pb, persona, item, brief), situation), zw
         else:
             yield item

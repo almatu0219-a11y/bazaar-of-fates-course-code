@@ -1519,6 +1519,7 @@ function deepenFor(reading) {
       onclick: () => {
         $('#topic-select').value = topic;
         $('#period-mode').value = '';
+        $('#brief-check').checked = false;              // 深入這一段：寫完整四段
         updatePeriodRow();
         $('#reading-form').scrollIntoView({ behavior: 'smooth', block: 'start' });
         requestReading(state.readingFocus);
@@ -1598,6 +1599,7 @@ function updatePeriodRow() {
   if (hecan && !topicSel.value) mode.value = '';
   const ok = TOPIC_SYSTEMS.includes(sys);
   const m = ok ? mode.value : '';
+  $('#brief-label').hidden = !ok || !topicSel.value || m === 'daxian';   // 只看時段變化：主題解讀才有（大限另有寫法）
   dxSel.hidden = m !== 'daxian';
   input.hidden = !m || m === 'daxian';
   $('#period-span').hidden = m !== 'span';
@@ -1658,6 +1660,7 @@ async function requestReading(focus) {
   if (period) body.period = period;
   const topic = TOPIC_SYSTEMS.includes(state.readingSystem) ? $('#topic-select').value : '';
   if (topic) body.topic = topic;
+  if (topic && !$('#brief-label').hidden && $('#brief-check').checked) body.brief = true;
   const situation = situationFor('#reading-situation', birth);
   if (situation) body.situation = situation;
   state.readingFocus = focus || '';
@@ -2757,8 +2760,10 @@ function init() {
     $$('#reading-system-seg .seg-btn').forEach((x) => x.classList.toggle('active', x === b));
     updatePeriodRow();
   }));
-  $('#period-mode').addEventListener('change', updatePeriodRow);
-  $('#topic-select').addEventListener('change', updatePeriodRow);
+  // 「只看時段變化」的預設：月份、日期、期間勾，整體、年份不勾（使用者可以自己改）
+  const briefDefault = () => { $('#brief-check').checked = ['month', 'day', 'span'].includes($('#period-mode').value); };
+  $('#period-mode').addEventListener('change', () => { briefDefault(); updatePeriodRow(); });
+  $('#topic-select').addEventListener('change', () => { briefDefault(); updatePeriodRow(); });
   updatePeriodRow();
 
   // 表單

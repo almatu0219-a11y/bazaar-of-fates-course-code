@@ -137,3 +137,22 @@ def test_hecan_topics():
         assert r.system == "hecan" and r.topic == topic and r.checks["passed"], (topic, period, r.checks)
         assert [len(s.parts) for s in r.sections] == [3, 3, 3, 1]                  # 前三段八字、紫微、合參；建議段只有合參
         assert all(s.direction == "" for s in r.sections)
+
+
+def test_brief_only_timing():
+    """使用者 2026-12-13：「只看時段變化」只寫變化與建議；原因從哪裡來的重點移到變化段；盤面不變。"""
+    from fortune.reading.keypoints import topic_block
+    assert [k for k, _ in sections("ziwei", None, "person", True)] == ["timing", "advice"]
+    assert [k for k, _ in sections("ziwei", parse_period("2027-03"), "person", True)] == ["timing", "advice"]
+    zw = cast("ziwei", B, today=TODAY)
+    kp = topic_block(zw, "wealth", sections("ziwei", None, "person", True))
+    assert "天生底子" not in kp and "財帛宮的宮干飛忌到" in kp                   # 破財的前因後果還在
+    sp = system_prompt(load_persona(), "ziwei", "wealth", None, "person", True)
+    assert "只看時段變化" in sp and "800–1200" in sp and "## 天生底子" not in sp
+    for system, period in (("ziwei", "2027-03"), ("bazi", "2027-03-15"), ("hecan", None)):
+        r, chart = make_reading(system, B, topic="wealth", period=period, today=TODAY, brief=True)
+        assert [s.key for s in r.sections] == ["timing", "advice"] and r.checks["passed"], (system, period)
+        assert r.period_text.endswith("・只看變化")
+    full, c1 = make_reading("ziwei", B, topic="wealth", period="2027-03", today=TODAY)
+    brief, c2 = make_reading("ziwei", B, topic="wealth", period="2027-03", today=TODAY, brief=True)
+    assert c1.fact_ids() == c2.fact_ids()                                          # 排盤、給 AI 的盤面完全一樣

@@ -218,6 +218,7 @@
 - 可以和 `period` 一起用（整體、`year:`、月、日、期間、`daxian:`）；盤面照一般解讀或指定時段的排法。
 - 段落：`base` 天生底子、`decade` 這十年的大環境（指定大限時是「這個大限的大環境」）、`timing`（今年／這一年／這個月／這一天／這段期間的變化，指定大限時是「十年裡的關鍵年份」）、`advice` 具體建議。紫微問流月、流日（沒有本命層）時沒有 `base`，`decade` 改叫「這段時間的大背景」。
 - 不判吉凶（`direction` 都是空字串）；程式先挑出這個主題的必寫重點（`keypoints.topic_points`）；查核照一般解讀。`topic=health` 附 `health` 提醒。
+- `brief: true`（只看時段變化）：只寫 `timing`（800–1200 字）與 `advice`，不寫天生底子與大環境；盤面、給 AI 的事實不變，「原因從哪裡來」的重點（飛忌入、宮干飛忌、比劫分財、日支合沖）移到 `timing`。`period_text` 結尾加「・只看變化」。合參也適用。
 - `Reading` 另帶 `topic`；`system_zh` 是「紫微斗數・感情專題」，`period_text` 是「感情・2027 年流年（…）」。
 - 公司盤（`kind=company`）只有三題：`career` 營運管理、`wealth` 財務、`people` 合作與團隊（宮位、十神照公司的意思）；第一段叫「公司的底子」，最後一段叫「經營建議」。
 - 八字＋紫微合參（`system=hecan`）也可以帶 `topic`（沒有 `health`），`period` 只能不帶或 `year:YYYY`：前三段各分八字看法、紫微看法、合參三小段，建議段只有一小段「綜合建議」；查核照合參（`hecan_checks`）。合參不帶 `topic` 時仍不接受 `period`。

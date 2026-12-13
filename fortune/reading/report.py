@@ -447,10 +447,11 @@ def with_situation(r: Reading, situation: str | None) -> Reading:
 
 
 def make_reading(system: str, birth: BirthInput, *, focus: str | None = None, today: date | None = None, school=None,
-                 period: str | None = None, situation: str | None = None, topic: str | None = None) -> tuple[Reading, ChartData]:
+                 period: str | None = None, situation: str | None = None, topic: str | None = None,
+                 brief: bool = False) -> tuple[Reading, ChartData]:
     if topic:                                                 # 主題解讀（只寫一個主題）：fortune/reading/topic_reading.py
         from fortune.reading.topic_reading import make_topic_reading
-        return make_topic_reading(system, birth, topic, period=period, focus=focus, today=today, school=school, situation=situation)
+        return make_topic_reading(system, birth, topic, period=period, focus=focus, today=today, school=school, situation=situation, brief=brief)
     if period:                                                # 指定時段（國曆某月或某天）：另一條流程（fortune/reading/period_reading.py）
         from fortune.reading.period_reading import make_period_reading
         return make_period_reading(system, birth, period, focus=focus, school=school, situation=situation)
@@ -465,11 +466,12 @@ def make_reading(system: str, birth: BirthInput, *, focus: str | None = None, to
 
 def stream_reading(system: str, birth: BirthInput, *, focus: str | None = None, today: date | None = None, school=None,
                    provider=None, period: str | None = None, situation: str | None = None,
-                   topic: str | None = None) -> Iterator[str | tuple[Reading, ChartData]]:
+                   topic: str | None = None, brief: bool = False) -> Iterator[str | tuple[Reading, ChartData]]:
     """逐字 yield 文字；最後 yield (Reading, ChartData)。provider：自帶金鑰時明確傳入（串流跨執行緒，不能靠 contextvar）。"""
     if topic:
         from fortune.reading.topic_reading import stream_topic_reading
-        yield from stream_topic_reading(system, birth, topic, period=period, focus=focus, today=today, school=school, provider=provider, situation=situation)
+        yield from stream_topic_reading(system, birth, topic, period=period, focus=focus, today=today, school=school, provider=provider,
+                                        situation=situation, brief=brief)
         return
     if period:
         from fortune.reading.period_reading import stream_period_reading

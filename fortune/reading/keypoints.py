@@ -474,10 +474,19 @@ def topic_points(c: ChartData, topic: str, period=None) -> dict[str, list[str]]:
     return {}
 
 
+CAUSE_MARKS = ("引起", "牽到", "分走錢", "拉扯", "日支的合沖", "傷官見官")
+
+
 def topic_block(c: ChartData, topic: str, titles: list[tuple[str, str]], period=None, label: str = "") -> str:
-    """主題解讀的必寫重點；任何意外都回空字串（重點只是輔助）。"""
+    """主題解讀的必寫重點；任何意外都回空字串（重點只是輔助）。
+    只看時段變化（沒有 base 段）時：「原因從哪裡來」的重點（飛忌入、宮干飛忌、比劫分財、日支合沖…）移到時間點那段，
+    讓 AI 照樣能說明變化是從工作、感情、家人或健康哪一方面引起的（使用者 2026-12-13）。"""
     try:
         pts = topic_points(c, topic, period)
     except Exception:
         return ""
+    keys = {k for k, _ in titles}
+    if "base" not in keys and "timing" in keys:
+        cause = [p for p in pts.get("base", []) if any(m in p for m in CAUSE_MARKS)]
+        pts = {**pts, "timing": list(dict.fromkeys(pts.get("timing", []) + cause))[:TOPIC_MAX["timing"] + 2]}
     return _render(c, pts, titles, label)
