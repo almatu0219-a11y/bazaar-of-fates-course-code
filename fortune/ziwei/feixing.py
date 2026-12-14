@@ -36,6 +36,13 @@ JI_INTO_FUQI = {
 }
 
 
+# 《紫微攻略2》夫妻宮化忌入十二宮（使用者 2026-12-14 摘要，改寫）：目前摘要只有這三宮，其他宮待補。
+JI_FROM_FUQI = {
+    "官祿宮": "感情態度造成工作態度上的空缺（官祿是夫妻的對宮，兩者互為彼此的內心）",
+    "田宅宮": "感情態度影響和家人的關係或家裡的財庫，田宅有煞星時更容易動亂、破財；運限上常是想成家、結婚，田宅再有化祿則想存錢買房、為感情更努力",
+    "子女宮": "運限上可能是想結婚或生小孩，或為感情花錢不手軟，讓親密關係或家庭安全感得到滿足",
+}
+
 def anhe(b: int) -> int:
     """地支 index 的六合（暗合）宮：子丑、寅亥、卯戌、辰酉、巳申、午未。"""
     return (1 - b) % 12
@@ -114,6 +121,8 @@ def palace_facts(c, variant: str, Fact) -> list:
                      + ("（星不在盤上）" if to is None else ("本宮（自化）" if to == fr else f"{name(to)}（沖{name((to + 6) % 12)}）"))
                      for i, (fr, st, to) in enumerate(hops, 1)]
             notes.append(f"忌轉忌：忌落{name(first)}後，" + "→".join(steps) + f"（{why}；第1站是直接後果，第2、3站是後續發展、越後面越弱）")
+        if pname == "夫妻宮" and tj is not None and tj != b and name(tj) in JI_FROM_FUQI:
+            notes.append(f"夫妻宮化忌入{name(tj)}：{JI_FROM_FUQI[name(tj)]}")
         tl = fm[b]["化祿"]
         if tl is not None and tj is not None and tl != tj:
             notes.append(f"祿隨忌走：祿入{name(tl)}，最後跟著忌落到{name(tj)}")

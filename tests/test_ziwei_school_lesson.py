@@ -405,3 +405,23 @@ def test_book2_ch3_ji_into_fuqi_reasons():
             assert "不代表注定沒有好姻緣" in f.note or not any(s in JI_INTO_FUQI for s in srcs)
     assert hit, "測試命例沒有任何宮飛忌入夫妻宮，換一個命例"
     assert "感情空缺從哪裡來" in BRIGHTNESS_RULE
+
+
+def test_book2_ch4_jiaoyou_and_ji_from_fuqi():
+    """交友宮與貴人、飛化主客因果、夫妻宮化忌入田宅/子女/官祿。"""
+    from fortune.ziwei import feixing
+    from fortune.ziwei import engine as Z
+    from fortune.school import resolve
+    for word in ("交友宮與貴人", "官祿的父母位", "分清主客與因果", "兩個以內通常可以調整改善"):
+        assert word in BRIGHTNESS_RULE
+    assert "自己選擇" in get_card("gong.jiaoyou").sections["意義"]
+    assert "陌生環境" in get_card("gong.qianyi").sections["意義"]
+    assert set(feixing.JI_FROM_FUQI) == {"官祿宮", "田宅宮", "子女宮"}
+    # 程式邏輯：夫妻宮飛忌落點在表內時，夫妻宮飛化事實附上說明
+    from fortune.chart import cast
+    from fortune.birth import BirthInput
+    for d, t in (("1989-12-24", "02:00"), ("1983-02-15", "14:00"), ("2015-03-10", "09:00")):
+        ch = cast("ziwei", BirthInput(name="測試", birth_date=d, birth_time=t, gender="female", place="台北"))
+        f = next(f for f in ch.facts if f.id == "ziwei.feihua.夫妻宮")
+        dest = next((x.split("→")[1].split("（")[0] for x in f.value.split("、") if x.startswith("忌→")), "")
+        assert (dest in feixing.JI_FROM_FUQI) == ("夫妻宮化忌入" in f.note), (d, dest)
