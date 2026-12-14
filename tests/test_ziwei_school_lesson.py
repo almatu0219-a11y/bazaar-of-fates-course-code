@@ -384,3 +384,24 @@ def test_book2_ch2_feihua_and_zihua():
     c = get_card("hua.zihua")
     assert "使用者流派補充" in c.sections["意義"]
     assert "自我感覺良好" in c.brief()
+
+
+def test_book2_ch3_ji_into_fuqi_reasons():
+    """《紫微攻略2》第三章：各宮飛忌入夫妻宮，事實說明附上感情空缺的來源。"""
+    from fortune.chart import cast
+    from fortune.ziwei.feixing import JI_INTO_FUQI
+    assert "福德宮" not in JI_INTO_FUQI and len(JI_INTO_FUQI) == 10
+    hit = 0
+    for d, t in (("1989-12-24", "02:00"), ("1983-02-15", "14:00")):
+        from fortune.birth import BirthInput
+        ch = cast("ziwei", BirthInput(name="測試", birth_date=d, birth_time=t, gender="female", place="台北"))
+        f = next((f for f in ch.facts if f.id == "ziwei.feiru.夫妻宮"), None)
+        if f and "忌入" in f.value:
+            srcs = [s.split("飛")[0] for s in f.value.split("、") if s.endswith("忌入")]
+            for s in srcs:
+                if s in JI_INTO_FUQI:
+                    assert JI_INTO_FUQI[s] in f.note
+                    hit += 1
+            assert "不代表注定沒有好姻緣" in f.note or not any(s in JI_INTO_FUQI for s in srcs)
+    assert hit, "測試命例沒有任何宮飛忌入夫妻宮，換一個命例"
+    assert "感情空缺從哪裡來" in BRIGHTNESS_RULE
