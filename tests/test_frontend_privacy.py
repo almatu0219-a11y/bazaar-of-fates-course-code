@@ -29,7 +29,7 @@ def _offenders(path: Path, allow: tuple[str, ...] = ()) -> list[str]:
 
 
 def test_app_js_strips_names():
-    assert _offenders(WEB / "app.js", allow=("{ system, birth, focus: question", "{ system, birth, ...schoolPayload() } });")) == []
+    assert _offenders(WEB / "app.js", allow=("{ system, birth, focus: question", "{ system, birth, ...schoolPayload() }, signal: ctrl.signal });")) == []   # 問事的 birth 只有日期時間（見 test_ask_birth_has_no_name）
 
 
 def test_report_strips_names():
