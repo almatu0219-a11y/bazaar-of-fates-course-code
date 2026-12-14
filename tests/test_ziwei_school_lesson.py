@@ -257,7 +257,8 @@ def test_feihua_both_directions_four_hua():
 
 def test_feihua_rules_and_relations():
     from fortune.bazi.synastry import FEIHUA_RULE, RELATION_RULE
-    assert set(RELATION_RULE) == {"love", "work", "money", "team"}
+    assert set(RELATION_RULE) == {"love", "friend", "family", "work", "money", "team"}
+    assert "不要寫成愛情" in RELATION_RULE["family"]
     assert "實際有接觸" in FEIHUA_RULE and "隨運限改變" in FEIHUA_RULE
     assert all("一定會" not in v and "注定" not in v for v in RELATION_RULE.values())   # 合盤不下定論
 
@@ -267,8 +268,9 @@ def test_synastry_api_accepts_relation():
     from fortune.api.main import app
     b = {"name": "乙", "birth_date": "1983-02-15", "birth_time": "14:00", "gender": "male", "place": "台北"}
     a = {"name": "甲", "birth_date": "1989-12-24", "birth_time": "02:00", "gender": "female", "place": "台北"}
-    r = TestClient(app).post("/api/synastry", json={"a": a, "b": b, "relation": "money"})
-    assert r.status_code == 200 and r.json()["relation"] == "money"
+    for rel in ("money", "friend", "family"):
+        r = TestClient(app).post("/api/synastry", json={"a": a, "b": b, "relation": rel})
+        assert r.status_code == 200 and r.json()["relation"] == rel
     assert TestClient(app).post("/api/synastry", json={"a": a, "b": b, "relation": "xx"}).status_code == 422
 
 
@@ -342,3 +344,20 @@ def test_openai_loop_checks_cancel_before_each_round():
     c = Cancel(); c.set()
     with pytest.raises(S.ChatCancelled):
         S._openai_loop({}, p, "sys", "ctx", [{"role": "user", "content": "hi"}], c)
+
+
+def test_non_love_relation_reframes_fuqi_items(monkeypatch):
+    from fortune.bazi import synastry as S
+    from fortune.birth import BirthInput
+    from fortune.reading import llm
+    seen = {}
+
+    def fake(system, user, *, fallback, max_tokens=None, **kw):
+        seen["sys"] = system
+        return llm.LLMResult(text=fallback(), backend="mock")
+    monkeypatch.setattr(llm, "complete", fake)
+    b = BirthInput(name="乙", birth_date="1983-02-15", birth_time="14:00", gender="male", place="台北")
+    S.synastry(_zb(), b, relation="family")
+    assert "不要寫成愛情或伴侶" in seen["sys"] and "這次看的是家人" in seen["sys"]
+    S.synastry(_zb(), b, relation="love")
+    assert "不要寫成愛情或伴侶" not in seen["sys"]

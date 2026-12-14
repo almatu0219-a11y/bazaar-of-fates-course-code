@@ -202,7 +202,7 @@ class ReadingRequest(SchoolMixin):
 class SynastryRequest(SchoolMixin):
     a: BirthInput
     b: BirthInput
-    relation: Literal["love", "work", "money", "team"] = "love"   # 關係類型（紫微北派飛化，第六章）
+    relation: Literal["love", "friend", "family", "work", "money", "team"] = "love"   # 關係類型（紫微北派飛化，第六章）
 
 
 class ChatRequest(SchoolMixin):
