@@ -43,6 +43,21 @@ JI_FROM_FUQI = {
     "子女宮": "運限上可能是想結婚或生小孩，或為感情花錢不手軟，讓親密關係或家庭安全感得到滿足",
 }
 
+# 《紫微攻略2》十二宮化忌入官祿宮（使用者 2026-12-14 摘要，改寫）：工作的動力從哪裡來。命宮入官祿摘要未提供，暫不寫。
+JI_INTO_GUANLU = {
+    "財帛宮": "對金錢與財務的需求轉成努力工作的動力",
+    "福德宮": "內心精神層面的追求（想要精神上的成就感）推動工作表現",
+    "交友宮": "人際關係與同儕義氣，是在職場付出的原因",
+    "兄弟宮": "受手足、母親或現金流的需求影響而投入工作",
+    "父母宮": "因父母的期望、或想向長輩證明自己而拚事業",
+    "疾厄宮": "自己的情緒與身體狀態直接牽動工作態度，心情好工作就順",
+    "子女宮": "對子女、合夥或創作的責任感促使自己努力工作",
+    "田宅宮": "為了成家、買房或實現家庭目標而全力衝刺事業",
+    "遷移宮": "對外在世界與人生遠景的追求推動工作進展",
+}
+JI_INTO_GUANLU["夫妻宮"] = JI_FROM_FUQI["官祿宮"]   # 前一章「夫妻宮化忌入官祿」同一句，兩邊一致
+GUANLU_SELF_JI = "官祿宮自化忌：覺得自己在工作上還不夠，因不足而產生追求與動力（壓力是成長的動力）"
+
 def anhe(b: int) -> int:
     """地支 index 的六合（暗合）宮：子丑、寅亥、卯戌、辰酉、巳申、午未。"""
     return (1 - b) % 12
@@ -123,6 +138,8 @@ def palace_facts(c, variant: str, Fact) -> list:
             notes.append(f"忌轉忌：忌落{name(first)}後，" + "→".join(steps) + f"（{why}；第1站是直接後果，第2、3站是後續發展、越後面越弱）")
         if pname == "夫妻宮" and tj is not None and tj != b and name(tj) in JI_FROM_FUQI:
             notes.append(f"夫妻宮化忌入{name(tj)}：{JI_FROM_FUQI[name(tj)]}")
+        if pname == "官祿宮" and tj == b:
+            notes.append(GUANLU_SELF_JI)
         tl = fm[b]["化祿"]
         if tl is not None and tj is not None and tl != tj:
             notes.append(f"祿隨忌走：祿入{name(tl)}，最後跟著忌落到{name(tj)}")
@@ -139,6 +156,12 @@ def palace_facts(c, variant: str, Fact) -> list:
                 if why:
                     note += ("；化忌入夫妻宮＝感情空缺的來源（本命是天生的感情態度，運限才是那段時間的事件；"
                              "要配合化忌的星、煞星與桃花星一起看，不代表注定沒有好姻緣）：" + "；".join(why))
+            if pname == "官祿宮":
+                why = [f"{name(src)}：{JI_INTO_GUANLU[name(src)]}" for src in range(12)
+                       if src != b and fm[src]["化忌"] == b and name(src) in JI_INTO_GUANLU]
+                if why:
+                    note += ("；化忌入官祿宮＝工作動力的來源（空缺是動力，不是壞事；本命是天生的工作動機，運限才是那段時間的事件）："
+                             + "；".join(why))
             out.append(Fact(id=f"ziwei.feiru.{pname}", group="飛化", label=f"{pname}的來因（飛入）",
                             value="、".join(got), note=note, how=HOW))
     return out

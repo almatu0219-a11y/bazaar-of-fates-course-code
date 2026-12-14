@@ -425,3 +425,25 @@ def test_book2_ch4_jiaoyou_and_ji_from_fuqi():
         f = next(f for f in ch.facts if f.id == "ziwei.feihua.夫妻宮")
         dest = next((x.split("→")[1].split("（")[0] for x in f.value.split("、") if x.startswith("忌→")), "")
         assert (dest in feixing.JI_FROM_FUQI) == ("夫妻宮化忌入" in f.note), (d, dest)
+
+
+def test_book2_ch5_ji_into_guanlu_and_wealth():
+    """十二宮化忌入官祿宮＝工作動力來源；脫貧改運：本命為基礎找最大公約數。"""
+    from fortune.ziwei import feixing
+    from fortune.chart import cast
+    from fortune.birth import BirthInput
+    assert len(feixing.JI_INTO_GUANLU) == 10 and "命宮" not in feixing.JI_INTO_GUANLU
+    for word in ("最大公約數", "求財與事業方向", "工作動力從哪裡來"):
+        assert word in BRIGHTNESS_RULE
+    hit = 0
+    for d, t in (("1989-12-24", "02:00"), ("1983-02-15", "14:00"), ("2015-03-10", "09:00")):
+        ch = cast("ziwei", BirthInput(name="測試", birth_date=d, birth_time=t, gender="female", place="台北"))
+        f = next((f for f in ch.facts if f.id == "ziwei.feiru.官祿宮"), None)
+        srcs = [s.split("飛")[0] for s in (f.value.split("、") if f else []) if s.endswith("忌入")]
+        for s in srcs:
+            if s in feixing.JI_INTO_GUANLU:
+                assert feixing.JI_INTO_GUANLU[s] in f.note
+                hit += 1
+        g = next(f for f in ch.facts if f.id == "ziwei.feihua.官祿宮")
+        assert ("忌→本宮（自化）" in g.value) == (feixing.GUANLU_SELF_JI in g.note)
+    assert hit
