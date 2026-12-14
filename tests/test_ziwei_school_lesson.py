@@ -432,7 +432,7 @@ def test_book2_ch5_ji_into_guanlu_and_wealth():
     from fortune.ziwei import feixing
     from fortune.chart import cast
     from fortune.birth import BirthInput
-    assert len(feixing.JI_INTO_GUANLU) == 10 and "命宮" not in feixing.JI_INTO_GUANLU
+    assert len(feixing.JI_INTO_GUANLU) == 11 and "自我要求" in feixing.JI_INTO_GUANLU["命宮"]
     for word in ("最大公約數", "求財與事業方向", "工作動力從哪裡來"):
         assert word in BRIGHTNESS_RULE
     hit = 0
@@ -446,6 +446,8 @@ def test_book2_ch5_ji_into_guanlu_and_wealth():
                 hit += 1
         g = next(f for f in ch.facts if f.id == "ziwei.feihua.官祿宮")
         assert ("忌→本宮（自化）" in g.value) == (feixing.GUANLU_SELF_JI in g.note)
+        if f and any(s in feixing.JI_INTO_GUANLU for s in srcs):
+            assert feixing.GUANLU_CHONG in f.note
     assert hit
 
 
@@ -470,3 +472,11 @@ def test_book2_ch4_fuqi_ji_into_guanlu_detail():
     ch = cast("ziwei", BirthInput(name="測試", birth_date="1989-12-24", birth_time="02:00", gender="female", place="台北"))
     f = next(f for f in ch.facts if f.id == "ziwei.feihua.夫妻宮")
     assert "也是拚搏的動力" in f.note and s in f.note
+
+
+def test_guanlu_supplement_avoids_fatalistic_labels():
+    from fortune.ziwei import feixing
+    text = "".join(feixing.JI_INTO_GUANLU.values()) + feixing.GUANLU_SELF_JI + feixing.GUANLU_CHONG
+    for bad in ("勞碌命", "多做多錯", "難搞", "惡性循環", "冷了感情", "牛做馬"):
+        assert bad not in text
+    assert "不是說感情一定會出問題" in feixing.GUANLU_CHONG
