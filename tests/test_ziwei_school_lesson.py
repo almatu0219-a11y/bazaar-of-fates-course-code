@@ -361,3 +361,17 @@ def test_non_love_relation_reframes_fuqi_items(monkeypatch):
     assert "不要寫成愛情或伴侶" in seen["sys"] and "這次看的是家人" in seen["sys"]
     S.synastry(_zb(), b, relation="love")
     assert "不要寫成愛情或伴侶" not in seen["sys"]
+
+
+def test_book2_ch1_sihua_rank_and_steps():
+    """《紫微攻略2》第一章：四化位階、一切起於忌、解盤順序。"""
+    for word in ("四化的位階", "對方對我", "我對對方", "一切起於忌", "解盤順序"):
+        assert word in BRIGHTNESS_RULE
+    assert "武曲偏金錢" in get_card("hua.lu").body
+    assert "財庫不足" in get_card("hua.quan").body
+    assert "文書合約" in get_card("hua.ke").body
+    assert "自我宮化忌是動力" in get_card("hua.ji").body
+    assert "退休者" in get_card("gong.guanlu").body
+    assert "潛意識" in get_card("gong.fude").body
+    assert "內心的小劇場" in get_card("gong.qianyi").body
+    assert "虧欠感" in get_card("gong.tianzhai").body
