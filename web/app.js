@@ -54,6 +54,7 @@ const state = {
   readingAbort: null,        // 正在寫的解讀（「停止解讀」按鈕、重新排盤時用來中斷）
   synastryAbort: null,       // 正在跑的合盤（「停止合盤」按鈕）
   chatAbort: null,           // 正在等的對話回答（「停止」按鈕）
+  askAbort: null,            // 正在起卦、解讀的問事（「停止」按鈕）
   castKey: null,             // 上一次排盤是哪一份出生資料（判斷是不是換了人）
   castSeq: 0,                // 第幾次排盤：解讀送出後又重新排盤，回來的舊解讀就不顯示（使用者 2026-12-13）
   consistency: null,                     // 同盤問三次的報告
@@ -2141,22 +2142,41 @@ async function askQuestion() {
   area.append(el('p', { class: 'subject reading-head', text: `問：${question}　（${birth.birth_date} ${birth.birth_time}${place ? '・' + place : ''} 起卦）` }));
   setBusy(btn, true, '起卦中…');
   notice('');
+  if (state.askAbort) state.askAbort.abort();
+  const ctrl = new AbortController();              // 「停止」按鈕：中斷連線，後端跟著關掉往模型的串流
+  state.askAbort = ctrl;
+  $('#ask-stop').hidden = false;
   const entry = { id: Date.now().toString(36), asked_at: new Date().toISOString(), question, date: birth.birth_date, time: birth.birth_time, place, outcome: '', results: [] };
   for (const system of methods) {
-    const slot = el('div', { class: 'card' }, el('h3', { text: `${ASK_METHODS[system]}：起卦、解讀中…` }));
+    if (ctrl.signal.aborted) break;
+    const live = el('div', { class: 'stream-box' });                 // 和解讀一樣邊寫邊顯示
+    const slot = el('div', { class: 'card' }, el('h3', { text: `${ASK_METHODS[system]}：起卦、解讀中…` }), live);
     area.append(slot);
     try {
-      const chart = await request(API.cast, { method: 'POST', body: { system, birth, ...schoolPayload() } });
-      const reading = await request(API.reading, { method: 'POST', body: { system, birth, focus: question, ...schoolPayload(), ...llmPayload() } });
+      const chart = await request(API.cast, { method: 'POST', body: { system, birth, ...schoolPayload() }, signal: ctrl.signal });
+      const body = { system, birth, focus: question, ...schoolPayload(), ...llmPayload() };
+      let reading;
+      try {                                        // 串流：按停止時後端會關掉往模型的連線、不再計費
+        reading = await streamReading(body, (t) => { live.textContent += t; }, ctrl.signal);
+      } catch (e) {
+        if (ctrl.signal.aborted || e instanceof ApiError) throw e;   // 使用者停止、或後端回了錯誤：不要再跑一次
+        reading = await request(API.reading, { method: 'POST', body, signal: ctrl.signal });   // 串流不可用才退回一般模式
+      }
       slot.replaceWith(askResultCard(system, chart, reading));
       entry.results.push({ system, subject: reading.subject || '', checks: (reading.checks && reading.checks.summary) || '',
         sections: (reading.sections || []).map((s) => ({ title: s.title, direction: s.direction, text: s.text })), disclaimer: reading.disclaimer || '' });
     } catch (e) {
+      if (ctrl.signal.aborted) {
+        slot.replaceWith(el('div', { class: 'card' }, el('h3', { text: ASK_METHODS[system] }),
+          el('p', { class: 'empty', text: '已停止這次問事，後面勾的方法也不會再算。（停止前已經寫出來的部分仍會計費）' })));
+        break;
+      }
       const msg = e instanceof ApiError && e.code === 'refused' ? (e.data.reply || e.message) : explainError(e);
       slot.replaceWith(el('div', { class: 'card' }, el('h3', { text: ASK_METHODS[system] }), el('p', { class: 'empty', text: msg })));
       if (e instanceof ApiError && e.code === 'refused') break;          // 越界的問題：其他方法也不用再問
     }
   }
+  if (state.askAbort === ctrl) { state.askAbort = null; $('#ask-stop').hidden = true; }
   if (entry.results.length) {
     const list = loadQuestions();
     list.push(entry);
@@ -2816,6 +2836,7 @@ function init() {
   $('#reading-stop').addEventListener('click', () => { if (state.readingAbort) state.readingAbort.abort(); });
   $('#synastry-stop').addEventListener('click', () => { if (state.synastryAbort) state.synastryAbort.abort(); });
   $('#chat-stop').addEventListener('click', () => { if (state.chatAbort) state.chatAbort.abort(); });
+  $('#ask-stop').addEventListener('click', () => { if (state.askAbort) state.askAbort.abort(); });
   $('#reading-form').addEventListener('submit', (e) => { e.preventDefault(); requestReading(new FormData(e.target).get('focus').trim()); });
   document.querySelectorAll('[data-situation]').forEach(bindSituation);
   $('#chat-partner').addEventListener('change', (e) => {   // 切換一個人／兩個人：對話重新開始
