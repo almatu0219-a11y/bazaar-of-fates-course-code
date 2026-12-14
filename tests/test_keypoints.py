@@ -35,7 +35,7 @@ def test_ziwei_points_catch_the_big_ones(zw):
     assert any("沖本宮" in x and "分量最重" in x for x in p["overview"])
     assert any("大限廉貞化忌入本宮" in x for x in p["wealth"])
     assert all(x.startswith("綜合傾向") for x in p["health"])
-    assert all(len(v) <= 4 for v in p.values())
+    assert all(len(v) <= 5 for v in p.values())   # 4 條＋飛化保留 1 條（2026-12-14）
 
 
 def test_bazi_points(bz):

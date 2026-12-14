@@ -67,6 +67,37 @@ def _zw_ctx(c: ChartData):
     return J, palaces, variant, year_stem, dx_src, year, dx_txt, STEMS, ln
 
 
+
+def _feihua_point(f: dict, name: str) -> tuple[int, str] | None:
+    """這一宮的飛化重點（使用者 2026-12-14：每段保留一條，不被四化擠掉）。
+    回傳 (優先度, 文字)：有《紫微攻略2》白話說明的（化忌入夫妻／官祿、夫妻化忌入他宮、官祿自化忌）優先度 0，其餘 1。
+    化忌是空缺也是動力，白話寫「起因與動力」，不寫成麻煩。"""
+    from fortune.ziwei import feixing as FX
+    fr, fh = f.get(f"ziwei.feiru.{name}"), f.get(f"ziwei.feihua.{name}")
+    srcs = [s.split("飛")[0] for s in fr.value.split("、") if s.endswith("飛忌入")] if fr else []
+    table = {"夫妻宮": FX.JI_INTO_FUQI, "官祿宮": FX.JI_INTO_GUANLU}.get(name, {})
+    tail = ("；" + FX.GUANLU_CHONG) if name == "官祿宮" else ""
+    known = [s for s in srcs if s in table]
+    if known:
+        why = "；".join(f"{s}：{table[s]}" for s in known)
+        return 0, f"{'、'.join(srcs)}飛忌入{name}——白話：這件事的起因與動力來自這裡（空缺也是動力）：{why}{tail}（事實：{fr.id}）"
+    ji = fh.value.split("忌→", 1)[1].split("、")[0] if fh and "忌→" in fh.value else ""
+    if name == "官祿宮" and ji.startswith("本宮（自化）"):
+        return 0, f"官祿宮自化忌——白話：{FX.GUANLU_SELF_JI.split('：', 1)[1]}{tail}（事實：{fh.id}）"
+    dest = ji.split("（")[0]
+    if name == "夫妻宮" and dest in FX.JI_FROM_FUQI:
+        return 0, (f"夫妻宮的宮干飛忌到{dest}——白話：因為感情態度或感情上的空缺，帶動{dest}的需求與動力：{FX.JI_FROM_FUQI[dest]}"
+                   f"（事實：{fh.id}）")
+    parts, ids = [], []   # 沒有書中說明的宮：起因與後果合成一條
+    if srcs:
+        parts.append(f"{fr.value}——白話：這件事的起因與動力來自這些地方")
+        ids.append(fr.id)
+    if ji:
+        parts.append(f"{name}的宮干飛忌到{ji}——白話：這件事的後果會牽到那裡（前因後果）")
+        ids.append(fh.id)
+    return (1, "；".join(parts) + f"（事實：{', '.join(ids)}）") if parts else None
+
+
 def ziwei_points(c: ChartData) -> dict[str, list[str]]:
     from fortune.ziwei.engine import BRANCHES
     J, palaces, variant, year_stem, dx_src, year, dx_txt, STEMS, ln = _zw_ctx(c)
@@ -93,17 +124,11 @@ def ziwei_points(c: ChartData) -> dict[str, list[str]]:
                 f"身宮：{body.value}（{body.note}）——一輩子在意的地方，自己獨立以後開始起作用，怎麼發揮看身宮裡的星（事實：ziwei.body_palace）" if body else "") if x]
             continue
         pts = [f"{t}（事實：ziwei.palace.{name}, ziwei.sanfang.{name}）" for _, t in scored(name, natal)]
-        fh = f.get(f"ziwei.feihua.{name}")
-        if fh and "忌→" in fh.value:
-            ji = fh.value.split("忌→", 1)[1]
-            pts.append(f"{name}的宮干飛忌到{ji}——白話：這件事的後果會牽到那裡（前因後果）（事實：{fh.id}）")
-        fr = f.get(f"ziwei.feiru.{name}")
-        if fr and "飛忌入" in fr.value:
-            pts.append(f"{fr.value}——白話：這件事的麻煩是從這些地方引起的（事實：{fr.id}）")
         if key == "overview" and "ziwei.daxian.current" in f:
             d = f["ziwei.daxian.current"]
             pts.insert(0, f"這十年的大限命宮落在本命{d.value}：{d.note[:120]}——白話：這十年的主題舞台（事實：{d.id}）")
-        out[key] = pts[:MAX_POINTS]
+        fx = _feihua_point(f, name)
+        out[key] = pts[:MAX_POINTS] + ([fx[1]] if fx else [])   # 飛化保留一條，最多 5 條
 
     # 健康：綜合傾向
     told = [x for x in c.facts if x.group == "健康" and (".alert." in x.id or ".watch." in x.id)]
@@ -340,6 +365,7 @@ def ziwei_topic_points(c: ChartData, topic: str, period=None) -> dict[str, list[
     f = {x.id: x for x in c.facts}
     names = (COMPANY_TOPIC_PALACES if chart_kind(c) == "company" else TOPIC_PALACES)[topic]
     base: list[str] = []
+    fxs: list[tuple[int, str]] = []
     decade: list[str] = []
     timing: list[str] = []
     group = getattr(period, "group", "liunian") if period is not None else "liunian"
@@ -350,12 +376,9 @@ def ziwei_topic_points(c: ChartData, topic: str, period=None) -> dict[str, list[
         lines = _scored(c, name, [])
         base += [f"{t}（事實：ziwei.palace.{name}, ziwei.sanfang.{name}）" for _, t in lines if not t.startswith("大限")]
         decade += [f"{t}（事實：ziwei.daxian.current, ziwei.palace.{name}）" for _, t in lines if t.startswith("大限")]
-        fh = f.get(f"ziwei.feihua.{name}")
-        if fh and "忌→" in fh.value:
-            base.append(f"{name}的宮干飛忌到{fh.value.split('忌→', 1)[1]}——白話：這件事的後果會牽到那裡（事實：{fh.id}）")
-        fr = f.get(f"ziwei.feiru.{name}")
-        if fr and "飛忌入" in fr.value:
-            base.append(f"{fr.value}——白話：這件事的麻煩是從這些地方引起的（事實：{fr.id}）")
+        fx = _feihua_point(f, name)
+        if fx:
+            fxs.append(fx)
     if topic == "health":
         base = [f"{x.label}：{x.value}（事實：{x.id}）" for x in c.facts if x.group == "健康" and ".natal." in x.id][:2] + base
     d = f.get("ziwei.daxian.current")
@@ -387,7 +410,10 @@ def ziwei_topic_points(c: ChartData, topic: str, period=None) -> dict[str, list[
                       key=lambda x: (0 if ".alert." in x.id else 1, x.id))
         timing = [next((n for n in x.note.split("；") if n.startswith("綜合傾向")), x.value) + f"（事實：{x.id}）" for x in told] + timing
     out = {"base": base, "decade": decade, "timing": timing}
-    return {k: list(dict.fromkeys(v))[:TOPIC_MAX[k]] for k, v in out.items()}
+    res = {k: list(dict.fromkeys(v))[:TOPIC_MAX[k]] for k, v in out.items()}
+    if fxs:   # 飛化保留一條（有書中白話說明的優先），不被四化擠掉
+        res["base"] = res["base"][:TOPIC_MAX["base"] - 1] + [min(fxs, key=lambda x: x[0])[1]]
+    return res
 
 
 BZ_TOPIC_GODS = {

@@ -480,3 +480,21 @@ def test_guanlu_supplement_avoids_fatalistic_labels():
     for bad in ("勞碌命", "多做多錯", "難搞", "惡性循環", "冷了感情", "牛做馬"):
         assert bad not in text
     assert "不是說感情一定會出問題" in feixing.GUANLU_CHONG
+
+
+def test_keypoints_keep_one_feihua_point_with_book_wording():
+    """每段保留一條飛化重點（帶書中白話說明），不被四化擠掉；不再寫成「麻煩」。"""
+    import inspect
+    from fortune.chart import cast
+    from fortune.birth import BirthInput
+    from fortune.reading import keypoints as K
+    from fortune.ziwei import feixing as FX
+    assert "麻煩是從這些地方引起" not in inspect.getsource(K)
+    ch = cast("ziwei", BirthInput(name="測試", birth_date="1989-12-24", birth_time="02:00", gender="female", place="台北"))
+    r = K.ziwei_points(ch)
+    assert len(r["career"]) <= K.MAX_POINTS + 1
+    assert any("夫妻宮飛忌入官祿宮" in x and FX.JI_FROM_FUQI["官祿宮"] in x and FX.GUANLU_CHONG in x for x in r["career"])
+    assert any("財帛宮飛忌入夫妻宮" in x and FX.JI_INTO_FUQI["財帛宮"] in x for x in r["love"])
+    t = K.ziwei_topic_points(ch, "career")
+    assert len(t["base"]) <= K.TOPIC_MAX["base"]
+    assert any("起因與動力" in x and "ziwei.feiru.官祿宮" in x for x in t["base"])
