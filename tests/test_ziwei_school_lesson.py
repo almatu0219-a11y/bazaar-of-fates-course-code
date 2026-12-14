@@ -457,3 +457,16 @@ def test_book2_ch1_to_3_extra_notes():
         c = get_card(key)
         assert word in c.sections["意義"] and "使用者流派補充" in c.sections["意義"], key
         assert "讀書筆記整理（改寫）" in c.sections["出處"], key
+
+
+def test_book2_ch4_fuqi_ji_into_guanlu_detail():
+    from fortune.ziwei import feixing
+    from fortune.chart import cast
+    from fortune.birth import BirthInput
+    s = feixing.JI_FROM_FUQI["官祿宮"]
+    for word in ("方向相反", "本命", "運限", "單身", "職場上的感情糾葛"):
+        assert word in s
+    assert "外遇" not in s and "辦公室戀情" not in s
+    ch = cast("ziwei", BirthInput(name="測試", birth_date="1989-12-24", birth_time="02:00", gender="female", place="台北"))
+    f = next(f for f in ch.facts if f.id == "ziwei.feihua.夫妻宮")
+    assert "也是拚搏的動力" in f.note and s in f.note
