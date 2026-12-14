@@ -375,3 +375,12 @@ def test_book2_ch1_sihua_rank_and_steps():
     assert "潛意識" in get_card("gong.fude").body
     assert "內心的小劇場" in get_card("gong.qianyi").body
     assert "虧欠感" in get_card("gong.tianzhai").body
+
+
+def test_book2_ch2_feihua_and_zihua():
+    """《紫微攻略2》第二章：飛化＝A 給 B、小公司比喻、自化忌與生年化忌的分別。"""
+    for word in ("「A 給 B」", "小公司", "不堆口訣", "自己覺得、自己引發", "比較難靠對宮彌補", "不是注定的災難"):
+        assert word in BRIGHTNESS_RULE
+    c = get_card("hua.zihua")
+    assert "使用者流派補充" in c.sections["意義"]
+    assert "自我感覺良好" in c.brief()
