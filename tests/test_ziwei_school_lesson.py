@@ -447,3 +447,13 @@ def test_book2_ch5_ji_into_guanlu_and_wealth():
         g = next(f for f in ch.facts if f.id == "ziwei.feihua.官祿宮")
         assert ("忌→本宮（自化）" in g.value) == (feixing.GUANLU_SELF_JI in g.note)
     assert hit
+
+
+def test_book2_ch1_to_3_extra_notes():
+    for word in ("化權在父母宮或福德宮", "要分層寫", "廉貞要遇到桃花星", "硬套性格標籤"):
+        assert word in BRIGHTNESS_RULE
+    for key, word in (("star.pojun", "付出代價"), ("star.lianzhen", "收斂"), ("star.wenchang", "罰單"),
+                      ("gong.fumu", "先天體質"), ("gong.jie", "情緒"), ("hua.zihua", "特別喜歡小孩")):
+        c = get_card(key)
+        assert word in c.sections["意義"] and "使用者流派補充" in c.sections["意義"], key
+        assert "讀書筆記整理（改寫）" in c.sections["出處"], key
