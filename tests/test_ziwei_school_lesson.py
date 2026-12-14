@@ -390,7 +390,7 @@ def test_book2_ch3_ji_into_fuqi_reasons():
     """《紫微攻略2》第三章：各宮飛忌入夫妻宮，事實說明附上感情空缺的來源。"""
     from fortune.chart import cast
     from fortune.ziwei.feixing import JI_INTO_FUQI
-    assert "福德宮" not in JI_INTO_FUQI and len(JI_INTO_FUQI) == 10
+    assert len(JI_INTO_FUQI) == 11 and "心靈契合" in JI_INTO_FUQI["福德宮"]
     hit = 0
     for d, t in (("1989-12-24", "02:00"), ("1983-02-15", "14:00")):
         from fortune.birth import BirthInput
