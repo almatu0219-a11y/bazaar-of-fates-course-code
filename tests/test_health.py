@@ -30,8 +30,8 @@ def _health(chart):
 def test_formal_reminder_needs_daxian_or_liunian_ji(zw):
     """規則 1、4：大限與 2026 流年的廉貞化忌都飛入本命疾厄宮 → 合成一件，分別記來源。"""
     h = _health(zw)
-    alerts = [f for f in h.values() if f.id.startswith("ziwei.health.alert.2026.")]
-    assert [f.id for f in alerts] == ["ziwei.health.alert.2026.疾厄宮"]
+    alerts = [f for f in h.values() if f.id.startswith("ziwei.health.alert.2026.") and "煞曜集中" not in f.value]
+    assert [f.id for f in alerts] == ["ziwei.health.alert.2026.疾厄宮"]          # 交友宮（流年命宮）另由 R2 煞曜集中列入
     v = alerts[0].value
     assert "廉貞化忌（大限、2026 流年）" in v and v.count("廉貞化忌") == 1
     # 規則 3：鈴星同宮、地劫會照 → 重點關注
@@ -43,12 +43,14 @@ def test_formal_reminder_needs_daxian_or_liunian_ji(zw):
     assert "人形盤：申宮" in alerts[0].note and H.DISCLAIMER in alerts[0].note
 
 
-def test_sha_only_is_watch_not_formal(zw):
-    """規則 2、3：只有煞曜（含七殺、流年羊陀疊加）＝觀察，不是正式提醒。"""
-    watch = {f.id: f for f in _health(zw).values() if f.id.startswith("ziwei.health.watch.")}
-    assert "ziwei.health.watch.2026.交友宮" in watch
-    v = watch["ziwei.health.watch.2026.交友宮"].value
-    assert v.startswith("觀察") and "不利主星七殺" in v and "七殺同宮" not in v and "流年擎羊同宮" in v and "化忌" not in v.split("；")[0]
+def test_sha_concentrated_in_liunian_ming_is_formal(zw):
+    """R2（使用者 2026-12-15）：流年命宮同宮 3 顆以上煞曜（火星、地空、大限與流年擎羊），沒有化忌也列正式提醒。
+    （原本 V1.0 只有煞曜＝觀察；煞曜不到 3 顆時仍是觀察，見 test_health_rules_v1 的情境 5。）"""
+    h = _health(zw)
+    assert "ziwei.health.watch.2026.交友宮" not in h
+    a = h["ziwei.health.alert.2026.交友宮"]
+    assert a.value.startswith("正式提醒：") and "煞曜集中" in a.value and "煞曜集中" in a.label
+    assert "流年擎羊同宮" in a.value and "沒有化忌飛入" in a.note
 
 
 def test_aggravation_grades():
@@ -72,7 +74,8 @@ def test_pending_when_gender_missing():
 
 def test_reminders_order(zw):
     levels = [r["level"] for r in H.reminders(zw.facts)]
-    assert levels == sorted(levels, key=H.LEVEL_ORDER.index) and levels[0] == "重點關注" and "天生體質" in levels
+    formal = [x for x in levels if x in ("重點關注", "正式提醒")]
+    assert levels[:len(formal)] == formal and levels[0] == "重點關注" and "天生體質" in levels   # 正式清單（依年份）在前
 
 
 def test_company_has_no_health_facts():
@@ -213,9 +216,11 @@ def test_tendency_gives_part_kind_and_degree(zw):
     assert "綜合傾向（程式判定）：2026 年，部位以身體左側的胸部、手臂為主" in alert          # 申宮
     assert "類型偏向悶著累積的慢性發炎、神經緊繃，依同宮煞曜" in alert                                        # 鈴星同宮
     assert "程度：要認真留意" in alert                                                    # 重點關注
-    watch = h["ziwei.health.watch.2026.交友宮"].note
-    assert watch.startswith("綜合傾向（程式判定）") and "程度：輕微" in watch
-    assert "類型偏向外傷類：刀割、金屬、車禍碰撞或需要外科處理（其次：" in watch    # 流年擎羊同宮＋火星、七殺、地空：擎羊為主，其他列其次
+    r2 = h["ziwei.health.alert.2026.交友宮"].note                                  # R2 煞曜集中
+    assert "程度：小傷或需要處理的狀況" in r2
+    assert "類型偏向外傷類：刀割、金屬、車禍碰撞或需要外科處理（其次：" in r2    # 擎羊、火星、地空同宮：擎羊為主，其他列其次
+    assert "程度：輕微" in H.tendency(2026, "午", "觀察", ["擎羊"], [], [])
+    assert "不代表一定輕微" in H.tendency(2026, "午", "觀察（化忌引動）", [], [], [])
 
 
 def test_tendency_kinds_and_degrees():
@@ -237,7 +242,7 @@ def test_parents_palace_self_or_elder():
     assert H.whose(["2026 流年命宮"]) == H.SELF
     assert H.whose(["2026 流年父母宮"]) == H.ELDER and H.whose(["大限（66–75 歲）父母宮", "2026 流年父母宮"]) == H.ELDER
     t = H.tendency(2026, "辰", "正式提醒", ["擎羊"], [], [], H.ELDER)
-    assert "對象以長輩（父母）為主" in t and "身體右側" not in t and "外傷類" in t
+    assert "對象以長輩（父母）為主" in t and "身體右側" not in t and "外傷類" not in t and "不細分受傷類型" in t
     assert "長輩為主" in H.who_line(["2026 流年父母宮"]) and "自己" in H.who_line(["本命疾厄宮"])
     b = BirthInput(name="x", birth_date="1960-01-15", birth_time="10:00", gender="male", place="台北")
     f = {x.id: x for x in cast("ziwei", b, today=TODAY).facts}["ziwei.health.alert.2026.兄弟宮"]     # 只在 2026 流年父母宮（V1.1 例外：同宮煞＋兩個化忌）
