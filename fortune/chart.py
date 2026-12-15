@@ -799,7 +799,10 @@ def _ziwei_liuyue_facts(c, cur, year: int, rules, today: date, tz=None) -> list[
 
 
 _HOW_LIUYUE = ("流月以「節」換月（立春寅月、驚蟄卯月…小寒丑月），月干用五虎遁從流年天干起；十神以流月天干與地支本氣對日主；"
-               "與本命四柱的合沖刑害由程式比對（天干五合／相沖、地支六合／六沖／相刑／六害／相破／暗合）。")
+               "與本命四柱、當時大運、流年的合沖刑害由程式比對（天干五合／相沖、地支六合／六沖／相刑／六害／相破／暗合）。"
+               "綜合判定（程式，2026-12-15）：從 0 分起，五行干支都喜用 +2、一個喜用 0、都不是 −2；沖日支 −2，和日柱天剋地沖再 −1；"
+               "沖月、年、時支各 −1；和本命刑、害各 −1；和日支六合、三合化出喜用 +1、非喜用 −1；沖大運 −1；沖流年 −1。"
+               "總分 +2 以上較順、−2 以下要留意、其他平。權重依一般八字通論訂。")
 _MONTH_NO = "正二三四五六七八九十冬臘"
 
 
@@ -857,21 +860,28 @@ def _bazi_liuyue_facts(c, birth: BirthInput, year: int, favourable: list[str], t
     fav = set(favourable)
     natal = [(k, c.pillars[key].stem, c.pillars[key].branch) for k, key in (("年", "year"), ("月", "month"), ("日", "day"), ("時", "hour"))
              if key in c.pillars]
+    from fortune.bazi import month_grade as MG
     months = X.liuyue(year, c.day_master)
     starts = _bazi_month_starts(year, birth.tz)
+    ln = E.liunian(year, c.day_master)
     out = []
     for i, m in enumerate(months):
         s, b = m["gz"][0], m["gz"][1]
         se, be = E.STEM_ELEM[E.STEMS.index(s)], E.BRANCH_ELEM[E.BRANCHES.index(b)]
-        tone = "喜用到位" if se in fav and be in fav else ("部分喜用" if se in fav or be in fav else "非喜用")
-        rel = [r["text"] for r in X.relations(natal + [("流月", s, b)]) if "流月" in r["pillars"]]
+        tone = MG.element_tone(s, b, fav)
         start, end = starts[i], starts[i + 1]
+        mid = (start + (end - start) / 2).date()
+        dy = next((d for d in reversed(c.dayun or []) if date.fromisoformat(d["start_date"]) <= mid), None)
+        rel = [r["text"] for r in X.relations(natal + ([("大運", dy["gz"][0], dy["gz"][1])] if dy else [])
+                                              + [("流年", ln["stem"], ln["branch"]), ("流月", s, b)]) if "流月" in r["pillars"]]
+        g, score, why = MG.grade(s, b, fav, natal, (dy["gz"][0], dy["gz"][1]) if dy else None, (ln["stem"], ln["branch"]))
         now = start.date() <= today < end.date()
         out.append(Fact(
             id=f"bazi.liuyue.{year}.{i + 1:02d}", group="流月", label=f"{year} 流年・{_MONTH_NO[i]}月（{b}月）",
             value=f"{m['gz']}・{m['stem_god']}/{m['branch_god']}",
             note=(f"{start:%Y/%m/%d}–{end:%m/%d}（{m['term']}起）；流月五行 {se}{be}，對喜用 {'、'.join(favourable)} 而言：{tone}"
-                  f"；與本命：{'、'.join(rel) if rel else '無合沖'}" + ("・本月" if now else "")),
+                  f"；與本命、大運、流年：{'、'.join(rel) if rel else '無合沖'}"
+                  f"；綜合判定：{g}（{MG._sign(score)}：{'、'.join(why)}）" + ("・本月" if now else "")),
             how=_HOW_LIUYUE,
         ))
     return out

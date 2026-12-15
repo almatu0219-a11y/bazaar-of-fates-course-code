@@ -437,10 +437,12 @@ def _bz_flow_line(c: ChartData) -> list[str]:
         xs = [x for x in c.facts if x.group == grp and not x.id.endswith(".start")]
         if not xs:
             continue
-        good = [x for x in xs if "而言：喜用到位" in x.note]
-        bad = [x for x in xs if "而言：非喜用" in x.note]
+        from fortune.bazi.month_grade import tone_of
+        good = [x for x in xs if tone_of(x.note) == "較順"]
+        bad = [x for x in xs if tone_of(x.note) == "要留意"]
         name = (lambda x: x.label.split(" ", 1)[0]) if grp == "流日" else (lambda x: x.label)
-        out.append(f"{grp}已算好：較順的{unit}（喜用到位）{'、'.join(name(x) for x in good) or '無'}；要留意的{unit}（非喜用）"
+        how = "喜用" if grp == "流日" else "綜合判定"
+        out.append(f"{grp}已算好：較順的{unit}（{how}）{'、'.join(name(x) for x in good) or '無'}；要留意的{unit}（{how}）"
                    f"{'、'.join(name(x) for x in bad) or '無'}——白話：哪些時候適合推動這件事、哪些時候放慢（事實：{', '.join(x.id for x in (good + bad or xs)[:24])}）")
         break
     return out
