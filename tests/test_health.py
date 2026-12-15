@@ -210,11 +210,12 @@ def test_renxing_left_right():
 
 
 def test_tendency_gives_part_kind_and_degree(zw):
-    """綜合傾向（程式判定）：部位含左右、類型依同宮煞曜、程度依等級；觀察＝輕微。"""
+    """綜合傾向（程式判定）：身體系統、類型依同宮煞曜、程度依等級；觀察＝輕微。人形盤部位不放綜合傾向（2026-12-15）。"""
     h = _health(zw)
     alert = h["ziwei.health.alert.2026.疾厄宮"].note
-    assert "綜合傾向（程式判定）：2026 年，身體系統以化忌的星廉貞：血液循環" in alert       # 化忌的星排前面（2026-12-15）
-    assert "部位以身體左側的胸部、手臂為主（人形盤）" in alert                              # 申宮
+    assert "綜合傾向（程式判定）：2026 年，身體系統：化忌的星廉貞：血液循環" in alert       # 化忌的星排前面（2026-12-15）
+    head = alert.split("綜合傾向")[1].split("；廉貞")[0]
+    assert "部位以" not in head and "人形盤：申宮" in alert                                 # 人形盤只留在依據
     assert "類型偏向悶著累積的慢性發炎、神經緊繃，依同宮煞曜" in alert                                        # 鈴星同宮
     assert "程度：要認真留意" in alert                                                    # 重點關注
     r2 = h["ziwei.health.alert.2026.交友宮"].note                                  # R2 煞曜集中
@@ -226,10 +227,10 @@ def test_tendency_gives_part_kind_and_degree(zw):
 
 def test_tendency_kinds_and_degrees():
     t = H.tendency(2027, "辰", "正式提醒", [], [], [])
-    assert "身體右側的胸部、手臂" in t and H.NO_SHA_KIND in t and "通常可以恢復" in t and "多留意一些" not in t
+    assert "身體右側" not in t and H.NO_SHA_KIND in t and "通常可以恢復" in t and "多留意一些" not in t
     t = H.tendency(2027, "辰", "正式提醒＋中度參考", [], ["陀羅"], [])
     assert "撞擊" in t and "力道較同宮輕" in t and "多留意一些" in t
-    assert "外傷類" in H.tendency(2027, "午", "重點關注", ["擎羊"], [], []) and "頭部、腦為主" in H.tendency(2027, "午", "觀察", [], [], [])
+    assert "外傷類" in H.tendency(2027, "午", "重點關注", ["擎羊"], [], []) and "頭部" not in H.tendency(2027, "午", "觀察", [], [], [])
 
 
 def test_prompt_requires_specific_health():
@@ -262,9 +263,9 @@ def test_health_label_shows_time_layer_palace_first():
 
 def test_body_system_and_cut_kind_from_ji_star():
     """使用者 2026-12-15：化忌星的身體系統放前面；被化忌的武曲 → 類型優先寫可能需要外科處理。"""
-    t = H.tendency(2022, "丑", "重點關注", ["鈴星"], [], [], H.SELF, ["武曲"], ["武曲", "貪狼"])
-    assert "身體系統以化忌的星武曲：肺部" in t and "宮內主星貪狼：肝臟、腎臟、生殖系統" in t
-    assert t.index("身體系統") < t.index("部位以")
+    t = H.tendency(2022, "丑", "重點關注", ["鈴星"], [], [], H.SELF, ["武曲"], ["武曲", "貪狼"], "天生弱點（本命疾厄宮）火星（心血管急症）")
+    assert "身體系統：化忌的星武曲：肺部" in t and "宮內主星貪狼：肝臟、腎臟、生殖系統" in t and "部位以" not in t
+    assert t.index("化忌的星武曲") < t.index("天生弱點") < t.index("同宮煞星鈴星") < t.index("宮內主星貪狼")
     assert "類型偏向可能需要外科處理（被化忌的武曲帶金屬創傷、開刀血光的意思）（其次：悶著累積的慢性發炎" in t
     elder = H.tendency(2022, "丑", "正式提醒", ["鈴星"], [], [], H.ELDER, ["武曲"], ["武曲"])
     assert "身體系統" not in elder and "外科" not in elder                            # 長輩不細分
@@ -273,4 +274,17 @@ def test_body_system_and_cut_kind_from_ji_star():
 def test_health_rule_mentions_body_system():
     from fortune.reading import prompt as P
     for r in (P.HEALTH_RULE, P.CHAT_HEALTH_RULE):
-        assert "身體系統" in r and "不可只寫人形盤部位" in r and "不可斷言一定會開刀" in r
+        assert "身體系統" in r and "天生弱點" in r and "人形盤部位不是健康判定的核心" in r and "不可斷言一定會開刀" in r
+
+
+
+def test_natal_weak_point_links_to_jie():
+    """使用者 2026-12-15：自己的提醒連回本命疾厄宮的天生弱點；被引動的就是本命疾厄宮時不重複寫。"""
+    from fortune.school import resolve
+    from fortune.ziwei import engine as Z
+    c = cast("ziwei", MEI, today=TODAY)
+    w = H.natal_weak(Z.cast(MEI, school=resolve()))
+    assert w.startswith("天生弱點（本命疾厄宮）") and "鈴星" in w
+    h = _health(c)
+    assert "天生弱點（本命疾厄宮）" not in h["ziwei.health.alert.2026.疾厄宮"].note   # 本身就是疾厄宮，不重複寫
+    assert "天生弱點（本命疾厄宮）" in h["ziwei.health.alert.2026.交友宮"].note                       # 流年命宮的提醒連回去

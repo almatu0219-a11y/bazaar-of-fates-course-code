@@ -143,18 +143,41 @@ CUT_JI_STARS = {"武曲": "被化忌的武曲帶金屬創傷、開刀血光的�
 CUT_KIND = "可能需要外科處理"
 
 
-def body_system(ji: list[str], major: list[str]) -> str:
-    """身體系統（使用者 2026-12-15）：化忌的星排前面，再來是被引動宮內的其他主星；用健康表的「對應身體器官與系統」。"""
+def body_system(ji: list[str], major: list[str], weak: str = "", sha: list[str] | None = None) -> str:
+    """身體系統（使用者 2026-12-15）：依序 化忌的星 → 天生弱點（本命疾厄宮）→ 同宮煞星的常見病症 → 被引動宮內的其他主星。
+    主星用健康表的「對應身體器官與系統」，煞星用「常見病症」。人形盤不放這裡（使用者：人形盤不寫入健康判定的核心）。"""
     parts, seen = [], set()
-    for s, tag in [(s, "化忌的星") for s in ji] + [(s, "宮內主星") for s in major]:
+    for s in ji:
         if s in STAR_HEALTH and s not in seen:
             seen.add(s)
-            parts.append(f"{tag}{s}：{STAR_HEALTH[s][3]}")
+            parts.append(f"化忌的星{s}：{STAR_HEALTH[s][3]}")
+    if weak:
+        parts.append(weak)
+    for s in dict.fromkeys(sha or []):
+        if s in SHA_HEALTH and s not in seen:
+            seen.add(s)
+            parts.append(f"同宮煞星{s}：{SHA_HEALTH[s][3]}")
+    for s in major:
+        if s in STAR_HEALTH and s not in seen:
+            seen.add(s)
+            parts.append(f"宮內主星{s}：{STAR_HEALTH[s][3]}")
     return "；".join(parts)
 
 
+def natal_weak(c) -> str:
+    """天生弱點（使用者 2026-12-15）：本命疾厄宮的主星（空宮照借對宮規則）與煞星對應的系統、病症。"""
+    from fortune.ziwei import engine as Z
+    p = c.palace("疾厄宮")
+    major = list(p.major)
+    if not major and not Z.borrow_blockers(p):
+        major = list(c.palaces[(c.palaces.index(p) + 6) % 12].major) if len(c.palaces) == 12 else []
+    bits = [f"{s}（{STAR_HEALTH[s][3]}）" for s in major if s in STAR_HEALTH]
+    bits += [f"{s}（{SHA_HEALTH[s][3]}）" for s in p.unlucky if s in SHA_HEALTH]
+    return f"天生弱點（本命疾厄宮）{'、'.join(bits)}" if bits else ""
+
+
 def tendency(year: int, branch: str, head: str, same: list[str], medium: list[str], aux: list[str], who: str = SELF,
-             ji: list[str] | None = None, major: list[str] | None = None) -> str:
+             ji: list[str] | None = None, major: list[str] | None = None, weak: str = "") -> str:
     """綜合傾向（程式判定）：年份＋部位（人形盤含左右）＋類型（同宮煞曜優先）＋程度（提醒等級）。
     same／medium／aux 是煞曜或七殺的名字（已去掉「大限」「流年」前綴）。who＝ELDER 時對象是長輩，不給人形盤部位。"""
     level = head.split("＋")[0]
@@ -177,9 +200,9 @@ def tendency(year: int, branch: str, head: str, same: list[str], medium: list[st
     if who == ELDER:
         return (f"綜合傾向（程式判定）：{year} 年，對象以長輩（父母）為主，要多關心長輩的身體狀況（長輩不細分受傷類型，使用者 2026-12-15）"
                 f"／程度：{degree}；對自己只是輕度牽動")
-    system = body_system(ji, major)
-    return (f"綜合傾向（程式判定）：{year} 年，" + (f"身體系統以{system}為主{'（化忌的星最直接）' if ji else ''}／" if system else "")
-            + f"部位以{body_part(branch)}為主（人形盤）／類型偏向{kind}／程度：{degree}")   # 用／分隔，整句留在 note 的同一項
+    system = body_system(ji, major, weak, [s for s in same if s in SHA_HEALTH])
+    return (f"綜合傾向（程式判定）：{year} 年，" + (f"身體系統：{system}（依序是化忌的星、天生弱點、同宮煞星、宮內主星）／" if system else "")
+            + f"類型偏向{kind}／程度：{degree}")   # 用／分隔；人形盤部位不放綜合傾向（使用者 2026-12-15），只留在後面的依據
 
 
 def place_label(roles: list[str], natal: str, branch: str) -> str:
@@ -280,6 +303,9 @@ def health_facts(c, cur, year: int, variant: str, *, company: bool = False, next
     if company:
         return []
     at = {Z.BRANCHES.index(p.branch): p for p in c.palaces}
+    weak_all = natal_weak(c)                                             # 天生弱點：自己的提醒都連回本命疾厄宮（2026-12-15）
+    jie_b = Z.BRANCHES.index(c.palace("疾厄宮").branch)
+    weak_for = lambda b: "" if b == jie_b else weak_all                  # noqa: E731 — 被引動的就是本命疾厄宮時不重複寫
     star_b = {s: Z.BRANCHES.index(p.branch) for p in c.palaces for s in p.major + p.lucky + p.unlucky + p.other}
     birth_ji = {s for p in c.palaces for s, h in p.hua.items() if h == "化忌"}
     life_b = Z.BRANCHES.index(c.palace("命宮").branch)
@@ -389,7 +415,7 @@ def health_facts(c, cur, year: int, variant: str, *, company: bool = False, next
                                 value=f"觀察：{'、'.join(p.major) or '空宮'}（{p.stem}{p.branch}）＋{ji_txt}飛入；宮位：{'、'.join(roles[b])}；"
                                       f"化忌有引動但{why_not}，不列入正式提醒" + ("；對象：長輩為主" if whose(roles[b]) == ELDER else ""),
                                 note="；".join([tendency(year, p.branch, "觀察（化忌引動）", [_sha_name(x) for x in found], [], [], whose(roles[b]),
-                                                         sorted(ji_stars), p.major),
+                                                         sorted(ji_stars), p.major, weak_for(b)),
                                                who_line(roles[b])] + health_lines(p, ji_stars)) + "。" + DISCLAIMER, how=how))
                 continue
             level = "重點關注" if strong else "正式提醒"          # 只有強加重才升級；中度、輔助參考附在正式提醒後面
@@ -413,7 +439,7 @@ def health_facts(c, cur, year: int, variant: str, *, company: bool = False, next
                 "判定依據與資料完整性：" + ("本命、大限、流年資料完整" if not pending else "；".join(pending)),
                 tendency(year, p.branch, head, [_sha_name(x) for x in same] + bad_in(p),
                          [_sha_name(x) for x in medium], [_sha_name(x) for x in aux if "會照" in x], whose(roles[b]),
-                         sorted(ji_stars), p.major),
+                         sorted(ji_stars), p.major, weak_for(b)),
             ]
             value = (f"{head}：{'、'.join(p.major) or '空宮'}（{p.stem}{p.branch}）＋{ji_txt}；宮位：{'、'.join(roles[b])}"
                      + (f"；強加重：{'、'.join(strong)}" if strong else "") + (f"；中度參考：{'、'.join(medium)}" if medium else "")
@@ -443,7 +469,7 @@ def health_facts(c, cur, year: int, variant: str, *, company: bool = False, next
                     "煞曜加重證據：同宮－" + "、".join(sha_list) + (f"／不利主星{'、'.join(bad_in(p))}同宮" if bad_in(p) else ""),
                     f"三方四正關係：對宮{opp.name}{('有' + '、'.join(sha_in(opp))) if sha_in(opp) else '無煞曜'}",
                     "判定依據與資料完整性：" + ("本命、大限、流年資料完整" if not pending else "；".join(pending)),
-                    tendency(year, p.branch, lv, [_sha_name(x) for x in sha_list], [], [], whose(rs), [], p.major),
+                    tendency(year, p.branch, lv, [_sha_name(x) for x in sha_list], [], [], whose(rs), [], p.major, weak_for(b)),
                 ]
                 out.append(Fact(id=f"ziwei.health.alert.{year}.{natal}", group="健康",
                                 label=f"{year} 年・煞曜集中・{place_label(rs, natal, p.branch)}",
@@ -457,7 +483,7 @@ def health_facts(c, cur, year: int, variant: str, *, company: bool = False, next
                                 value=f"觀察：{'、'.join(p.major) or '空宮'}（{p.stem}{p.branch}）＋{'、'.join(found)}；"
                                       f"宮位：{'、'.join(time_roles)}；沒有大限或流年化忌引動，不列入正式提醒"
                                       + ("；對象：長輩為主" if whose(time_roles) == ELDER else ""),
-                                note="；".join([tendency(year, p.branch, "觀察", [_sha_name(x) for x in found], [], [], whose(time_roles), [], p.major),
+                                note="；".join([tendency(year, p.branch, "觀察", [_sha_name(x) for x in found], [], [], whose(time_roles), [], p.major, weak_for(b)),
                                                who_line(time_roles)]
                                               + health_lines(p, set())) + "。" + DISCLAIMER, how=how))
         pending_all.extend(x for x in pending if x not in pending_all)
