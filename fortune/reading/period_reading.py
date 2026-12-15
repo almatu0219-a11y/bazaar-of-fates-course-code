@@ -211,7 +211,7 @@ def mock_text(chart: ChartData, period: Period, dirs: list[Direction], persona: 
         "overview": f"{period.text}這段時間，" + "；".join(say(f) for f in main) + "。" + (f"當時大運／大限：{dx.value}。" if dx else ""),
         "career": "工作與錢的方面，先看" + "、".join(f.label for f in main) + "的落點，配合流年" + ("、".join(f.label for f in years) or "") + "一起看。",
         "love": "人際方面，留意" + "、".join(f.label for f in main) + "牽動到的宮位或合沖，與人相處多留餘地。",
-        "health": "健康方面請看下方的健康提醒（程式依健康表判定），作息規律為先；這不是醫療診斷。",
+        "health": "健康方面請看下方的健康提醒（程式依健康表判定）；這不是醫療診斷。",
         "safety": "出行方面，留意" + "、".join(f.label for f in main) + "這幾天的落點；行程留餘裕、不趕路，這是提醒不是預言。",
         "advice": "宜：依盤面較順的日期安排重要的事。忌：在要留意的日期做倉促的決定。",
     }

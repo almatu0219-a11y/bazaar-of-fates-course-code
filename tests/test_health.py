@@ -212,7 +212,7 @@ def test_tendency_gives_part_kind_and_degree(zw):
     alert = h["ziwei.health.alert.2026.疾厄宮"].note
     assert "綜合傾向（程式判定）：2026 年，部位以身體左側的胸部、手臂為主" in alert          # 申宮
     assert "類型偏向悶著累積的慢性發炎、神經緊繃，依同宮煞曜" in alert                                        # 鈴星同宮
-    assert "程度：要認真防範" in alert                                                    # 重點關注
+    assert "程度：要認真留意" in alert                                                    # 重點關注
     watch = h["ziwei.health.watch.2026.交友宮"].note
     assert watch.startswith("綜合傾向（程式判定）") and "程度：輕微" in watch
     assert "類型偏向外傷類：刀割、金屬、車禍碰撞或需要外科處理（其次：" in watch    # 流年擎羊同宮＋火星、七殺、地空：擎羊為主，其他列其次

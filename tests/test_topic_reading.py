@@ -156,3 +156,14 @@ def test_brief_only_timing():
     full, c1 = make_reading("ziwei", B, topic="wealth", period="2027-03", today=TODAY)
     brief, c2 = make_reading("ziwei", B, topic="wealth", period="2027-03", today=TODAY, brief=True)
     assert c1.fact_ids() == c2.fact_ids()                                          # 排盤、給 AI 的盤面完全一樣
+
+
+def test_health_topic_has_no_advice_section():
+    """使用者 2026-12-15：健康只寫要注意的部分，不寫保養方法或建議。"""
+    from fortune.reading import prompt as P
+    from fortune.reading.topic_reading import HEALTH_ADVICE_TITLE, output_format, sections as tsec
+    assert [t for k, t in tsec("ziwei", None, "person", topic="health")][-1] == HEALTH_ADVICE_TITLE
+    assert [t for k, t in tsec("ziwei", None, "person", topic="career")][-1] == "具體建議"
+    of = output_format("ziwei", None, "person", topic="health")
+    assert "具體建議" not in of and "不寫保養方法" in of
+    assert "怎麼保養" not in P.HEALTH_RULE and "怎麼保養" not in P.CHAT_HEALTH_RULE and "定期檢查" not in P.HEALTH_RULE

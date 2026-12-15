@@ -93,11 +93,12 @@ def _timing_title(period: Period | None) -> str:
     return "這一天的變化" if period.day else "這個月的變化"
 
 
-def sections(system: str, period: Period | None, kind: str | None = "person", brief: bool = False) -> list[tuple[str, str]]:
+def sections(system: str, period: Period | None, kind: str | None = "person", brief: bool = False,
+             topic: str | None = None) -> list[tuple[str, str]]:
     """brief（使用者 2026-12-13「只看時段變化」）：不寫天生底子與大環境，只寫時間點的變化與建議。"""
     group = period.group if period is not None else "liunian"
     timing = ("timing", _timing_title(period))
-    advice = ("advice", "經營建議" if kind == "company" else "具體建議")
+    advice = ("advice", "經營建議" if kind == "company" else HEALTH_ADVICE_TITLE if topic == "health" else "具體建議")
     if brief:
         return [timing, advice]
     if system == "ziwei" and group in ("liuyue", "liuri"):      # 紫微流月、流日組沒有本命層：不談天生底子
@@ -107,6 +108,10 @@ def sections(system: str, period: Period | None, kind: str | None = "person", br
 
 
 # ---------------------------------------------------------------- prompt
+# 使用者 2026-12-15：健康專題不寫建議，最後一段只整理要注意的部分
+HEALTH_ADVICE_TITLE = "要留意的重點"
+HEALTH_ADVICE_JOB = "把前面提到要留意的年份、部位與狀況（重點關注、正式提醒、觀察）整理成幾條，只寫要注意的部分，不寫保養方法、生活建議或該怎麼做"
+
 SECTION_JOB = {
     "base": "本命盤：這件事天生的樣子與一輩子的傾向",
     "decade": "目前（或指定時間所在）的大運／大限：這十年這件事的大環境",
@@ -133,9 +138,10 @@ def _time_rule(system: str, period: Period | None) -> str:
                  "流日的算法：八字是那一天的日柱；紫微照文墨天機的取法，程式已算好，不要自己推算。\n")
 
 
-def output_format(system: str, period: Period | None, kind: str | None = "person", brief: bool = False) -> str:
-    secs = sections(system, period, kind, brief)
-    body = "\n\n".join(f"## {t}\n（內文 {BRIEF_TIMING if brief and k == 'timing' else LENGTH[k]} 字：{SECTION_JOB[k]}）\n依據：事實id, 事實id, ...\n知識卡：卡id, 卡id（沒有就寫「無」）"
+def output_format(system: str, period: Period | None, kind: str | None = "person", brief: bool = False, topic: str | None = None) -> str:
+    secs = sections(system, period, kind, brief, topic)
+    job = lambda k: HEALTH_ADVICE_JOB if topic == "health" and k == "advice" else SECTION_JOB[k]  # noqa: E731
+    body = "\n\n".join(f"## {t}\n（內文 {BRIEF_TIMING if brief and k == 'timing' else LENGTH[k]} 字：{job(k)}）\n依據：事實id, 事實id, ...\n知識卡：卡id, 卡id（沒有就寫「無」）"
                        for k, t in secs)
     return f"""輸出格式（嚴格遵守，{len(secs)} 段都要有，段名照下面一字不改，順序固定，不加其他標題）：
 
@@ -169,7 +175,7 @@ def system_prompt(persona: Persona, system: str, topic: str, period: Period | No
 {STUDY_NOTE if topic == "study" else ""}{company}{BRIEF_RULE if brief else ""}{_time_rule(system, period)}{zw}{P.depth_rule(system)}- 盤面事實末尾列出的「流派歧見」是換一派會得到的不同結果；提到那些格子時要說明本盤依哪一派，不可自行換派。
 - 用繁體中文，口語但不輕浮，每段獨立成文。
 
-{output_format(system, period, kind, brief)}"""
+{output_format(system, period, kind, brief, topic)}"""
 
 
 def _when_text(chart: ChartData, period: Period | None) -> str:
@@ -202,10 +208,10 @@ def user_prompt(chart: ChartData, topic: str, period: Period | None, cards: list
 
 
 # ---------------------------------------------------------------- 解析
-def parse(text: str, system: str, period: Period | None, kind: str | None = "person", brief: bool = False):
+def parse(text: str, system: str, period: Period | None, kind: str | None = "person", brief: bool = False, topic: str | None = None):
     from fortune.reading.report import Section, _split_by_titles
     from fortune.reading.report import split_ids as split
-    secs = sections(system, period, kind, brief)
+    secs = sections(system, period, kind, brief, topic)
     found: dict[str, Any] = {}
     for key, body in _split_by_titles(text, {t: k for k, t in secs}):
         if key in found:
@@ -232,13 +238,14 @@ def mock_text(chart: ChartData, topic: str, period: Period | None, persona: Pers
     kind = chart_kind(chart)
     name = topic_names(kind)[topic]
     out = [f"（離線示範・{name}專題・{persona.name}）\n"]
-    for k, t in sections(chart.system, period, kind, brief):
+    for k, t in sections(chart.system, period, kind, brief, topic):
         cited = lambda p: [i.strip() for m in re.findall(r"（事實：(.*?)）$", p) for i in m.split(",") if i.strip() in have]  # noqa: E731
         lines = [p for p in (pts.get(k) or []) if cited(p)]         # 和 topic_block 一樣：事實已被篩掉的重點不用
         ids = [i for p in lines for i in cited(p)]
         ids = ids or [f.id for f in chart.facts[:2]]
         body = ("；".join(re.sub(r"（事實：.*?）$", "", p) for p in lines[:3]) or f"{name}方面，照盤面事實整理重點。") \
-            if k != "advice" else "依前面幾段，在較順的時候推動重要的事，要留意的時候放慢腳步、多做準備。"
+            if k != "advice" else ("依前面幾段，整理要留意的年份與部位。" if topic == "health" else
+                                   "依前面幾段，在較順的時候推動重要的事，要留意的時候放慢腳步、多做準備。")
         out.append(f"## {t}\n{body}\n依據：{', '.join(dict.fromkeys(ids))}\n知識卡：無\n")
     return "\n".join(out)
 
@@ -265,7 +272,7 @@ def _finish(chart: ChartData, topic: str, period: Period | None, persona, res: l
     kind = chart_kind(chart)
     name = topic_names(kind)[topic]
     r = Reading(system=chart.system, system_zh=f"{chart.system_zh}・{name}專題", subject=chart.subject, persona=persona.name,
-                sections=parse(res.text, chart.system, period, kind, brief), disclaimer=persona.disclaimer, raw_text=res.text,
+                sections=parse(res.text, chart.system, period, kind, brief, topic), disclaimer=persona.disclaimer, raw_text=res.text,
                 cost_usd=res.cost_usd, backend=res.backend, model=res.model, byok=res.byok,
                 usage={"input_tokens": res.input_tokens, "output_tokens": res.output_tokens, "cache_read_tokens": res.cache_read_tokens},
                 warnings=list(chart.warnings), period=period.key if period else "",
