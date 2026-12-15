@@ -1,4 +1,7 @@
-"""健康提醒引動判定規則 V1.0：使用者給的八個驗收情境。
+"""健康提醒引動判定規則 V1.0 的八個驗收情境，加上 V1.1 收緊（2026-12-15 方案 E）。
+
+V1.1：化忌引動後，要「落宮同時是兩層以上的指定宮位且有煞曜（同宮或對宮）」或「落在疾厄宮且同宮有煞曜」才是正式提醒，
+否則降為觀察。原本只碰到本命疾厄宮（申）一層的情境，要測正式提醒的分級時，改把廉貞移到丑（本命命宮＝流年疾厄宮，兩層）。
 
 用小美的盤（2026 年、目前大限在子女宮戌、大限與流年都是丙干 → 廉貞化忌）當底，
 先把所有煞曜、七殺、坐守化忌清掉，再依情境放星，一次只驗一件事。
@@ -41,11 +44,27 @@ def _put(c, branch, *stars, major=False):
     (p.major if major else p.unlucky).extend(stars)
 
 
-def test_1_ji_only_is_formal():
+def _lianzhen_to_chou(c):
+    """把廉貞從申移到丑：丑是本命命宮，也是 2026 流年疾厄宮（兩層）；對宮未、三合巳與酉。"""
+    next(p for p in c.palaces if p.branch == "申").major.remove("廉貞")
+    next(p for p in c.palaces if p.branch == "丑").major.append("廉貞")
+
+
+def test_1_ji_only_one_layer_no_sha_is_watch():
+    """V1.1：化忌只碰到本命疾厄宮一層、沒有煞曜 → 降為觀察，說明寫出原因。"""
     c, sc = _clean()
-    a = _run(c, sc)["ziwei.health.alert.2026.疾厄宮"]
-    assert a.value.startswith("正式提醒：") and "提醒層級：正式提醒；" in a.note
-    assert "煞曜加重證據：無（不加重）" in a.note
+    h = _run(c, sc)
+    assert "ziwei.health.alert.2026.疾厄宮" not in h
+    w = h["ziwei.health.watch.2026.疾厄宮"]
+    assert w.value.startswith("觀察：") and "化忌有引動但只碰到一層的指定宮位" in w.value and "不列入正式提醒" in w.value
+
+
+def test_1b_two_layers_without_sha_is_still_watch():
+    c, sc = _clean()
+    _lianzhen_to_chou(c)
+    h = _run(c, sc)
+    assert "ziwei.health.alert.2026.命宮" not in h
+    assert "碰到兩層以上但同宮、對宮都沒有煞曜" in h["ziwei.health.watch.2026.命宮"].value
 
 
 def test_2_ji_with_lingxing_same_palace_is_focus():
@@ -58,17 +77,23 @@ def test_2_ji_with_lingxing_same_palace_is_focus():
 def test_3_sha_in_opposite_is_formal_plus_medium():
     c, sc = _clean()
     _put(c, "寅", "火星")
-    a = _run(c, sc)["ziwei.health.alert.2026.疾厄宮"]
-    assert a.value.startswith("正式提醒＋中度參考：") and "中度參考－火星會照（對宮父母宮）" in a.note
+    assert "ziwei.health.alert.2026.疾厄宮" not in _run(c, sc)            # V1.1：只一層、對宮煞 → 觀察
+    c, sc = _clean()
+    _lianzhen_to_chou(c)
+    _put(c, "未", "火星")                                                  # 兩層＋對宮煞 → 正式提醒＋中度參考
+    a = _run(c, sc)["ziwei.health.alert.2026.命宮"]
+    assert a.value.startswith("正式提醒＋中度參考：") and "中度參考－火星會照（對宮" in a.note
     assert "重點關注" not in a.value
 
 
 def test_4_sha_in_sanhe_is_formal_plus_aux():
     c, sc = _clean()
-    _put(c, "子", "地空")
-    a = _run(c, sc)["ziwei.health.alert.2026.疾厄宮"]
-    assert a.value.startswith("正式提醒＋輔助參考：") and "輔助參考－地空會照（三合兄弟宮）" in a.note
-    assert "中度參考" not in a.value
+    _lianzhen_to_chou(c)
+    _put(c, "酉", "地空")
+    assert "ziwei.health.alert.2026.命宮" not in _run(c, sc)              # V1.1：三合煞不夠，要同宮或對宮
+    _put(c, "未", "火星")
+    a = _run(c, sc)["ziwei.health.alert.2026.命宮"]
+    assert a.value.startswith("正式提醒＋中度參考＋輔助參考：") and "輔助參考－地空會照（三合" in a.note
 
 
 def test_5_liunian_qisha_huoxing_dikong_without_ji_is_watch():
@@ -83,6 +108,7 @@ def test_5_liunian_qisha_huoxing_dikong_without_ji_is_watch():
 
 def test_6_same_ji_from_daxian_and_liunian_is_one_event_two_sources():
     c, sc = _clean()
+    _put(c, "申", "鈴星")                                                  # V1.1：疾厄宮同宮煞才是正式提醒
     h = _run(c, sc)
     alerts = [f for f in h.values() if f.id.startswith("ziwei.health.alert.")]
     assert len(alerts) == 1
@@ -104,6 +130,7 @@ def test_7_natal_sha_without_timed_ji_is_not_formal():
 
 def test_8_gender_missing_daxian_pending_liunian_judged():
     c, sc = _clean(gender=None)
+    _put(c, "申", "鈴星")
     h = _run(c, sc)
     assert h["ziwei.health.pending"].value.startswith("待確認：") and "性別未填" in h["ziwei.health.pending"].value
     a = h["ziwei.health.alert.2026.疾厄宮"]
