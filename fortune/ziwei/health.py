@@ -16,6 +16,8 @@
 
 from __future__ import annotations
 
+import re
+
 from dataclasses import dataclass
 
 # 主星：(天干, 陰陽五行, 補充, 對應身體器官與系統, 常見病症與病理傾向)；天干與陰陽五行是第一屬性，雙屬性的星另見 STAR_ELEMENTS
@@ -153,6 +155,16 @@ def tendency(year: int, branch: str, head: str, same: list[str], medium: list[st
     if who == ELDER:
         return f"綜合傾向（程式判定）：{year} 年，對象以長輩（父母）為主，要多關心長輩的身體／類型偏向{kind}／程度：{degree}；對自己只是輕度牽動"
     return f"綜合傾向（程式判定）：{year} 年，部位以{body_part(branch)}為主／類型偏向{kind}／程度：{degree}"   # 用／分隔，整句留在 note 的同一項
+
+
+def place_label(roles: list[str], natal: str, branch: str) -> str:
+    """健康提醒標籤（使用者 2026-12-15）：先寫這一格在流年（再來大限）是哪一宮，再附本命宮名當位置。
+    例：「2026 流年父母宮（本命財帛宮的位置，未）」；只有本命身分時寫「本命疾厄宮（申）」。"""
+    timed_roles = sorted((r for r in roles if not r.startswith("本命")), key=lambda r: 0 if "流年" in r else 1)
+    if not timed_roles:
+        return f"本命{natal}（{branch}）"
+    timed_roles = [re.sub(r"^\d{4} 流年", "流年", r) for r in timed_roles]   # 前面已寫「2026 年・」，不重複年份
+    return f"{'、'.join(timed_roles)}（本命{natal}的位置，{branch}）"
 
 
 def _sha_name(tag: str) -> str:
@@ -343,7 +355,7 @@ def health_facts(c, cur, year: int, variant: str, *, company: bool = False, next
                           ("、也不是兩個化忌同時飛入且同宮有煞曜" if not same or not two_ji else "")
                 ji_txt = "、".join(f"{s}化忌（{'、'.join(src)}）" for s, src in recs)
                 found = [x for x in same] + [f"對宮{s}" for s in opp_sha] + [f"不利主星{s}" for s in bad_in(p)]
-                out.append(Fact(id=f"ziwei.health.watch.{year}.{natal}", group="健康", label=f"{year} 年・觀察・本命{natal}（{p.branch}）",
+                out.append(Fact(id=f"ziwei.health.watch.{year}.{natal}", group="健康", label=f"{year} 年・觀察・{place_label(roles[b], natal, p.branch)}",
                                 value=f"觀察：{'、'.join(p.major) or '空宮'}（{p.stem}{p.branch}）＋{ji_txt}飛入；宮位：{'、'.join(roles[b])}；"
                                       f"化忌有引動但{why_not}，不列入正式提醒" + ("；對象：長輩為主" if whose(roles[b]) == ELDER else ""),
                                 note="；".join([tendency(year, p.branch, "觀察", [_sha_name(x) for x in found], [], [], whose(roles[b])),
@@ -375,7 +387,7 @@ def health_facts(c, cur, year: int, variant: str, *, company: bool = False, next
                      + (f"；強加重：{'、'.join(strong)}" if strong else "") + (f"；中度參考：{'、'.join(medium)}" if medium else "")
                      + (f"；輔助參考：{'、'.join(aux)}" if aux else "")
                      + ("；對象：長輩為主" if whose(roles[b]) == ELDER else ""))
-            out.append(Fact(id=f"ziwei.health.alert.{year}.{natal}", group="健康", label=f"{year} 年・化忌引動・本命{natal}（{p.branch}）",
+            out.append(Fact(id=f"ziwei.health.alert.{year}.{natal}", group="健康", label=f"{year} 年・化忌引動・{place_label(roles[b], natal, p.branch)}",
                             value=value, note="；".join(structure + health_lines(p, ji_stars)) + "。" + DISCLAIMER, how=how))
         # ---- 觀察區：大限、流年的命疾父三宮只有煞曜或不利主星，沒有化忌引動
         for b, rs in roles.items():
@@ -386,7 +398,7 @@ def health_facts(c, cur, year: int, variant: str, *, company: bool = False, next
             found = [f"{s}同宮" for s in sha_in(p)] + [f"{s}同宮" for s in flow_sha.get(b, [])] + [f"不利主星{s}" for s in bad_in(p)]
             if found:
                 natal = name_at(life_b, b)
-                out.append(Fact(id=f"ziwei.health.watch.{year}.{natal}", group="健康", label=f"{year} 年・觀察・本命{natal}（{p.branch}）",
+                out.append(Fact(id=f"ziwei.health.watch.{year}.{natal}", group="健康", label=f"{year} 年・觀察・{place_label(time_roles, natal, p.branch)}",
                                 value=f"觀察：{'、'.join(p.major) or '空宮'}（{p.stem}{p.branch}）＋{'、'.join(found)}；"
                                       f"宮位：{'、'.join(time_roles)}；沒有大限或流年化忌引動，不列入正式提醒"
                                       + ("；對象：長輩為主" if whose(time_roles) == ELDER else ""),

@@ -243,3 +243,11 @@ def test_parents_palace_self_or_elder():
     f = {x.id: x for x in cast("ziwei", b, today=TODAY).facts}["ziwei.health.alert.2026.兄弟宮"]     # 只在 2026 流年父母宮（V1.1 例外：同宮煞＋兩個化忌）
     assert f.value.endswith("對象：長輩為主") and "對象：長輩為主" in f.note and "部位以" not in f.note.split("綜合傾向")[1].split("；")[0]
     assert "不可寫成命主自己生病" in system_prompt(load_persona(), "ziwei")
+
+
+def test_health_label_shows_time_layer_palace_first():
+    """使用者 2026-12-15：標籤先寫流年（或大限）的宮名，本命宮名只當位置。"""
+    assert H.place_label(["2026 流年父母宮"], "財帛宮", "未") == "流年父母宮（本命財帛宮的位置，未）"
+    assert H.place_label(["本命命宮", "大限（36–45 歲）疾厄宮", "2026 流年父母宮"], "命宮", "丑") == \
+        "流年父母宮、大限（36–45 歲）疾厄宮（本命命宮的位置，丑）"
+    assert H.place_label(["本命疾厄宮"], "疾厄宮", "申") == "本命疾厄宮（申）"
