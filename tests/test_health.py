@@ -213,7 +213,8 @@ def test_tendency_gives_part_kind_and_degree(zw):
     """綜合傾向（程式判定）：部位含左右、類型依同宮煞曜、程度依等級；觀察＝輕微。"""
     h = _health(zw)
     alert = h["ziwei.health.alert.2026.疾厄宮"].note
-    assert "綜合傾向（程式判定）：2026 年，部位以身體左側的胸部、手臂為主" in alert          # 申宮
+    assert "綜合傾向（程式判定）：2026 年，身體系統以化忌的星廉貞：血液循環" in alert       # 化忌的星排前面（2026-12-15）
+    assert "部位以身體左側的胸部、手臂為主（人形盤）" in alert                              # 申宮
     assert "類型偏向悶著累積的慢性發炎、神經緊繃，依同宮煞曜" in alert                                        # 鈴星同宮
     assert "程度：要認真留意" in alert                                                    # 重點關注
     r2 = h["ziwei.health.alert.2026.交友宮"].note                                  # R2 煞曜集中
@@ -256,3 +257,20 @@ def test_health_label_shows_time_layer_palace_first():
     assert H.place_label(["本命命宮", "大限（36–45 歲）疾厄宮", "2026 流年父母宮"], "命宮", "丑") == \
         "流年父母宮、大限（36–45 歲）疾厄宮（本命命宮的位置，丑）"
     assert H.place_label(["本命疾厄宮"], "疾厄宮", "申") == "本命疾厄宮（申）"
+
+
+
+def test_body_system_and_cut_kind_from_ji_star():
+    """使用者 2026-12-15：化忌星的身體系統放前面；被化忌的武曲 → 類型優先寫可能需要外科處理。"""
+    t = H.tendency(2022, "丑", "重點關注", ["鈴星"], [], [], H.SELF, ["武曲"], ["武曲", "貪狼"])
+    assert "身體系統以化忌的星武曲：肺部" in t and "宮內主星貪狼：肝臟、腎臟、生殖系統" in t
+    assert t.index("身體系統") < t.index("部位以")
+    assert "類型偏向可能需要外科處理（被化忌的武曲帶金屬創傷、開刀血光的意思）（其次：悶著累積的慢性發炎" in t
+    elder = H.tendency(2022, "丑", "正式提醒", ["鈴星"], [], [], H.ELDER, ["武曲"], ["武曲"])
+    assert "身體系統" not in elder and "外科" not in elder                            # 長輩不細分
+
+
+def test_health_rule_mentions_body_system():
+    from fortune.reading import prompt as P
+    for r in (P.HEALTH_RULE, P.CHAT_HEALTH_RULE):
+        assert "身體系統" in r and "不可只寫人形盤部位" in r and "不可斷言一定會開刀" in r
