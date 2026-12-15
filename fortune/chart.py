@@ -949,7 +949,9 @@ def ziwei_liuri_facts(birth: BirthInput, day: date, school=None) -> list[Fact]:
 
 
 _HOW_BZ_LIURI = ("流日＝萬年曆那一天的日柱干支（2000-01-07＝甲子日起算）；十神以流日天干與地支本氣對日主；"
-                 "所在流月以「節」換月；合沖刑害由程式比對本命四柱、當時大運、流年、流月與流日。")
+                 "所在流月以「節」換月；合沖刑害由程式比對本命四柱、當時大運、流年、流月與流日。"
+                 "綜合判定（程式，2026-12-15）：和流月同一套加減分（五行喜忌、沖刑害合本命、沖大運、沖流年），另外沖當月流月 −1；"
+                 "總分 +2 以上較順、−2 以下要留意、其他平。")
 
 
 def bazi_month_of(day: date, tz) -> tuple[int, int, datetime, datetime]:
@@ -984,14 +986,20 @@ def bazi_liuri_facts(birth: BirthInput, day: date, school=None) -> list[Fact]:
         slots.append(("大運", dy["gz"][0], dy["gz"][1]))
     slots += [("流年", ln["stem"], ln["branch"]), ("流月", mgz[0], mgz[1]), ("流日", dp.stem, dp.branch)]
     rel = [r["text"] for r in X.relations(slots) if "流日" in r["pillars"]]
+    from fortune.bazi import month_grade as MG
     se, be = E.STEM_ELEM[E.STEMS.index(dp.stem)], E.BRANCH_ELEM[E.BRANCHES.index(dp.branch)]
-    tone = "喜用到位" if se in fav and be in fav else ("部分喜用" if se in fav or be in fav else "非喜用")
+    tone = MG.element_tone(dp.stem, dp.branch, set(fav))
+    natal4 = [(k, c.pillars[key].stem, c.pillars[key].branch) for k, key in (("年", "year"), ("月", "month"), ("日", "day"), ("時", "hour"))
+              if key in c.pillars]
+    g, score, why = MG.grade(dp.stem, dp.branch, set(fav), natal4, (dy["gz"][0], dy["gz"][1]) if dy else None,
+                             (ln["stem"], ln["branch"]), (mgz[0], mgz[1]), me="流日")
     sg, bg = E.ten_god(dm, dp.stem), E.ten_god(dm, E.HIDDEN_STEMS[dp.branch][0])
     return [Fact(
         id=f"bazi.liuri.{day.isoformat()}", group="流日", label=f"{day:%Y/%m/%d} 流日（{dp.gz}日）",
         value=f"{dp.gz}・{sg}/{bg}",
         note=(f"屬 {by} 流年（{ln['gz']}）{_MONTH_NO[mi - 1]}月（{mgz}）" + (f"、大運 {dy['gz']}" if dy else "")
-              + f"；流日五行 {se}{be}，對喜用 {'、'.join(fav)} 而言：{tone}；與本命、大運、流年、流月：{'、'.join(rel) if rel else '無合沖'}"),
+              + f"；流日五行 {se}{be}，對喜用 {'、'.join(fav)} 而言：{tone}；與本命、大運、流年、流月：{'、'.join(rel) if rel else '無合沖'}"
+              + f"；綜合判定：{g}（{MG._sign(score)}：{'、'.join(why)}）"),
         how=_HOW_BZ_LIURI)]
 
 

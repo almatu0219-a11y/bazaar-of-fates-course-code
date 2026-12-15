@@ -2,7 +2,7 @@
 
 - 盤面由 fortune.period 排出：本命＋當時的大運／大限、流年、碰到的流月，指定日期再加流日。
 - 段落：整體、事業財務、人際感情、（紫微個人盤）健康提醒、宜忌建議；公司盤改成整體、營運財務、合作人際、宜忌建議。
-- 方向：只有八字的「整體」由程式判定：流月看綜合判定（五行喜忌＋和本命、大運、流年的沖合刑害），流日看五行對喜用；全部較順＝吉、全部要留意＝凶、其他＝平；
+- 方向：只有八字的「整體」由程式判定：流月、流日看綜合判定（五行喜忌＋和本命、大運、流年〔流日再加流月〕的沖合刑害）；全部較順＝吉、全部要留意＝凶、其他＝平；
   其他段與紫微不判吉凶（方向空白），AI 只能照事實說「要留意」「可以把握」。
 - 查核照一般解讀（盤面、引用、越界）。
 """
@@ -63,8 +63,8 @@ def _judged(chart: ChartData, period: Period) -> list[Direction]:
             pairs = [(f, tone_of(f.note)) for f in targets]
             tones = [t for _, t in pairs]
             d = _tone_dir(tones)
-            rule = ("流日干支五行對喜用——都喜用到位為較順、都非喜用為要留意、其他為平" if period.daily else
-                    "流月綜合判定（五行喜忌，加上和本命、大運、流年的沖合刑害，說明裡有加減原因）——全部較順為吉、全部要留意為凶、其他為平")
+            rule = (f"{what}綜合判定（五行喜忌，加上和本命、大運、流年{'、流月' if period.daily else ''}的沖合刑害，說明裡有加減原因）"
+                    "——全部較順為吉、全部要留意為凶、其他為平")
             if period.span or period.year:                    # 期間、整年：列出較順與要留意的日子（月份）
                 name = lambda f: f.label.split(" ", 1)[0][5:] if period.daily else f.label  # noqa: E731 — 日子寫 03/15，月份寫完整標籤
                 good = "、".join(name(f) for f, t in pairs if t == "較順") or "無"

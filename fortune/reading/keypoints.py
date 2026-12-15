@@ -441,8 +441,7 @@ def _bz_flow_line(c: ChartData) -> list[str]:
         good = [x for x in xs if tone_of(x.note) == "較順"]
         bad = [x for x in xs if tone_of(x.note) == "要留意"]
         name = (lambda x: x.label.split(" ", 1)[0]) if grp == "流日" else (lambda x: x.label)
-        how = "喜用" if grp == "流日" else "綜合判定"
-        out.append(f"{grp}已算好：較順的{unit}（{how}）{'、'.join(name(x) for x in good) or '無'}；要留意的{unit}（{how}）"
+        out.append(f"{grp}已算好：較順的{unit}（綜合判定）{'、'.join(name(x) for x in good) or '無'}；要留意的{unit}（綜合判定）"
                    f"{'、'.join(name(x) for x in bad) or '無'}——白話：哪些時候適合推動這件事、哪些時候放慢（事實：{', '.join(x.id for x in (good + bad or xs)[:24])}）")
         break
     return out

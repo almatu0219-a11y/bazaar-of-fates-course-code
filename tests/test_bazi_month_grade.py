@@ -56,3 +56,30 @@ def test_months_differ_between_people():
         assert all("綜合判定：" in x.note for x in xs)
         pats.add(tuple(MG.tone_of(x.note) for x in xs))
     assert len(pats) >= 15
+
+
+def test_day_clash_with_month_deducts():
+    """流日多一項：沖當月流月 −1（2026-12-15）。"""
+    g, s, why = MG.grade("乙", "酉", {"木", "金"}, [("日", "丙", "午")], liuyue=("丁", "卯"), me="流日")
+    assert why == ["五行喜用到位 +2", "沖流月 −1"] and s == 1 and g == MG.FLAT
+
+
+def test_month_grade_ignores_liuyue_slot():
+    """流月的判定不受 liuyue 參數影響。"""
+    a = MG.grade("丁", "卯", {"木"}, NATAL, ("丙", "寅"), ("丁", "未"))
+    b = MG.grade("丁", "卯", {"木"}, NATAL, ("丙", "寅"), ("丁", "未"), liuyue=("辛", "酉"))
+    assert a == b
+
+
+def test_days_differ_between_people():
+    random.seed(3)
+    pats = set()
+    for _ in range(15):
+        d = date(random.randint(1960, 2005), random.randint(1, 12), random.randint(1, 28))
+        b = BirthInput(name="x", birth_date=d.isoformat(), birth_time=f"{random.randint(0, 23):02d}:30",
+                       gender=random.choice(["male", "female"]), place="台北")
+        xs = sorted((x for x in period_chart("bazi", b, parse_period("2027-03-01~2027-03-20", b)).facts if x.group == "流日"),
+                    key=lambda x: x.id)
+        assert xs and all("綜合判定：" in x.note for x in xs)
+        pats.add(tuple(MG.tone_of(x.note) for x in xs))
+    assert len(pats) >= 12
