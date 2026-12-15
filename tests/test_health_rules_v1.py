@@ -165,3 +165,11 @@ def test_9b_one_ji_with_sha_one_layer_is_watch():
     h = _run(c, sc)
     assert "ziwei.health.alert.2026.父母宮" not in h
     assert "也不是兩個化忌同時飛入且同宮有煞曜" in h["ziwei.health.watch.2026.父母宮"].value
+
+
+def test_5c_four_sha_same_palace_is_focus():
+    """使用者 2026-12-15：同宮 4 顆以上煞曜直接列重點關注。"""
+    c, sc = _clean()
+    _put(c, "午", "火星", "地空")                        # ＋大限、流年擎羊 → 4 顆
+    a = _run(c, sc)["ziwei.health.alert.2026.交友宮"]
+    assert a.value.startswith("重點關注：") and "煞曜集中 4 顆" in a.value and "程度：要認真留意" in a.note

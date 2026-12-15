@@ -242,7 +242,8 @@ def health_facts(c, cur, year: int, variant: str, *, company: bool = False, next
       ② 落宮是任一層的疾厄宮，且同宮有煞曜（含大限、流年羊陀）；
       ③ 例外（使用者 2026-12-15 加）：同宮有煞曜，且大限、流年兩個化忌都飛進來（同一顆星由兩層引動也算）；
       ④ R1（使用者 2026-12-15 加）：化忌飛進本命命宮或本命疾厄宮（不論有沒有煞）。不符合的降為「觀察（化忌引動）」，說明寫出原因。
-    - R2（使用者 2026-12-15 加）：流年命宮或流年疾厄宮同宮有 3 顆以上煞曜（含大限、流年羊陀），沒有化忌也列正式提醒（標「煞曜集中」）。
+    - R2（使用者 2026-12-15 加）：流年命宮或流年疾厄宮同宮有 3 顆以上煞曜（含大限、流年羊陀），沒有化忌也列正式提醒（標「煞曜集中」）；
+      大限、流年任一指定宮位同宮 4 顆以上煞曜，直接列重點關注（化忌引動的同宮煞本來就是重點關注）。
     - 長輩的提醒不細分受傷類型，只寫多關心長輩的身體狀況。
     - 觀察：大限、流年的命疾父三宮只有煞曜或不利主星，沒有化忌引動，不列入正式提醒。
     - 天生體質：本命命疾父三宮獨立呈現（疾厄宮一定列，命宮、父母宮有化忌、煞曜或不利主星才列）。
@@ -404,23 +405,24 @@ def health_facts(c, cur, year: int, variant: str, *, company: bool = False, next
             found = [f"{s}同宮" for s in sha_in(p)] + [f"{s}同宮" for s in flow_sha.get(b, [])] + [f"不利主星{s}" for s in bad_in(p)]
             n_sha = len(sha_in(p)) + len(flow_sha.get(b, []))
             ln_self = [r for r in time_roles if r in (f"{yr_title}命宮", f"{yr_title}疾厄宮")]
-            if ln_self and n_sha >= 3:   # R2（使用者 2026-12-15）：流年命宮或疾厄宮同宮 3 顆以上煞曜，沒有化忌也列正式提醒
+            if (ln_self and n_sha >= 3) or n_sha >= 4:   # R2（使用者 2026-12-15）：流年命疾同宮 3 顆以上煞曜＝正式提醒；任一指定宮同宮 4 顆以上＝重點關注
+                lv = "重點關注" if n_sha >= 4 else "正式提醒"
                 natal = name_at(life_b, b)
                 sha_list = [f"{s}同宮" for s in sha_in(p)] + [f"{s}同宮" for s in flow_sha.get(b, [])]
                 opp = at[(b + 6) % 12]
                 structure = [
-                    "提醒層級：正式提醒",
-                    f"引動原因：煞曜集中（{'、'.join(ln_self)}同宮 {n_sha} 顆煞曜：{'、'.join(sha_list)}），沒有化忌飛入",
+                    f"提醒層級：{lv}" + ("（同宮 4 顆以上煞曜，直接列重點關注）" if lv == "重點關注" else ""),
+                    f"引動原因：煞曜集中（{'、'.join(ln_self or time_roles)}同宮 {n_sha} 顆煞曜：{'、'.join(sha_list)}），沒有化忌飛入",
                     f"飛入宮位：{p.stem}{p.branch}宮，為{'、'.join(rs)}，對應本命{natal}",
                     who_line(rs),
                     "煞曜加重證據：同宮－" + "、".join(sha_list) + (f"／不利主星{'、'.join(bad_in(p))}同宮" if bad_in(p) else ""),
                     f"三方四正關係：對宮{opp.name}{('有' + '、'.join(sha_in(opp))) if sha_in(opp) else '無煞曜'}",
                     "判定依據與資料完整性：" + ("本命、大限、流年資料完整" if not pending else "；".join(pending)),
-                    tendency(year, p.branch, "正式提醒", [_sha_name(x) for x in sha_list], [], [], whose(rs)),
+                    tendency(year, p.branch, lv, [_sha_name(x) for x in sha_list], [], [], whose(rs)),
                 ]
                 out.append(Fact(id=f"ziwei.health.alert.{year}.{natal}", group="健康",
                                 label=f"{year} 年・煞曜集中・{place_label(rs, natal, p.branch)}",
-                                value=f"正式提醒：{'、'.join(p.major) or '空宮'}（{p.stem}{p.branch}）＋煞曜集中 {n_sha} 顆（{'、'.join(sha_list)}）；"
+                                value=f"{lv}：{'、'.join(p.major) or '空宮'}（{p.stem}{p.branch}）＋煞曜集中 {n_sha} 顆（{'、'.join(sha_list)}）；"
                                       f"宮位：{'、'.join(rs)}" + ("；對象：長輩為主" if whose(rs) == ELDER else ""),
                                 note="；".join(structure + health_lines(p, set())) + "。" + DISCLAIMER, how=how))
                 continue

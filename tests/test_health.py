@@ -49,7 +49,7 @@ def test_sha_concentrated_in_liunian_ming_is_formal(zw):
     h = _health(zw)
     assert "ziwei.health.watch.2026.交友宮" not in h
     a = h["ziwei.health.alert.2026.交友宮"]
-    assert a.value.startswith("正式提醒：") and "煞曜集中" in a.value and "煞曜集中" in a.label
+    assert a.value.startswith("重點關注：") and "煞曜集中 4 顆" in a.value and "煞曜集中" in a.label   # 4 顆以上直接重點關注
     assert "流年擎羊同宮" in a.value and "沒有化忌飛入" in a.note
 
 
@@ -217,7 +217,7 @@ def test_tendency_gives_part_kind_and_degree(zw):
     assert "類型偏向悶著累積的慢性發炎、神經緊繃，依同宮煞曜" in alert                                        # 鈴星同宮
     assert "程度：要認真留意" in alert                                                    # 重點關注
     r2 = h["ziwei.health.alert.2026.交友宮"].note                                  # R2 煞曜集中
-    assert "程度：小傷或需要處理的狀況" in r2
+    assert "程度：要認真留意" in r2                                               # 4 顆煞＝重點關注
     assert "類型偏向外傷類：刀割、金屬、車禍碰撞或需要外科處理（其次：" in r2    # 擎羊、火星、地空同宮：擎羊為主，其他列其次
     assert "程度：輕微" in H.tendency(2026, "午", "觀察", ["擎羊"], [], [])
     assert "不代表一定輕微" in H.tendency(2026, "午", "觀察（化忌引動）", [], [], [])
