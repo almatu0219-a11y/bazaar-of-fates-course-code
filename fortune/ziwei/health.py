@@ -225,7 +225,8 @@ def health_facts(c, cur, year: int, variant: str, *, company: bool = False, next
       有 A ＝重點關注；沒有 A 時是正式提醒，有 B、C 就標「正式提醒＋中度參考」「正式提醒＋輔助參考」。
     - V1.1 收緊（2026-12-15 使用者選方案 E；原本約八成的盤每年都有正式提醒）：化忌引動後還要符合其一才列正式提醒——
       ① 落宮同時是兩層以上（本命、大限、流年）的指定宮位，且有煞曜（同宮煞曜、大限流年羊陀同宮，或對宮煞曜會照）；
-      ② 落宮是任一層的疾厄宮，且同宮有煞曜（含大限、流年羊陀）。不符合的降為「觀察」，說明寫出原因。
+      ② 落宮是任一層的疾厄宮，且同宮有煞曜（含大限、流年羊陀）；
+      ③ 例外（使用者 2026-12-15 加）：同宮有煞曜，且大限、流年兩個化忌都飛進來（同一顆星由兩層引動也算）。不符合的降為「觀察」，說明寫出原因。
     - 觀察：大限、流年的命疾父三宮只有煞曜或不利主星，沒有化忌引動，不列入正式提醒。
     - 天生體質：本命命疾父三宮獨立呈現（疾厄宮一定列，命宮、父母宮有化忌、煞曜或不利主星才列）。
     - 重複：同一顆化忌被大限、流年同時引動只建一個事件，分列兩個來源；同宮多顆煞曜是同一事件的多項證據；
@@ -243,7 +244,7 @@ def health_facts(c, cur, year: int, variant: str, *, company: bool = False, next
     life_b = Z.BRANCHES.index(c.palace("命宮").branch)
     name_at = lambda life, b: Z.PALACE_NAMES[(life - b) % 12]           # noqa: E731 — 命宮在 life 時，地支 b 是哪一宮
     how = (f"{RULES_VERSION}：化忌決定是否成立（大限或流年化忌飛入本命、大限、流年的命宮、疾厄宮、父母宮）；"
-           "正式提醒還要落宮同時是兩層以上的指定宮位且有煞曜（同宮或對宮），或落在疾厄宮且同宮有煞曜，否則降為觀察；"
+           "正式提醒還要落宮同時是兩層以上的指定宮位且有煞曜（同宮或對宮），或落在疾厄宮且同宮有煞曜，或同宮有煞曜且大限、流年兩個化忌都飛進來，否則降為觀察；"
            "煞曜決定關注程度（同宮為強加重、對宮為中度、三合為輔助）；只有煞曜列為觀察；本命另列天生體質；"
            "同一顆化忌被大限、流年同時引動只算一件。僅作傳統命理觀察，不是疾病診斷、發病時間或必然災厄。")
 
@@ -333,10 +334,13 @@ def health_facts(c, cur, year: int, variant: str, *, company: bool = False, next
             aux += [f"組合「{k.name}」" for k in _combos(stars_of(p), ji_stars, set(sha_in(p)), p.branch)]
             n_layers = len({"本命" if r.startswith("本命") else "大限" if r.startswith("大限") else "流年" for r in roles[b]})
             opp_sha = sha_in(opp)
-            passed = (n_layers >= 2 and (same or opp_sha)) or (any(r.endswith("疾厄宮") for r in roles[b]) and same)
+            two_ji = sum(len(src) for _, src in recs) >= 2     # 大限、流年兩個化忌都飛進來（同一顆星兩個來源也算）
+            passed = ((n_layers >= 2 and (same or opp_sha)) or (any(r.endswith("疾厄宮") for r in roles[b]) and same)
+                      or (two_ji and same))                     # 例外（使用者 2026-12-15）：同宮有煞且兩個化忌都飛進來
             if not passed:   # V1.1：化忌有引動，但沒過收緊門檻 → 降為觀察
                 why_not = ("只碰到一層的指定宮位" if n_layers < 2 else "碰到兩層以上但同宮、對宮都沒有煞曜") + \
-                          ("，也不是疾厄宮同宮有煞曜" if not (any(r.endswith("疾厄宮") for r in roles[b]) and same) else "")
+                          ("，也不是疾厄宮同宮有煞曜" if not (any(r.endswith("疾厄宮") for r in roles[b]) and same) else "") + \
+                          ("、也不是兩個化忌同時飛入且同宮有煞曜" if not same or not two_ji else "")
                 ji_txt = "、".join(f"{s}化忌（{'、'.join(src)}）" for s, src in recs)
                 found = [x for x in same] + [f"對宮{s}" for s in opp_sha] + [f"不利主星{s}" for s in bad_in(p)]
                 out.append(Fact(id=f"ziwei.health.watch.{year}.{natal}", group="健康", label=f"{year} 年・觀察・本命{natal}（{p.branch}）",

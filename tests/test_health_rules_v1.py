@@ -136,3 +136,29 @@ def test_8_gender_missing_daxian_pending_liunian_judged():
     a = h["ziwei.health.alert.2026.疾厄宮"]
     assert "廉貞化忌（2026 流年）" in a.value and "大限" not in a.value.split("；")[0]
     assert "判定依據與資料完整性：性別未填" in a.note
+
+
+def _lianzhen_to_yin(c):
+    """把廉貞從申移到寅：寅只是本命父母宮（一層、不是疾厄），沒有大限流年羊陀。"""
+    next(p for p in c.palaces if p.branch == "申").major.remove("廉貞")
+    next(p for p in c.palaces if p.branch == "寅").major.append("廉貞")
+
+
+def test_9_two_ji_with_sha_same_palace_stays_formal():
+    """例外（使用者 2026-12-15）：同宮有煞，且大限、流年兩個化忌都飛進來 → 保留正式提醒（這裡是重點關注）。"""
+    c, sc = _clean()
+    _lianzhen_to_yin(c)
+    assert "ziwei.health.alert.2026.父母宮" not in _run(c, sc)            # 沒有煞：觀察
+    _put(c, "寅", "火星")
+    a = _run(c, sc)["ziwei.health.alert.2026.父母宮"]
+    assert a.value.startswith("重點關注：") and "廉貞化忌（大限、2026 流年）" in a.value
+
+
+def test_9b_one_ji_with_sha_one_layer_is_watch():
+    """只有流年一個化忌（性別未填、沒有大限）＋同宮煞、一層、不是疾厄 → 仍是觀察。"""
+    c, sc = _clean(gender=None)
+    _lianzhen_to_yin(c)
+    _put(c, "寅", "火星")
+    h = _run(c, sc)
+    assert "ziwei.health.alert.2026.父母宮" not in h
+    assert "也不是兩個化忌同時飛入且同宮有煞曜" in h["ziwei.health.watch.2026.父母宮"].value
