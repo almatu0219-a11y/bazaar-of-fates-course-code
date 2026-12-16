@@ -342,6 +342,13 @@ def ziwei_chart(birth: BirthInput, *, today: date | None = None, years_ahead: in
             note += f"；空宮內有{'、'.join(Z.borrow_blockers(p))}，不借對宮（本流派：空宮有四煞或文昌、文曲不借），以宮內的星論"
         elif not p.major:
             note += f"；對宮{opp.name}主星 {'、'.join(opp.major) or '亦空'}，借對宮看"
+            hua = [f"{s}{h}" for s, h in opp.hua.items() if s in opp.major]
+            if hua:
+                note += f"（主星的四化跟著借：{'、'.join(hua)}）"
+            from fortune.ziwei import brightness as _BR
+            lv = [f"{s}在本宮{p.branch}論{_BR.level(s, p.branch)}" for s in opp.major if s in _BR.STARS and _BR.level(s, p.branch)]
+            if lv:
+                note += f"；借來的日月亮度依本宮地支重看：{'、'.join(lv)}（使用者流派）"
         from fortune.ziwei.judge import element_lines
         el = element_lines(p.major, p.branch)
         if el:
@@ -419,7 +426,7 @@ def ziwei_chart(birth: BirthInput, *, today: date | None = None, years_ahead: in
         facts.append(Fact(id=f"ziwei.liunian.{y}", group="流年", label=f"{y} 流年命宮",
                           value=f"落在本命{p.name}（{p.branch}）：{'、'.join(p.major) or '空宮'}",
                           note=f"流年四化（{ys}干）：{hua}" + extra + ("・今年" if y == lunar_this else "") + ("（以農曆新年為界）" if lunar_this != today.year and y == lunar_this else ""),
-                          how="流年命宮＝該年地支所在的本命宮；流年四化以該年天干起；流祿羊陀魁鉞昌依年干、流馬依年支三合。"))
+                          how="流年命宮＝該年地支所在的本命宮；流年四化以該年天干起；流祿羊陀依年干、流馬依年支三合（本流派：昌曲、左右、魁鉞只有本命，不列流昌、流魁、流鉞）。"))
 
     facts += _ziwei_overlay_facts(c, cur, lunar_this, school.ziwei.sihua_variant)
     from fortune.ziwei import shaji as _SJ          # 煞忌分級＋感情外來人事提醒（使用者流派・讀書筆記第四章）

@@ -753,3 +753,45 @@ def test_book4_feihua_notes_on_charts():
         if got_ji and got_lu:
             break
     assert got_ji and got_lu
+
+
+# 課堂筆記・初級第二課（2026-12-16 使用者同意的計畫；流昌、流魁、流鉞選 A：拿掉）
+def test_lesson2_cards_and_rules():
+    for k, w in (("star.qingyang", "大刀"), ("star.tuoluo", "拖泥帶水"), ("star.huoxing", "來得快去得快"), ("star.lingxing", "小傷害"),
+                 ("star.zuofu", "幫好也幫壞"), ("star.tiankui", "幫好不幫壞"), ("star.wenqu", "異途功名"),
+                 ("fuxing.lucun", "乘旺"), ("hua.lu", "易經四象")):
+        assert w in get_card(k).brief(), k
+    for s in ("忌（空缺）→科（名聲）→權（掌握）→祿（多出來）", "命盤反映的是實質影響力", "雙星同宮以排在前面的主星為主",
+              "主星的四化也跟著借", "不可說流昌、流魁、流鉞"):
+        assert s in BRIGHTNESS_RULE, s
+    from fortune.bazi import synastry as SY
+    assert "我的化忌入對方、對方的化祿入我" in SY.RELATION_RULE["love"]
+    assert "我的化權入對方" in SY.RELATION_RULE["team"] and "對方的化祿入我" in SY.RELATION_RULE["friend"]
+
+
+def test_no_flow_changqu_kuiyue():
+    c = _sj_chart()
+    for f in c.facts:
+        if f.id.startswith("ziwei.liunian."):
+            assert not any(w in f.note for w in ("流魁", "流鉞", "流昌")), f.id
+            assert "流祿" in f.note and "流馬" in f.note
+
+
+def test_borrowed_sun_moon_brightness_note():
+    """掃合成盤：空宮借到太陽或太陰時，宮位事實寫出依本宮地支重看的亮度；借到的主星有四化時也寫出來。"""
+    from datetime import date
+    from fortune.birth import BirthInput
+    from fortune.chart import cast
+    from fortune.ziwei import brightness as BR
+    seen = False
+    for y in range(1980, 1990):
+        for t in ("02:00", "08:00", "14:00", "20:00"):
+            c = cast("ziwei", BirthInput(name="測試", birth_date=f"{y}-05-05", birth_time=t, gender="female", place="台北"),
+                     today=date(2026, 12, 16))
+            for f in c.facts:
+                if f.id.startswith("ziwei.palace.") and "借對宮看" in f.note and "借來的日月亮度" in f.note:
+                    import re
+                    for star, br, lv in re.findall(r"(太陽|太陰)在本宮(.)論(.)", f.note):
+                        assert BR.level(star, br) == lv, (star, br, lv)
+                        seen = True
+    assert seen

@@ -1,5 +1,5 @@
 """紫微大限 → 流年（看流年的核心）：大限四化與落宮、每宮十二長生與博士十二神、
-流年太歲宮、流年四化與落宮、流曜（流祿／流羊／流陀／流魁／流鉞／流昌／流馬）、歲前／將前十二神。
+流年太歲宮、流年四化與落宮、流曜（流祿／流羊／流陀／流馬；使用者流派 2026-12-16：昌曲、左右、魁鉞只有本命，不列流昌、流魁、流鉞）、歲前／將前十二神。
 規則移植自主專案（bazaar-of-fates）的 ziwei_ext.luck；安星以本引擎的 ZiweiChart 為準。
 """
 
@@ -17,9 +17,6 @@ JIANGQIAN = ["將星", "攀鞍", "歲驛", "息神", "華蓋", "劫煞", "災煞
 _SANHE = {0: 0, 4: 0, 8: 0, 2: 1, 6: 1, 10: 1, 5: 2, 9: 2, 1: 2, 11: 3, 3: 3, 7: 3}   # 申子辰／寅午戌／巳酉丑／亥卯未
 _JIANGXING = [0, 6, 9, 3]
 _LUCUN = [2, 3, 5, 6, 5, 6, 8, 9, 11, 0]
-_KUI = [1, 0, 11, 11, 1, 0, 1, 6, 3, 3]
-_YUE = [7, 8, 9, 9, 7, 8, 7, 2, 5, 5]
-_LIUCHANG = [5, 6, 8, 9, 8, 9, 11, 0, 2, 3]
 _TIANMA = [2, 8, 11, 5]
 
 
@@ -65,7 +62,6 @@ def build(z: ZiweiChart, male: bool | None, today: date, sihua_variant: str = "s
                 "sihua": [f"{lrow[i]}{HUA_NAMES[i]}" for i in range(4)],
                 "sihua_landing": {HUA_NAMES[i]: star_palace.get(lrow[i], "?") for i in range(4)},
                 "flow_stars": {"流祿": BRANCHES[lu], "流羊": BRANCHES[(lu + 1) % 12], "流陀": BRANCHES[(lu - 1) % 12],
-                               "流魁": BRANCHES[_KUI[lys]], "流鉞": BRANCHES[_YUE[lys]], "流昌": BRANCHES[_LIUCHANG[lys]],
                                "流馬": BRANCHES[_TIANMA[jg]]},
                 "suiqian": {BRANCHES[(lyb + i) % 12]: SUIQIAN[i] for i in range(12)},
                 "jiangqian": {BRANCHES[(_JIANGXING[jg] + i) % 12]: JIANGQIAN[i] for i in range(12)},
