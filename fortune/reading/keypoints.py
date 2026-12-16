@@ -88,6 +88,9 @@ def _feihua_point(f: dict, name: str) -> tuple[int, str] | None:
     if name == "夫妻宮" and dest in FX.JI_FROM_FUQI:
         return 0, (f"夫妻宮的宮干飛忌到{dest}——白話：因為感情態度或感情上的空缺，帶動{dest}的需求與動力：{FX.JI_FROM_FUQI[dest]}"
                    f"（事實：{fh.id}）")
+    if name == "官祿宮" and dest in FX.JI_FROM_GUANLU:
+        return 0, (f"官祿宮的宮干飛忌到{dest}——白話：因為工作與人生追求，帶動{dest}的需求與動力：{FX.JI_FROM_GUANLU[dest]}"
+                   f"（事實：{fh.id}）")
     parts, ids = [], []   # 沒有書中說明的宮：起因與後果合成一條
     if srcs:
         parts.append(f"{fr.value}——白話：這件事的起因與動力來自這些地方")

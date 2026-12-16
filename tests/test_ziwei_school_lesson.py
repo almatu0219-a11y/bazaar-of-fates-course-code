@@ -416,7 +416,7 @@ def test_book2_ch4_jiaoyou_and_ji_from_fuqi():
         assert word in BRIGHTNESS_RULE
     assert "自己選擇" in get_card("gong.jiaoyou").sections["意義"]
     assert "陌生環境" in get_card("gong.qianyi").sections["意義"]
-    assert set(feixing.JI_FROM_FUQI) == {"官祿宮", "田宅宮", "子女宮"}
+    assert set(feixing.JI_FROM_FUQI) == {"官祿宮", "田宅宮", "子女宮", "福德宮", "交友宮", "遷移宮", "命宮"}   # 2026-12-16 補四宮
     # 程式邏輯：夫妻宮飛忌落點在表內時，夫妻宮飛化事實附上說明
     from fortune.chart import cast
     from fortune.birth import BirthInput
@@ -543,3 +543,52 @@ def test_gejiao_fact_only_when_life_in_ziwumaoyou():
             assert f is None, (t, life)
             seen_no = True
     assert seen_yes and seen_no
+
+
+# 《紫微攻略2》第一、四、五、六章補充（2026-12-16 使用者同意的計畫）
+def test_book2_more_feixing_tables():
+    from fortune.ziwei import feixing as FX
+    for k in ("福德宮", "交友宮", "遷移宮", "命宮", "田宅宮", "子女宮", "官祿宮"):
+        assert k in FX.JI_FROM_FUQI, k
+    assert "最期待婚姻" in FX.JI_FROM_FUQI["田宅宮"] and "親子" in FX.JI_FROM_FUQI["子女宮"]
+    assert "合約" in FX.JI_INTO_GUANLU["父母宮"] and "藝術" in FX.JI_INTO_GUANLU["福德宮"]
+    assert "身宮" in FX.JI_INTO_GUANLU["遷移宮"] and "個性決定事業" in FX.JI_INTO_GUANLU["命宮"]
+    assert set(FX.JI_FROM_GUANLU) == {"父母宮", "疾厄宮", "財帛宮", "田宅宮", "兄弟宮", "命宮"}
+    assert "兩個住處" in FX.JI_FROM_GUANLU["田宅宮"] and "夢想" in FX.JI_FROM_GUANLU["財帛宮"]
+    import inspect
+    src = inspect.getsource(FX)
+    for bad in ("牢籠", "冷血", "出軌"):
+        assert bad not in src, bad
+
+
+def test_book2_more_rules_in_prompt():
+    for s in ("化祿在夫妻宮分層看", "運限的化祿是透過努力", "化科在六親宮", "破軍在夫妻宮看對宮", "「雙、兩個」"):
+        assert s in BRIGHTNESS_RULE, s
+
+
+def test_guanlu_ji_out_note_and_keypoint():
+    """官祿宮化忌入他宮：盤面事實附說明、解讀重點優先帶出（掃描合成盤，找到一張就驗）。"""
+    from datetime import date
+    from fortune.birth import BirthInput
+    from fortune.chart import cast
+    from fortune.reading.keypoints import _feihua_point
+    from fortune.ziwei import feixing as FX
+    found = False
+    for y in range(1980, 2000):
+        for t in ("02:00", "10:00", "18:00"):
+            c = cast("ziwei", BirthInput(name="測試", birth_date=f"{y}-06-15", birth_time=t, gender="male", place="台北"),
+                     today=date(2026, 12, 16))
+            f = {x.id: x for x in c.facts}
+            fh = f["ziwei.feihua.官祿宮"]
+            dest = fh.value.split("忌→", 1)[1].split("、")[0].split("（")[0] if "忌→" in fh.value else ""
+            fr = f.get("ziwei.feiru.官祿宮")
+            incoming = [x.split("飛")[0] for x in fr.value.split("、") if x.endswith("飛忌入")] if fr else []
+            if dest in FX.JI_FROM_GUANLU and not any(x in FX.JI_INTO_GUANLU for x in incoming):
+                assert "官祿宮化忌入" in fh.note and FX.JI_FROM_GUANLU[dest] in fh.note
+                pr, text = _feihua_point(f, "官祿宮")
+                assert pr == 0 and "因為工作與人生追求" in text
+                found = True
+                break
+        if found:
+            break
+    assert found
