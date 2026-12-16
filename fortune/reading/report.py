@@ -53,6 +53,7 @@ class Reading(BaseModel):
     usage: dict[str, int] = Field(default_factory=dict)      # input/output/cache_read tokens
     warnings: list[str] = Field(default_factory=list)
     health: list[dict[str, Any]] = Field(default_factory=list)   # 紫微健康提醒（程式依自訂健康表判定，不靠 AI）
+    timing: list[dict[str, Any]] = Field(default_factory=list)   # 紫微時機挑選（擇日精簡版，程式判定，不靠 AI；2026-12-16）
     period: str = ""                                          # 指定時段解讀才有：2027-03 或 2027-03-15（國曆）
     period_text: str = ""                                     # 給人看的時段，例如「國曆 2027/03/15」
     topic: str = ""                                           # 主題解讀才有：career／wealth／love／people／health／study

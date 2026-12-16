@@ -1009,6 +1009,11 @@ def test_auto_year_in_period_reading_and_chat():
     r, chart = make_period_reading("ziwei", co, "year:2027", focus="2027 年銀行哪個月撥款比較順？")
     assert any("已自動改看 2027 年" in w for w in r.warnings)
     assert any(f.group == "時機挑選" for f in chart.facts)
+    assert [t["id"] for t in r.timing] == ["ziwei.shiji.month.文書", "ziwei.shiji.month.營運", "ziwei.shiji.month.開工"]
+    assert "有利：" in r.timing[0]["value"]                                   # 程式直接列出，不靠 AI 寫
+    from fortune.reading.topic_reading import make_topic_reading
+    tr, _ = make_topic_reading("ziwei", co, "career", period="year:2027", focus="哪個月適合開工？")
+    assert tr.timing and any("已自動改看 2027 年" in w for w in tr.warnings)
     sess = S.start_session(co)
     sess["_ask"] = "2027 年什麼時候適合開工？"
     _, text, ev, _ = S._run_tool(sess, "recast_year", {"year": 2027})

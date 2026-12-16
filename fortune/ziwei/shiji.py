@@ -99,3 +99,9 @@ def day_facts(c, days: list[date], rules, Fact) -> list:
                         value=_sort(rows), note=f"{days[0]:%Y/%m/%d}–{days[-1]:%m/%d} 依流日天干四化飛入流年宮位判定（擇日精簡版，只看四化，不看時辰與個人沖煞）",
                         how=HOW))
     return out
+
+
+def block(facts) -> list[dict]:
+    """解讀結果直接顯示的時機挑選清單（不靠 AI 寫）：[{id, label, value, note}]，逐月在前、逐日在後。"""
+    return [{"id": f.id, "label": f.label, "value": f.value, "note": f.note}
+            for f in sorted((f for f in facts if f.group == "時機挑選"), key=lambda f: (".day." in f.id, f.id))]

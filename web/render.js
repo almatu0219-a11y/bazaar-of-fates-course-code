@@ -78,6 +78,25 @@ function schoolTitle(school) {
   return el('span', { class: 'school-title', text: school.title, title: school.summary || school.source || '' });
 }
 
+/** 紫微時機挑選（擇日精簡版，程式判定，不靠 AI）：逐月、逐日列出有利／好壞並存／要避開 */
+function timingBlock(list, { openAll = false } = {}) {
+  if (!hasItems(list)) return null;
+  const KIND = { 有利: 'good', 好壞並存: 'mixed', 要避開: 'bad' };
+  const item = (t) => el('details', { class: 'timing-item', open: true },
+    el('summary', {}, el('b', { text: t.label })),
+    el('ul', {}, String(t.value || '').split('｜').map((part) => {
+      const [head, ...rest] = part.split('：');
+      const body = rest.join('：');
+      return el('li', { class: `timing-${KIND[head] || 'plain'}` },
+        body ? [el('b', { text: head + '：' }), el('span', { text: body.split('；').join('；\n') })] : el('span', { text: head }));
+    })),
+    t.note && el('p', { class: 'hint', text: t.note }));
+  return el('div', { class: 'card timing' },
+    el('h3', { text: '🗓 時機挑選（程式判定）' }),
+    el('p', { class: 'hint', text: '依流月、流日的四化飛入流年宮位判定：文書撥款看父母宮、開工看田宅與官祿、營運看官祿與財帛。只是時機傾向，不保證結果；完整擇日（時辰、個人沖煞）不在這裡。' }),
+    ...list.map(item));
+}
+
 function warningsBlock(list) {
   if (!list || !list.length) return null;
   return el('div', { class: 'warnings' }, list.map((w) => el('div', { text: '⚠ ' + w })));

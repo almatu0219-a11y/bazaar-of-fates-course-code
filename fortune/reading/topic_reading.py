@@ -290,6 +290,9 @@ def _finish(chart: ChartData, topic: str, period: Period | None, persona, res: l
     r.checks = run_checks(r, chart)
     if chart.system == "ziwei" and topic == "health" and kind != "company":
         r.health = reminders(chart.facts)
+    if chart.system == "ziwei":                  # 時機挑選：程式直接列出，不靠 AI 寫（使用者 2026-12-16）
+        from fortune.ziwei.shiji import block
+        r.timing = block(chart.facts)
     return attach_evidence(r, chart)
 
 

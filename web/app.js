@@ -1461,6 +1461,12 @@ function proRef(ids, charts, who) {
 const OFFLINE_TEXT = '⚠ 這是離線示範內容，不是 AI 解讀（由程式依盤面組出，很淺）。要專業解讀，請在「AI 設定」貼上金鑰並按「驗證」。';
 const offlineBanner = (r) => (r && r.backend === 'mock') ? el('p', { class: 'notice error offline-banner', text: OFFLINE_TEXT }) : null;
 
+/** 解讀本身的提示（例：已自動改看整年各月）；排盤畫面已經顯示過的不重複 */
+function readingWarnings(reading) {
+  const seen = new Set(((state.charts[reading.system] || {}).warnings) || []);
+  return warningsBlock((reading.warnings || []).filter((w) => !seen.has(w)));
+}
+
 function renderReading(reading) {
   const charts = [{ facts: reading.evidence_facts || [] }, state.charts[reading.system], state.charts.bazi, state.charts.ziwei];   // 解讀附帶的事實優先（指定時段的流月、流日不在畫面的盤上）
   const area = clear($('#reading-area'));
@@ -1480,6 +1486,8 @@ function renderReading(reading) {
       period: reading.period || '',
       conclusion: firstSentence(((reading.sections || [])[0] || {}).parts ? (((reading.sections[0].parts || []).find((x) => x.key === 'hecan') || {}).text) : ((reading.sections || [])[0] || {}).text),
       basis: resolveBasis((reading.sections || []).flatMap((s) => s.evidence || []), charts), source: '解盤', snapshot: readingSnapshot(reading) })),
+    readingWarnings(reading),
+    timingBlock(reading.timing),
     sectionCards(reading.sections, charts, deepenFor(reading)),
     healthBlock(reading.health),
     reading.disclaimer && el('p', { class: 'disclaimer', text: reading.disclaimer }),
