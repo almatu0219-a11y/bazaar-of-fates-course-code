@@ -224,8 +224,14 @@ def mock_text(chart: ChartData, period: Period, dirs: list[Direction], persona: 
 
 # ---------------------------------------------------------------- 流程
 def _prepare(system: str, birth: BirthInput, period_s: str, focus, school):
+    from fortune.period import timing_period
+    note = None
+    if system == "ziwei":                        # 紫微流年＋問時間點：自動改看全年各月（使用者 2026-12-16）
+        period_s, note = timing_period(period_s, focus, birth)
     period = parse_period(period_s, birth)
     chart = period_chart(system, birth, period, school=school)
+    if note:
+        chart = chart.model_copy(update={"warnings": [note] + list(chart.warnings)})
     kind = chart_kind(chart)
     cards = select_cards(chart)
     dirs = directions(chart, period)

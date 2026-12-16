@@ -254,9 +254,15 @@ def mock_text(chart: ChartData, topic: str, period: Period | None, persona: Pers
 def _prepare(system: str, birth: BirthInput, topic: str, period_s: str | None, focus, today: date | None, school, brief: bool = False):
     from fortune.ziwei.layers import filter_chart
     check_topic(system, topic, birth.kind, period_s)
+    note = None
+    if system == "ziwei":                        # 紫微流年＋問時間點：自動改看全年各月（使用者 2026-12-16）
+        from fortune.period import timing_period
+        period_s, note = timing_period(period_s, focus, birth)
     period = parse_period(period_s, birth) if period_s else None
     chart = period_chart(system, birth, period, school=school) if period else \
         filter_chart(cast(system, birth, today=today, school=school), "liunian")
+    if note:
+        chart = chart.model_copy(update={"warnings": [note] + list(chart.warnings)})
     cards = select_cards(chart)
     persona = load_persona()
     sp = system_prompt(persona, system, topic, period, chart_kind(chart), brief)

@@ -970,3 +970,49 @@ def test_yindong_lines():
     new = BRIGHTNESS_RULE.split("綜合果菜汁")[1].split("太歲入卦")[0]           # 這次新增的那段
     for bad in ("回扣", "外遇", "元配", "第三者"):
         assert bad not in new
+
+
+def test_shiji_timing_and_auto_year():
+    """時機挑選（擇日精簡版，使用者 2026-12-16）：流年＋問時間點自動改看整年；逐月、逐日判定有利／避開。"""
+    from fortune.birth import BirthInput
+    from fortune.period import parse_period, period_chart, timing_period, wants_timing
+    from fortune.reading.prompt import BRIGHTNESS_RULE
+    from fortune.ziwei import engine as Z, shiji as SJ
+    co = BirthInput(kind="company", name="測試公司", birth_date="2015-03-10", birth_time="09:00", gender="male", place="台北")
+    assert wants_timing("2027 年銀行何時撥款？") and wants_timing("哪个月适合开工") and not wants_timing("今年營運如何")
+    assert timing_period("year:2027", "哪個月適合開工", co)[0] == "2027-01-01~2027-12-31"
+    assert timing_period("year:2027", "今年營運如何", co) == ("year:2027", None)
+    assert timing_period("2027-03", "哪天開工", co) == ("2027-03", None)          # 已經是月份就不改
+    year = period_chart("ziwei", co, parse_period("2027-01-01~2027-12-31", co))
+    sj = {f.id: f for f in year.facts if f.group == "時機挑選"}
+    assert set(sj) == {"ziwei.shiji.month.文書", "ziwei.shiji.month.開工", "ziwei.shiji.month.營運"}
+    assert "有利：" in sj["ziwei.shiji.month.文書"].value and "要避開：" in sj["ziwei.shiji.month.文書"].value
+    month = period_chart("ziwei", co, parse_period("2027-03", co))
+    days = {f.id: f for f in month.facts if f.group == "時機挑選" and ".day." in f.id}
+    assert len(days) == 3 and "日）" in days["ziwei.shiji.day.文書"].value
+    assert not any(f.group == "時機挑選" for f in period_chart("ziwei", co, parse_period("year:2027", co)).facts)
+    # 判定本身：父母宮收到化科＝有利；化忌入對宮＝沖，要避開
+    c = Z.cast(co)
+    for stem in Z.STEMS:
+        good, bad = SJ.judge(c, stem, 2027, "default", ("父母宮",))
+        assert all("父母宮" in g for g in good)
+        assert all("父母宮" in b or "沖父母宮" in b for b in bad)
+    assert "ziwei.shiji" in BRIGHTNESS_RULE and "不可保證" in BRIGHTNESS_RULE
+
+
+def test_auto_year_in_period_reading_and_chat():
+    """流年解讀與對話：問時間點時自動改看整年各月，並提示使用者。"""
+    from fortune.birth import BirthInput
+    from fortune.chat import session as S
+    from fortune.reading.period_reading import make_period_reading
+    co = BirthInput(kind="company", name="測試公司", birth_date="2015-03-10", birth_time="09:00", gender="male", place="台北")
+    r, chart = make_period_reading("ziwei", co, "year:2027", focus="2027 年銀行哪個月撥款比較順？")
+    assert any("已自動改看 2027 年" in w for w in r.warnings)
+    assert any(f.group == "時機挑選" for f in chart.facts)
+    sess = S.start_session(co)
+    sess["_ask"] = "2027 年什麼時候適合開工？"
+    _, text, ev, _ = S._run_tool(sess, "recast_year", {"year": 2027})
+    assert "已自動補看 2027 年" in text and any(e.startswith("ziwei.shiji.month.") for e in ev)
+    sess["_ask"] = "2027 年營運如何？"
+    _, text, ev, _ = S._run_tool(sess, "recast_year", {"year": 2027})
+    assert "已自動補看" not in text

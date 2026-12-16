@@ -13,7 +13,7 @@ from __future__ import annotations
 import calendar
 import re
 from dataclasses import dataclass
-from datetime import date, timedelta
+from datetime import date, timedelta, timezone
 
 from fortune.birth import BirthInput
 from fortune.chart import (ChartData, Fact, _bazi_month_starts, _bazi_year_of, _lunar_month_ranges, _lunar_year_of,
@@ -84,6 +84,29 @@ class Period:
         if self.span:
             return f"國曆 {self.start:%Y/%m/%d}–{self.end:%Y/%m/%d}（{self.days} 天）"
         return f"國曆 {self.day:%Y/%m/%d}" if self.day else f"國曆 {self.start:%Y/%m/%d}–{self.end:%m/%d}（{self.start.year} 年 {self.start.month} 月）"
+
+
+TIMING_WORDS = ("哪個月", "哪个月", "幾月", "几月", "哪一個月", "哪一个月", "月份", "何時", "何时", "什麼時候", "什么时候",
+                "時間點", "时间点", "哪天", "哪一天", "日期", "撥款", "拨款", "開工", "开工", "動工", "动工", "動土", "动土", "擇日", "择日")
+
+
+def wants_timing(text: str | None) -> bool:
+    """問題問到時間點（哪個月、何時、撥款、開工……）：紫微的「流年」要自動改看全年各月（使用者 2026-12-16 決定）。"""
+    return bool(text) and any(w in text for w in TIMING_WORDS)
+
+
+def timing_period(period_s: str | None, focus: str | None, birth: BirthInput | None = None) -> tuple[str | None, str | None]:
+    """紫微指定流年＋問題問時間點 → 改成國曆整年期間（逐月流月＋時機挑選）；回 (新時段字串, 給使用者的提醒)。"""
+    if not period_s or not wants_timing(focus):
+        return period_s, None
+    try:
+        p = parse_period(period_s, birth)
+    except ValueError:
+        return period_s, None
+    if not p.year:
+        return period_s, None
+    y = p.label_year
+    return f"{y}-01-01~{y}-12-31", f"問題問到時間點，已自動改看 {y} 年國曆 1–12 月的各個流月（只看流年整年看不出月份）"
 
 
 def parse_period(s: str, birth: BirthInput | None = None) -> Period:
@@ -248,6 +271,13 @@ def period_chart(system: str, birth: BirthInput, period: Period, school=None) ->
                 facts += [f for f in add if not many or ".sihua." in f.id]   # 跨很多個月：只留四化落點，十二宮疊法太長
                 warnings += warn
         facts = [f for f in facts if LY.keep_for(period.group, f.id)]
+        if not period.year:                                    # 時機挑選（擇日精簡版）：逐月看流月四化，31 天以內再逐日看流日四化
+            from fortune.ziwei import engine as _Z, shiji as _SJ
+            zc = _Z.cast(birth, school=school)
+            tz = birth.tz or timezone(timedelta(hours=8))
+            facts += _SJ.month_facts(zc, months, max(period.start, birth.birth_date), period.end, school.ziwei, tz, Fact)
+            if period.daily or not period.span:                # 指定某月或 31 天內的期間：逐日擇日（精簡版）
+                facts += _SJ.day_facts(zc, [d for d in period.each_day() if d >= birth.birth_date], school.ziwei, Fact)
     target = Fact(id=f"{system}.period.target", group="指定時段", label="指定時段",
                   value=period.text + (f"（{lunar_text(period.day)}）" if period.day else ""),
                   note=f"涵蓋流月：{covered or '無'}" + (f"；另有流日 {sum(f.group == '流日' for f in facts)} 條（逐日）" if period.daily else ""),

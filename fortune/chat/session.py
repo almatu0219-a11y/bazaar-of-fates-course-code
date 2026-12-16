@@ -25,10 +25,10 @@ from fortune.ziwei.engine import NeedsBirthTime
 _SESSIONS: dict[str, dict[str, Any]] = {}
 
 TOOLS = [
-    {"name": "recast_year", "description": "重算某一年的流年（八字流年干支與十神、那一年的十二個流月；紫微流年命宮、四化、流年十二宮疊大限與本命——紫微只疊本命、大限、流年三層）。使用者問到特定年份、明年、後年時用。",
+    {"name": "recast_year", "description": "重算某一年的流年（八字流年干支與十神、那一年的十二個流月；紫微流年命宮、四化、流年十二宮疊大限與本命——紫微只疊本命、大限、流年三層，不含月份）。使用者問到特定年份、明年、後年時用；若問的是那一年「哪個月、何時、撥款、開工」這類時間點，改呼叫 recast_date 查那一年整年（例：2027-01-01~2027-12-31）。",
      "input_schema": {"type": "object", "properties": {"year": {"type": "integer", "description": "公曆年"}}, "required": ["year"], "additionalProperties": False},
      "strict": True},
-    {"name": "recast_date", "description": "重算國曆某個月或某一天（八字：那段時間的流月、流日日柱與合沖；紫微只疊三層：問某月疊大限、流年、流月，問某天疊流年、流月、流日（流日照文墨天機取法））。使用者問到某月、某天、下週幾、這個月，或一段期間（出國、搬家、計畫，例如 3/10 到 3/24）時用；日期一律換成國曆再呼叫。",
+    {"name": "recast_date", "description": "重算國曆某個月或某一天（八字：那段時間的流月、流日日柱與合沖；紫微只疊三層：問某月疊大限、流年、流月，問某天疊流年、流月、流日（流日照文墨天機取法））。使用者問到某月、某天、下週幾、這個月，或一段期間（出國、搬家、計畫，例如 3/10 到 3/24）時用；日期一律換成國曆再呼叫。紫微會附「時機挑選」：逐月（或一個月以內逐日）列出對文書／撥款、開工、營運有利與要避開的時間；要挑哪一天時，先查整年挑月份，再查那個月挑日子。",
      "input_schema": {"type": "object", "properties": {"date": {"type": "string", "description": "國曆，整個月寫 2027-03，某一天寫 2027-03-15，一段期間寫 2027-03-10~2027-03-24（最長 12 個月）"}}, "required": ["date"], "additionalProperties": False},
      "strict": True},
     {"name": "recast_daxian", "description": "紫微：重算某一年所在的大限（十年），只疊本命、大限、小限三層：大限十二宮疊本命、大限四化與生年四化，以及這十年每一年的小限。使用者問到大限、這十年、某個十年運時用（八字的大運不用這個工具）。",
@@ -208,7 +208,7 @@ def tool_recast_date(sess: dict[str, Any], when: str) -> tuple[str, list[str]]:
             continue
         c = period_chart(system, birth, period, school=_session_school(sess))
         for f in c.facts:
-            if f.group in ("流年", "流月", "流日", "三層疊宮") and not f.id.endswith(".current"):
+            if f.group in ("流年", "流月", "流日", "三層疊宮", "時機挑選") and not f.id.endswith(".current"):
                 lines.append(f"[{f.id}] {f.label}：{f.value}（{f.note}）")
                 ev.append(f.id)
                 if f.id not in {x["id"] for x in sess["charts"][system]["facts"]}:
@@ -369,7 +369,13 @@ def _run_tool(sess: dict[str, Any], name: str, args: dict[str, Any]) -> tuple[st
         text, ev = tool_recast_daxian(sess, int(args.get("year", date.today().year)))
         return "recast", text, ev, []
     if name == "recast_year":
-        text, ev = tool_recast_year(sess, int(args.get("year", date.today().year)))
+        year = int(args.get("year", date.today().year))
+        text, ev = tool_recast_year(sess, year)
+        from fortune.period import wants_timing
+        if "ziwei" in sess["charts"] and wants_timing(sess.get("_ask")):   # 問時間點：紫微自動補看全年各月（使用者 2026-12-16）
+            t2, ev2 = tool_recast_date(sess, f"{year}-01-01~{year}-12-31")
+            text += f"\n（問題問到時間點，已自動補看 {year} 年國曆 1–12 月的流月與時機挑選）\n" + t2
+            ev += ev2
         return "recast", text, ev, []
     text, cd = tool_lookup_card(str(args.get("card_id", "")))
     return "lookup", text, [], cd
@@ -435,6 +441,7 @@ def _llm_reply(sess: dict[str, Any], message: str, situation: str | None = None,
     history = [{"role": h["role"], "content": h["content"]} for h in sess["history"][-10:]]
     from fortune.reading.prompt import situation_block      # 現況背景只附在這一句（不存進對話紀錄）
     history.append({"role": "user", "content": message + situation_block(situation, chat=True)})
+    sess["_ask"] = message                      # 工具判斷「問時間點」用（recast_year 自動補看全年各月）
     if p.kind == "anthropic":
         out = _anthropic_loop(sess, p, fixed, context, history, cancel)
     else:
