@@ -6,7 +6,8 @@
 - 化忌來源：生年化忌、本宮自化忌；大限層加大限化忌；流年層加流年化忌。四化表照流派設定（庚干站台預設「陽武同相」）。
 - 等級：宮內有化忌「而且」有煞星（擎羊、陀羅、火星、鈴星、地空、地劫）→ 重點提醒；只有其中一樣 → 一般提醒；都沒有 → 不提醒。
 - 組合：武曲化忌＋擎羊、天機化忌＋鈴星、太陰化忌＋地劫（＋文曲化忌）、廉貞貪狼同宮逢化忌，另外加註。
-- 人形盤：宮位地支 → 身體部位；左右照使用者定的「盤左＝身體右側」（2026-12-12）。
+- 人形盤：宮位地支 → 身體部位，用老師版本（《紫微攻略3》第七章，2026-12-16 使用者換上）；只當依據，和星曜衝突時以星曜為準，全身性疾病不套部位。
+- 加強觀察：大限或流年命宮走到本命疾厄宮，宮內有煞星、化忌或四化，列「加強觀察」（已有提醒則加註，不降級）。
 - 綜合傾向（程式判定）：每則正式提醒與觀察附一行，部位（人形盤）＋類型（同宮煞曜優先，其次對宮、三合；沒有煞曜＝內在調養類）
   ＋程度（觀察＝輕微、正式提醒＝小傷可恢復、重點關注＝要認真留意），讓 AI 寫具體、不寫大範圍的「注意交通」。
 公司盤不套用（公司盤的疾厄宮是內部制度，不是身體）。
@@ -84,20 +85,18 @@ SHA_HEALTH: dict[str, tuple[str, str, str, str]] = {
     "地劫": ("丙", "陽火", "能量流失、代謝失衡、突發性虛脫", "過度勞累導致的虛脫、自律神經失調、心律不整、術後恢復慢，或體內無形的氣血耗損"),
 }
 
-# 人形盤：宮位地支 → 身體部位（通行的左右對稱版本；待老師確認，日後可改）
+# 人形盤：宮位地支 → 身體部位（使用者流派・讀書筆記《紫微攻略3》第七章的老師版本，2026-12-16 使用者決定換上；
+# 舊的通行版本已停用）。部位只放在「依據」，不寫入健康判定的核心；和星曜說法衝突時以星曜為準。
 BODY_BY_BRANCH = {
-    "午": "頭部、腦", "巳": "頸部、肩膀", "未": "頸部、肩膀", "辰": "胸部、手臂", "申": "胸部、手臂",
-    "卯": "腹部、腰", "酉": "腹部、腰", "寅": "大腿、下肢", "戌": "大腿、下肢", "丑": "膝蓋、小腿", "亥": "膝蓋、小腿",
-    "子": "足部、下腹（泌尿生殖）",
+    "午": "頭部、右眼", "未": "臉部、左眼（也指頸椎）", "申": "左手、左肩", "酉": "左胸", "戌": "左腹（女性含卵巢）",
+    "亥": "左腳", "子": "生殖、泌尿", "丑": "肛門（骨盆與脊椎銜接處）", "寅": "右腳", "卯": "右腹、右腰",
+    "辰": "右胸", "巳": "右手、右肩",
 }
-# 左右（使用者 2026-12-12 定：人形面向看盤的人，像照鏡子）：盤左半邊（巳辰卯寅丑）＝身體右側，盤右半邊（未申酉戌亥）＝身體左側；午、子在中線
-BODY_RIGHT, BODY_LEFT = "巳辰卯寅丑", "未申酉戌亥"
 
 
 def body_part(branch: str) -> str:
-    """人形盤部位含左右，例：辰 →「身體右側的胸部、手臂」；午 →「頭部、腦」。"""
-    side = "身體右側的" if branch in BODY_RIGHT else "身體左側的" if branch in BODY_LEFT else ""
-    return side + BODY_BY_BRANCH[branch]
+    """人形盤部位（老師版本已寫明左右），例：辰 →「右胸」；申 →「左手、左肩」。"""
+    return BODY_BY_BRANCH[branch]
 
 
 # 綜合傾向（使用者 2026-12-12 要求健康寫具體）：類型看煞曜（同宮優先，其次對宮、三合），程度看提醒等級
@@ -486,6 +485,40 @@ def health_facts(c, cur, year: int, variant: str, *, company: bool = False, next
                                 note="；".join([tendency(year, p.branch, "觀察", [_sha_name(x) for x in found], [], [], whose(time_roles), [], p.major, weak_for(b)),
                                                who_line(time_roles)]
                                               + health_lines(p, set())) + "。" + DISCLAIMER, how=how))
+        # ---- 加強觀察（使用者流派・讀書筆記《紫微攻略3》第七章，使用者 2026-12-16）：大限或流年命宮走到本命疾厄宮，
+        #      而且宮內有煞星（含大限、流年羊陀）、化忌或四化（生年、大限、流年）→ 身體比較容易出狀況的時段
+        jb = (life_b - Z.PALACE_NAMES.index("疾厄宮")) % 12
+        walk = [title + "命宮" for title, lb in layers[1:] if lb == jb]
+        if walk:
+            p = at[jb]
+            sha_here = [f"{s}同宮" for s in sha_in(p)] + [f"{s}同宮" for s in flow_sha.get(jb, [])]
+            in_p = stars_of(p)
+            hua_here, ji_here = [], set()
+            for title, pairs in [("生年", list(p.hua.items()))] + [
+                    (t, list(zip(Z.sihua_for(st, variant), ("化祿", "化權", "化科", "化忌"))))
+                    for t, st in ([("大限", cur.stem)] if cur else []) + [(yr_title, ys)]]:
+                for s, h in pairs:
+                    if s in in_p and h in ("化祿", "化權", "化科", "化忌"):
+                        hua_here.append(f"{s}{title}{h}")
+                        if h == "化忌":
+                            ji_here.add(s)
+            if sha_here or hua_here:
+                why = f"{'、'.join(walk)}走到本命疾厄宮（{p.stem}{p.branch}），宮內有" + "、".join(sha_here + hua_here)
+                fid_a, fid_w = f"ziwei.health.alert.{year}.疾厄宮", f"ziwei.health.watch.{year}.疾厄宮"
+                done = False
+                for k, f in enumerate(out):
+                    if f.id in (fid_a, fid_w):      # 這一年已經有本命疾厄宮的提醒或觀察：附上加強觀察的理由，等級不降
+                        lab = f.label.replace("年・觀察・", "年・加強觀察・") if f.id == fid_w else f.label
+                        out[k] = f.model_copy(update={"label": lab, "value": f.value + f"；加強觀察：{why}",
+                                                      "note": f"加強觀察：{why}，是身體比較容易出狀況的時段；" + f.note})
+                        done = True
+                if not done:
+                    rs = roles.get(jb, [])
+                    out.append(Fact(id=fid_w, group="健康", label=f"{year} 年・加強觀察・{place_label(rs, '疾厄宮', p.branch)}",
+                                    value=f"加強觀察：{'、'.join(p.major) or '空宮'}（{p.stem}{p.branch}）；{why}；身體比較容易出狀況的時段",
+                                    note="；".join([tendency(year, p.branch, "加強觀察", [_sha_name(x) for x in sha_here], [], [], whose(rs),
+                                                             sorted(ji_here), p.major, weak_for(jb)), who_line(rs)]
+                                                   + health_lines(p, ji_here)) + "。" + DISCLAIMER, how=how))
         pending_all.extend(x for x in pending if x not in pending_all)
         return out
 

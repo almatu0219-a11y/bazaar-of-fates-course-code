@@ -202,11 +202,13 @@ def test_reminders_sorted_this_year_first(zw):
 
 def test_renxing_left_right():
     """使用者 2026-12-12：盤左（巳辰卯寅丑）＝身體右側，盤右（未申酉戌亥）＝身體左側，午、子在中線。"""
-    assert H.body_part("辰") == "身體右側的胸部、手臂" and H.body_part("申") == "身體左側的胸部、手臂"
-    assert H.body_part("寅").startswith("身體右側") and H.body_part("戌").startswith("身體左側")
-    assert H.body_part("午") == "頭部、腦" and H.body_part("子").startswith("足部")
-    assert sorted(H.BODY_RIGHT + H.BODY_LEFT + "午子") == sorted("子丑寅卯辰巳午未申酉戌亥")
-    assert "盤的左半邊（巳辰卯寅丑）是身體右側" in load_cards()["jk.renxing"].body
+    # 2026-12-16 使用者換上老師版本（《紫微攻略3》第七章）
+    assert H.body_part("辰") == "右胸" and H.body_part("酉") == "左胸"
+    assert H.body_part("巳") == "右手、右肩" and H.body_part("申") == "左手、左肩"
+    assert H.body_part("寅") == "右腳" and H.body_part("亥") == "左腳"
+    assert H.body_part("午").startswith("頭部") and H.body_part("子") == "生殖、泌尿" and "骨盆" in H.body_part("丑")
+    body = load_cards()["jk.renxing"].body
+    assert "盤的左半邊（巳辰卯寅）是身體右側" in body and "以星曜為準" in body
 
 
 def test_tendency_gives_part_kind_and_degree(zw):
@@ -288,3 +290,23 @@ def test_natal_weak_point_links_to_jie():
     h = _health(c)
     assert "天生弱點（本命疾厄宮）" not in h["ziwei.health.alert.2026.疾厄宮"].note   # 本身就是疾厄宮，不重複寫
     assert "天生弱點（本命疾厄宮）" in h["ziwei.health.alert.2026.交友宮"].note                       # 流年命宮的提醒連回去
+
+
+def test_jiaqiang_guancha_when_luck_ming_on_natal_jie():
+    """《紫微攻略3》第七章（使用者 2026-12-16）：流年或大限命宮走到本命疾厄宮，宮內有煞、忌或四化 → 加強觀察。"""
+    c = cast("ziwei", BirthInput(name="測", birth_date="1986-02-08", birth_time="02:00", gender="female", place="台北"), today=TODAY)
+    h = _health(c)
+    f = h["ziwei.health.watch.2027.疾厄宮"]
+    assert "加強觀察" in f.label and "流年命宮" in f.label and "本命疾厄宮的位置" in f.label
+    assert f.value.startswith("觀察：") and "加強觀察：2027 流年命宮走到本命疾厄宮" in f.value   # 原有觀察加註，不另開一則
+
+
+def test_jiaqiang_guancha_never_downgrades():
+    """已有正式提醒時只加註，不改成觀察；同一年同一宮不會同時有提醒和觀察。"""
+    for d, t, g in [("1963-10-04", "07:00", "male"), ("1964-02-09", "15:00", "male"), ("1986-02-08", "02:00", "female")]:
+        h = _health(cast("ziwei", BirthInput(name="測", birth_date=d, birth_time=t, gender=g, place="台北"), today=TODAY))
+        for y in (2026, 2027):
+            a, w = f"ziwei.health.alert.{y}.疾厄宮", f"ziwei.health.watch.{y}.疾厄宮"
+            assert not (a in h and w in h)
+            if a in h and "加強觀察" in h[a].value:
+                assert "提醒" in h[a].label
