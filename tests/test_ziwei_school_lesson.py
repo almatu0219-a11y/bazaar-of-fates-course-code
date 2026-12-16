@@ -886,3 +886,13 @@ def test_tuoluo_twelve_palaces_and_palace_basics():
     assert "異性的手足" in cards["gong.jiaoyou"].body and "家庭重心" in cards["gong.guanlu"].body
     assert "父親的感情狀態" in cards["gong.xiongdi"].body
     assert "壁癌" not in c.body and "選錯人" not in c.body
+
+
+def test_ziwei_system_lecture():
+    """課堂講義紫微星系（2026-12-16）：獨坐與四種雙星的地支、對宮；君臣慶會只當解讀方向；溫和改寫。"""
+    from fortune.knowledge.store import get_card
+    b = get_card("star.ziwei").body
+    for k in ("紫微獨坐只在子、午", "紫微七殺在巳、亥", "紫微破軍在丑、未", "紫微貪狼在卯、酉", "紫微天相在辰、戌",
+              "紫微天府在寅、申", "君臣慶會", "程式目前不判定這個格局"):
+        assert k in b
+    assert "造反" not in b
