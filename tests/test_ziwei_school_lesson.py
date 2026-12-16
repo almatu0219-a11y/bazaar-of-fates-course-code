@@ -896,3 +896,15 @@ def test_ziwei_system_lecture():
               "紫微天府在寅、申", "君臣慶會", "程式目前不判定這個格局"):
         assert k in b
     assert "造反" not in b
+
+
+def test_tianji_taiyang_wuqu_tiantong_lecture():
+    """課堂講義天機、太陽、武曲、天同星系（2026-12-16）：地支與對宮；賭徒、孤寡溫和改寫。"""
+    from fortune.knowledge.store import load_cards
+    c = load_cards()
+    for s, k in [("tianji", "天機獨坐在子、午，對宮巨門"), ("tianji", "天機天梁同宮在辰、戌"),
+                 ("taiyang", "喜照不喜坐"), ("taiyang", "太陽天梁同宮在卯、酉"),
+                 ("wuqu", "武曲獨坐只在辰、戌，對宮貪狼"), ("wuqu", "武曲天府同宮在子、午"), ("tiantong", "赤子之心")]:
+        assert k in c[f"star.{s}"].body
+    for s in ("tianji", "wuqu"):
+        assert "賭徒" not in c[f"star.{s}"].body and "孤寡" not in c[f"star.{s}"].body
