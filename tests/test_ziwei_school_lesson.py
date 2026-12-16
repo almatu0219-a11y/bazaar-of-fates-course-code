@@ -923,3 +923,16 @@ def test_tiantong_lianzhen_tianfu_lecture():
         for bad in ("股票", "基金", "癌", "偏門", "肉慾", "官非"):
             assert bad not in b, (s, bad)
     assert "家族病史" in c["jk.star.lianzhen"].body
+
+
+def test_taiyin_tanlang_lecture():
+    """課堂講義太陰、貪狼星系（2026-12-16）：地支與對宮、格局只當解讀方向；溫和改寫。"""
+    from fortune.knowledge.store import load_cards
+    c = load_cards()
+    for s, k in [("taiyin", "十惡格"), ("taiyin", "九流術士格"), ("taiyin", "太陰天同同宮在子、午"),
+                 ("tanlang", "化忌不是更花心"), ("tanlang", "泛水桃花"), ("tanlang", "貪狼獨坐在寅、申（四馬地），對宮廉貞")]:
+        assert k in c[f"star.{s}"].body
+    assert "祿權或祿科" in c["zwgeju.huotan"].body
+    for s in ("taiyin", "tanlang"):
+        for bad in ("缺乏擔當", "酒色財氣", "因色"):
+            assert bad not in c[f"star.{s}"].body
