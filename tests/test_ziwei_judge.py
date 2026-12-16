@@ -44,9 +44,16 @@ def test_lucky_amplifies_and_sha_needs_ji():
 
 
 def test_huotan_bonus():
+    """火貪、鈴貪依講義（使用者 2026-12-16 選 A）：貪狼三方四正有火鈴，且三方四正有祿＋權或祿＋科才 +1。"""
     pal = _pal(子={"major": ["貪狼"], "unlucky": ["火星"]})
-    assert J.score(pal, 0, [])[0] == 1
-    assert J.score(pal, 0, [("生年", "甲", "化忌", 0)])[0] == -2 - 1     # 化忌引爆：沒有火貪加分，煞 −1
+    assert J.score(pal, 0, [])[0] == 0                                  # 只有同宮、沒有祿權科：不加
+    assert J.score(pal, 0, [("生年", "甲", "化祿", 4), ("生年", "乙", "化權", 8)])[0] == 1 + 1 + 1   # 祿、權入三合各 +1，火貪 +1
+    assert J.score(pal, 0, [("生年", "甲", "化祿", 4), ("生年", "乙", "化忌", 0)])[0] == 1 - 2 - 1   # 只有祿沒有權科：不加；化忌引爆煞 −1
+    pal = _pal(子={"major": ["貪狼"]}, 午={"unlucky": ["鈴星"]})      # 鈴星在對宮會照
+    total, why = J.score(pal, 0, [("生年", "甲", "化祿", 0), ("生年", "乙", "化科", 6)])
+    assert total == 2 + 1 + 1 and any(w.startswith("鈴貪") for w in why)
+    pal = _pal(子={"major": ["貪狼"]}, 卯={"unlucky": ["火星"]})       # 卯不在子的三方四正
+    assert J.score(pal, 0, [("生年", "甲", "化祿", 0), ("生年", "乙", "化科", 6)])[0] == 2 + 1
 
 
 def test_verdict_threshold_and_facts(judged):

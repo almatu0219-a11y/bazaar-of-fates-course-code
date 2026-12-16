@@ -8,7 +8,8 @@
   本宮化忌、對宮化忌沖、或本宮有煞 → 每顆 −1，文昌、文曲、左輔、右弼再各 −1（把麻煩與混亂放大、複雜化）；
   否則本宮或三方有祿權科 → 每顆 +1（放大好處）；都沒有 → 0。
 - 煞星（六煞）是阻礙、變動、非常態與摩擦力，平常 0 分；本宮或對宮化忌引爆時每顆 −1。
-  火星或鈴星與貪狼同宮（火貪、鈴貪）且沒有化忌引爆 → +1（決斷力、偏財機會）。
+  火貪、鈴貪（使用者 2026-12-16 依講義改，選 A）：貪狼宮的三方四正（本宮、對宮、三合）有火星或鈴星，
+  而且三方四正同時有化祿＋化權或化祿＋化科 → +1（衝勁轉成事業突破的能量）。
 - 總分 ≥ +2 吉、≤ −2 凶，其他平。
 - 星曜五行對宮位地支五行的生剋只描述、不計分（星剋宮＝內耗衝突）。
 """
@@ -102,8 +103,12 @@ def score(palaces: list[dict], b: int, hua: list[tuple[str, str, str, int]]) -> 
             pts -= len(sha); why.append(f"煞星{'、'.join(sha)}被化忌引爆 −{len(sha)}")
         else:
             why.append(f"煞星{'、'.join(sha)}：變動、摩擦、非常態，未遇化忌 0")
-    if "貪狼" in p["major"] and {"火星", "鈴星"} & set(sha) and not ji_blast:
-        pts += 1; why.append("火貪／鈴貪（決斷力、偏財機會）+1")
+    if "貪狼" in p["major"]:
+        sf = (b, opp, h1, h2)
+        fl = [s for x in sf for s in at[x]["unlucky"] if s in ("火星", "鈴星")]
+        hs = {h for _, _, h, loc in hua if loc in sf}
+        if fl and "化祿" in hs and ({"化權", "化科"} & hs):
+            pts += 1; why.append(f"{'火貪' if '火星' in fl else '鈴貪'}（貪狼三方四正有{'、'.join(dict.fromkeys(fl))}，又有化祿與{'化權' if '化權' in hs else '化科'}：衝勁轉成事業突破）+1")
     if not why:
         why.append("本宮與三方沒有四化、六吉、煞星，0")
     return pts, why
