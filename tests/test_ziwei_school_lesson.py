@@ -686,7 +686,7 @@ def test_book2_ch7_ji_into_caibo():
     import inspect
     from fortune.reading import keypoints
     from fortune.ziwei import feixing as FX
-    assert set(FX.JI_INTO_CAIBO) == {"命宮", "子女宮", "田宅宮"}
+    assert set(FX.JI_INTO_CAIBO) == {"命宮", "子女宮", "田宅宮", "交友宮"}   # 交友宮 2026-12-16《紫微攻略4》補
     assert "調整個性" in FX.JI_INTO_CAIBO["命宮"] and "教育" in FX.JI_INTO_CAIBO["子女宮"]
     assert "JI_INTO_CAIBO" in inspect.getsource(keypoints)
     for s in ("財帛宮的化忌看是哪一層造成的", "時間越短越接近事件", "居家風水（只在運限）", "本命盤的煞星不當成風水問題"):
@@ -714,3 +714,42 @@ def test_caibo_feiru_note_on_chart():
         if found:
             break
     assert found
+
+
+# 《紫微攻略4 財富》（2026-12-16 使用者同意的計畫）
+def test_book4_wealth_rules_and_cards():
+    for s in ("財運一定要一起看福德宮", "福德宮主星看財源方向", "財帛空宮時用錢缺乏主見", "理財隨年紀與大限調整",
+              "不給具體投資標的", "運限財庫破損", "不推銷任何儀式", "廣積糧、緩稱王", "交友宮與財運", "暗合只在盤面"):
+        assert s in BRIGHTNESS_RULE, s
+    assert "比較不亂花錢" in get_card("star.tiantong").brief()
+    assert "錢從哪裡來" in get_card("gong.fude").brief()
+    assert "一起看對宮福德宮" in get_card("gong.caibo").brief()
+    assert "行業的天花板" in get_card("gong.jiaoyou").brief()
+
+
+def test_book4_feihua_notes_on_charts():
+    """掃合成盤：交友宮化忌入子女/田宅/官祿、六親宮化祿入財帛/子女/田宅時，盤面事實附說明。"""
+    from datetime import date
+    from fortune.birth import BirthInput
+    from fortune.chart import cast
+    from fortune.ziwei import feixing as FX
+    got_ji = got_lu = False
+    for y in range(1976, 2000):
+        for t in ("02:00", "10:00", "18:00"):
+            c = cast("ziwei", BirthInput(name="測試", birth_date=f"{y}-08-20", birth_time=t, gender="male", place="台北"),
+                     today=date(2026, 12, 16))
+            f = {x.id: x for x in c.facts}
+            jy = f["ziwei.feihua.交友宮"]
+            dest = jy.value.split("忌→", 1)[1].split("、")[0].split("（")[0] if "忌→" in jy.value else ""
+            if dest in FX.JI_FROM_JIAOYOU:
+                assert FX.JI_FROM_JIAOYOU[dest] in jy.note
+                got_ji = True
+            for k in FX.LU_INTO_KU:
+                fr = f.get(f"ziwei.feiru.{k}")
+                srcs = [s.split("飛")[0] for s in fr.value.split("、") if s.endswith("飛祿入")] if fr else []
+                if any(s in FX.LIUQIN and s != k for s in srcs):
+                    assert "靠人際或家庭關係得到財富" in fr.note
+                    got_lu = True
+        if got_ji and got_lu:
+            break
+    assert got_ji and got_lu

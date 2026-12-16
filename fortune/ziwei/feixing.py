@@ -92,7 +92,19 @@ JI_INTO_CAIBO = {
               "流月、流日這種短時間更接近事件，多半是外出破財，子女宮有煞星時可能是無故破財，做生意的人要特別留意"),
     "田宅宮": ("家人、對家的情感造成財務空缺，會為了家和家人努力賺錢，希望讓家人過得更好；田宅有煞星時也容易破財。"
               "運限出現時，田宅有煞星可能是破財讓資金調度出問題，田宅化忌入財帛則可能是家人有金錢需求，讓自己覺得要更認真賺錢"),
+    # 《紫微攻略4》第四章（使用者 2026-12-16）
+    "交友宮": ("朋友、人際關係造成財務空缺：本命是重義氣、願意和朋友通財，要留意為朋友花太多錢；"
+              "運限出現時要留意因為交友或人際問題而破財，資源不足時別為朋友過度付出"),
 }
+# 《紫微攻略4》第四章（使用者 2026-12-16）：交友宮化忌入財庫或官祿＝因人際破財或工作受阻
+JI_FROM_JIAOYOU = {
+    "子女宮": "因為交友、人際問題動到財庫，要留意因朋友破財（借貸、合夥、作保都要多想）",
+    "田宅宮": "因為交友、人際問題動到財庫，要留意因朋友破財（借貸、合夥、作保都要多想）",
+    "官祿宮": "因為人際關係或同事、合作對象的問題讓工作受阻",
+}
+# 六親宮宮干化祿入財帛、子女、田宅（財庫）：本命是能靠人際或家庭關係得到財富，運限是那段時間有機會因為別人進財
+LIUQIN = ("父母宮", "兄弟宮", "夫妻宮", "子女宮", "交友宮", "田宅宮")
+LU_INTO_KU = ("財帛宮", "子女宮", "田宅宮")
 
 # 《紫微攻略2》第六章 官祿宮化忌入十二宮（使用者 2026-12-16 讀書筆記整理，改寫）：
 # 和「各宮化忌入官祿」方向相反——是工作與人生追求，造成那一宮的空缺。
@@ -193,6 +205,8 @@ def palace_facts(c, variant: str, Fact) -> list:
         if pname == "夫妻宮" and tj is not None and tj != b and name(tj) in JI_FROM_FUQI:
             notes.append(f"夫妻宮化忌入{name(tj)}＝因為感情態度或感情上的空缺，造成{name(tj)}的空缺與需求；"
                          f"空缺帶來不甘願與壓力，也是拚搏的動力：{JI_FROM_FUQI[name(tj)]}")
+        if pname == "交友宮" and tj is not None and tj != b and name(tj) in JI_FROM_JIAOYOU:
+            notes.append(f"交友宮化忌入{name(tj)}＝{JI_FROM_JIAOYOU[name(tj)]}；運限出現時更要留意，本命是交友態度上的提醒")
         if pname == "官祿宮" and tj is not None and tj != b and name(tj) in JI_FROM_GUANLU:
             notes.append(f"官祿宮化忌入{name(tj)}＝因為工作與人生追求，造成{name(tj)}的空缺與需求（和{name(tj)}化忌入官祿方向相反）："
                          f"{JI_FROM_GUANLU[name(tj)]}")
@@ -214,6 +228,11 @@ def palace_facts(c, variant: str, Fact) -> list:
                 if why:
                     note += ("；化忌入夫妻宮＝感情空缺的來源（本命是天生的感情態度，運限才是那段時間的事件；"
                              "要配合化忌的星、煞星與桃花星一起看，不代表注定沒有好姻緣）：" + "；".join(why))
+            if pname in LU_INTO_KU:
+                lu = [name(src) for src in range(12) if src != b and fm[src]["化祿"] == b and name(src) in LIUQIN and name(src) != pname]
+                if lu:
+                    note += (f"；{'、'.join(lu)}化祿入{pname}（財帛或財庫）＝本命是能靠人際或家庭關係得到財富，"
+                             "運限是那段時間有機會因為別人進財（六親宮宮干化祿入財，使用者流派）")
             if pname == "財帛宮":
                 why = [f"{name(src)}：{JI_INTO_CAIBO[name(src)]}" for src in range(12)
                        if src != b and fm[src]["化忌"] == b and name(src) in JI_INTO_CAIBO]
