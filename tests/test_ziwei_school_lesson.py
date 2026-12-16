@@ -624,3 +624,58 @@ def test_book3_feihua_additions():
     assert "身邊有人沒人都容易覺得寂寞" in FX.JI_FROM_FUQI["福德宮"]
     assert "合夥" in FX.JI_FROM_GUANLU["田宅宮"]
     assert "落疾厄是關心你的身體" in SY.FEIHUA_RULE and "擔心自己表現不好" in SY.FEIHUA_RULE
+
+
+# 煞忌分級加小限組（2026-12-16 使用者依老師方式）：本命＋大限＋小限，另列流年、小限「最要注意的宮」
+def _sj_chart(gender="female"):
+    from datetime import date
+    from fortune.birth import BirthInput
+    from fortune.chart import cast
+    return cast("ziwei", BirthInput(name="測試", birth_date="1989-12-24", birth_time="02:00", gender=gender, place="台北"),
+                today=date(2026, 12, 16))
+
+
+def test_shaji_xiaoxian_tier():
+    from fortune.ziwei.layers import keep_for
+    c = _sj_chart()
+    sj = [f for f in c.facts if f.id.startswith("ziwei.shaji.")]
+    xx = [f for f in sj if f.id.split(".")[2].endswith("小限")]
+    assert xx, "應該有小限組"
+    worst = [f for f in sj if f.id.endswith(".最要注意")]
+    assert {f.id.split(".")[2][-2:] for f in worst} <= {"流年", "小限"}
+    assert any(f.id.split(".")[2].endswith("小限") for f in worst)
+    for f in worst:
+        assert "本命" in f.value and "煞忌" in f.value
+    # 小限組只給大限組（本命、大限、小限），流年組照舊
+    for f in xx:
+        assert keep_for("daxian", f.id) and not keep_for("liunian", f.id)
+    lw = next(f for f in worst if f.id.split(".")[2].endswith("流年"))
+    assert keep_for("liunian", lw.id) and not keep_for("daxian", lw.id)
+
+
+def test_shaji_xiaoxian_matches_xiaoxian_position():
+    """小限組的命宮＝大限組事實裡同一年的小限命宮。"""
+    from datetime import date
+    from fortune.birth import BirthInput
+    from fortune.school import resolve
+    from fortune.ziwei.layers import daxian_layers
+    b = BirthInput(name="測試", birth_date="1989-12-24", birth_time="02:00", gender="female", place="台北")
+    c = _sj_chart()
+    year = next(int(f.id.split(".")[2][:4]) for f in c.facts if f.id.startswith("ziwei.shaji.") and "小限" in f.id)
+    add, _, _ = daxian_layers(b, date(2026, 12, 16), resolve(None))
+    xf = next(f for f in add if f.id == f"ziwei.xiaoxian.{year}")
+    from fortune.ziwei import engine as Z
+    xb = Z.BRANCHES.index(xf.value.split("小限命宮在", 1)[1][0])
+    natal = {Z.BRANCHES.index(p.branch): p.name for p in Z.cast(b, school=resolve(None)).palaces}
+    checked = 0
+    for f in c.facts:
+        if f.id.startswith(f"ziwei.shaji.{year}小限.") and f.id.split(".")[3] in Z.PALACE_NAMES:
+            k = Z.PALACE_NAMES.index(f.id.split(".")[3])
+            assert f"（本命{natal[(xb - k) % 12]}）" in f.label, f.label
+            checked += 1
+    assert checked
+
+
+def test_shaji_no_xiaoxian_without_gender():
+    c = _sj_chart(gender=None)
+    assert not [f for f in c.facts if f.id.startswith("ziwei.shaji.") and "小限" in f.id]

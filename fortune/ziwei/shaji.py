@@ -5,8 +5,9 @@
 - 2 個：不同宮問題較小；同一宮比較麻煩，但本宮主星是天府或天梁時通常不算被破壞；
 - 3 個（含忌）：這組宮位多半受到破壞（天府也一樣）；集中在同一宮或本宮加對宮時，這組宮位狀況不佳；
 - 4 個以上：人生要面對的重大考驗。
-分三層：本命（本命四煞＋生年忌）、大限（再加大限忌與大限羊陀）、流年（再加流年忌與流年羊陀）；
-每一層的宮名從那一層的命宮起算。
+分組（每組只疊三層）：本命（本命四煞＋生年忌）、大限（再加大限忌與大限羊陀）、流年（本命＋大限＋流年忌與流年羊陀）、
+小限（本命＋大限＋小限忌與小限羊陀，小限四化與羊陀依小限命宮宮干；使用者 2026-12-16 依老師方式加入）；
+每一組的宮名從那一組的命宮起算。流年、小限兩組各另列「最要注意的宮」（三方四正煞忌最多的宮，同數並列）。
 
 感情外來人事（中性提醒，不寫「外遇」）：流年夫妻宮或流年田宅宮有流年或大限的化祿、化權；
 或流年夫妻宮太陽、太陰同宮；或流年夫妻宮左輔、右弼同在。
@@ -19,7 +20,10 @@ from fortune.ziwei.judge import sanfang
 SHA = ("擎羊", "陀羅", "火星", "鈴星")
 HOW = ("煞忌分級（使用者流派）：數本宮、對宮、兩個三合宮裡的四煞（擎羊、陀羅、火星、鈴星）與化忌。0 個平穩；1 個可承受；"
        "2 個不同宮問題較小、同宮較麻煩（本宮主星天府或天梁通常不算被破壞）；3 個多半受破壞（天府也一樣），集中在同一宮或本宮加對宮時狀況不佳；"
-       "4 個以上是人生重大考驗。本命只算本命四煞與生年忌；大限再加大限忌與大限羊陀；流年再加流年忌與流年羊陀。")
+       "4 個以上是人生重大考驗。本命只算本命四煞與生年忌；大限再加大限忌與大限羊陀；流年再加流年忌與流年羊陀；"
+       "小限是本命＋大限＋小限忌與小限羊陀（小限四化、羊陀依小限命宮宮干），每組只疊三層。")
+HOW_WORST = ("最要注意的宮（使用者流派）：把三層的四煞與化忌擺上去，數每一宮三方四正的煞忌，最多的那一宮（同數並列）就是這一年最要注意的事；"
+             "小限看自己這一年的選擇與容易犯錯的地方，流年看外在大環境。")
 HOW_OUTSIDE = ("感情外來人事（使用者流派，中性提醒）：流年夫妻宮或流年田宅宮有流年或大限的化祿、化權；"
                "或流年夫妻宮太陽、太陰同宮；或流年夫妻宮左輔、右弼同在。")
 
@@ -74,8 +78,9 @@ def grade(c, items: dict[int, list[str]], b: int) -> tuple[int, str, list[str]]:
     return n, level, [(x, items[x]) for x in hit]
 
 
-def facts(c, cur, year: int | None, variant: str, Fact) -> list:
-    """本命、大限（有 cur 時）、流年（有 year 時）三層的煞忌分級；只列有煞忌的宮，另一條列出平穩的宮。"""
+def facts(c, cur, year: int | None, variant: str, Fact, male: bool | None = None) -> list:
+    """本命、大限（有 cur 時）、流年（有 year 時）、小限（有 year 且性別已知時）的煞忌分級；只列有煞忌的宮，另一條列出平穩的宮；
+    流年與小限另列「最要注意的宮」。"""
     natal_at = {Z.BRANCHES.index(p.branch): p for p in c.palaces}
     life_n = Z.BRANCHES.index(c.palace("命宮").branch)
     tiers: list[tuple[str, int, list[tuple[str, str | None]]]] = [("本命", life_n, [("本命", None)])]
@@ -84,13 +89,18 @@ def facts(c, cur, year: int | None, variant: str, Fact) -> list:
     if year is not None:
         ys = Z.STEMS[(year - 4) % 10]
         tiers.append((f"{year}流年", (year - 4) % 12, [("本命", None)] + ([("大限", cur.stem)] if cur else []) + [("流年", ys)]))
+        if male is not None:
+            from fortune.ziwei.layers import xiaoxian_branch
+            xb = xiaoxian_branch(c.lunar["year_gz"][1], year - int(c.lunar["year"]) + 1, male)   # 小限用虛歲
+            tiers.append((f"{year}小限", xb, [("本命", None)] + ([("大限", cur.stem)] if cur else []) + [("小限", natal_at[xb].stem)]))
     out = []
     for tier, life, layers in tiers:
         items = _items(c, layers, variant)
-        calm = []
+        calm, scored = [], []
         for k, pname in enumerate(Z.PALACE_NAMES):
             b = (life - k) % 12
             n, level, detail = grade(c, items, b)
+            scored.append((n, pname, b))
             if n == 0:
                 calm.append(pname)
                 continue
@@ -101,6 +111,13 @@ def facts(c, cur, year: int | None, variant: str, Fact) -> list:
         if calm:
             out.append(Fact(id=f"ziwei.shaji.{tier}.平穩", group="煞忌分級", label=f"{tier}三方四正沒有煞忌的宮",
                             value="、".join(calm), note="這幾宮的三方四正沒有四煞與化忌：平穩", how=HOW))
+        top = max(n for n, _, _ in scored)
+        if tier != "本命" and tier != "大限" and top > 0:
+            worst = [f"{tier}{p}（本命{natal_at[b].name}）" for n, p, b in scored if n == top]
+            kind = "自己這一年的選擇與容易犯錯的地方" if tier.endswith("小限") else "這一年外在大環境的影響"
+            out.append(Fact(id=f"ziwei.shaji.{tier}.最要注意", group="煞忌分級", label=f"{tier}最要注意的宮",
+                            value="、".join(worst) + f"（三方四正煞忌 {top} 個）",
+                            note=f"三層疊起來煞忌最多的宮，看的是{kind}；說法照該宮的煞忌分級事實", how=HOW_WORST))
     if year is not None:
         out += _outside(c, cur, year, variant, Fact)
     return out
