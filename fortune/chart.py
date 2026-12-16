@@ -315,6 +315,16 @@ def ziwei_chart(birth: BirthInput, *, today: date | None = None, years_ahead: in
     meaning = _BODY_MEANING.get(body.name, "") if birth.kind == "person" else ""
     facts.append(Fact(id="ziwei.body_palace", group="基本", label="身宮", value=f"在{body.name}（{body.branch}）",
                       note=_stars_text(body) + (f"；身宮在{body.name}：{meaning}（本流派：一生追求、放不下的價值，獨立後起作用，實際怎麼發揮看宮內星曜）" if meaning else "")))
+    # 隔角（使用者流派・讀書筆記整理（改寫），2026-12-16 使用者同意）：命宮與夫妻宮中間的兄弟宮落在盤的轉角（寅巳申亥），
+    # 兩宮分在盤的不同邊，像同桌卻分坐兩邊；只溫和提醒聚少離多、需要經營
+    xd = c.palace("兄弟宮")
+    if birth.kind == "person" and xd.branch in "寅巳申亥":
+        fq = c.palace("夫妻宮")
+        facts.append(Fact(id="ziwei.gejiao", group="基本", label="隔角",
+                          value=f"命宮（{life.branch}）與夫妻宮（{fq.branch}）隔著轉角",
+                          note=f"兩宮中間的兄弟宮在{xd.branch}，正好是盤的轉角，命宮與夫妻宮分在盤的不同邊；本流派稱隔角，"
+                               "感情上容易聚少離多、感覺有些距離，即使感情好也像同桌分坐兩邊，需要多經營、多溝通（不代表感情不好）",
+                          how="隔角（使用者流派）：命宮與夫妻宮中間的兄弟宮落在寅、巳、申、亥四個轉角時成立（也就是命宮在子、午、卯、酉）。"))
     laiyin = next(p for p in c.palaces if p.is_laiyin)
     facts.append(Fact(id="ziwei.laiyin_palace", group="基本", label="來因宮", value=f"在{laiyin.name}（{laiyin.stem}{laiyin.branch}）",
                       note=f"生年天干{lunar['year_gz'][0]}，宮干也是{laiyin.stem}的那一宮；欽天四化／北派認為生年四化由這一宮發出，三合派一般不論",

@@ -498,3 +498,48 @@ def test_keypoints_keep_one_feihua_point_with_book_wording():
     t = K.ziwei_topic_points(ch, "career")
     assert len(t["base"]) <= K.TOPIC_MAX["base"]
     assert any("起因與動力" in x and "ziwei.feiru.官祿宮" in x for x in t["base"])
+
+
+# 《紫微攻略》第一集補充（2026-12-16 使用者同意的計畫）：工作、意外、人緣、星曜內心、星曜遇煞、隔角
+def test_book1_more_rules_in_prompt():
+    for s in ("工作會不會沒了", "不一定會失業", "不可說一定會失業", "意外要看家外面", "不改健康提醒的程式判定",
+              "受傷見血", "不寫成意外", "樹大有枯枝", "星曜的內心看對宮", "破軍的對面一定是天相", "不可只憑一組星曜組合", "ziwei.gejiao"):
+        assert s in BRIGHTNESS_RULE, s
+
+
+def test_book1_more_cards():
+    assert "天相" in get_card("star.pojun").brief() and "對宮" in get_card("star.pojun").brief()
+    assert "天府" in get_card("star.qisha").brief()
+    assert "破軍" in get_card("star.tianxiang").brief()
+    assert "七殺" in get_card("star.tianfu").brief()
+    assert "擎羊" in get_card("star.wuqu").brief() and "不能下結論" in get_card("star.wuqu").brief()
+    assert "樹大有枯枝" in get_card("gong.jiaoyou").brief()
+    assert "家外面" in get_card("gong.qianyi").brief() and "家外面" in get_card("gong.zinv").brief()
+    from pathlib import Path
+    for k in ("star.tianxiang", "star.qisha", "star.tianfu", "star.wuqu", "gong.zinv"):
+        text = (Path("fortune/knowledge/cards") / f"{k}.md").read_text(encoding="utf-8")
+        assert "讀書筆記整理（改寫）" in text, k
+
+
+def _gejiao(date_s, time_s, gender="female"):
+    from datetime import date
+    from fortune.birth import BirthInput
+    from fortune.chart import cast
+    c = cast("ziwei", BirthInput(name="測試", birth_date=date_s, birth_time=time_s, gender=gender, place="台北"),
+             today=date(2026, 12, 16))
+    life = {x.id: x for x in c.facts}["ziwei.life_palace"].value[-1]
+    return life, {x.id: x for x in c.facts}.get("ziwei.gejiao")
+
+
+def test_gejiao_fact_only_when_life_in_ziwumaoyou():
+    seen_yes = seen_no = False
+    for t in ("00:30", "02:00", "04:00", "06:00", "08:00", "10:00", "12:00", "14:00", "16:00", "18:00", "20:00", "22:00"):
+        life, f = _gejiao("1989-12-24", t)
+        if life in "子午卯酉":
+            assert f is not None, (t, life)
+            assert "聚少離多" in f.note and "不代表感情不好" in f.note
+            seen_yes = True
+        else:
+            assert f is None, (t, life)
+            seen_no = True
+    assert seen_yes and seen_no

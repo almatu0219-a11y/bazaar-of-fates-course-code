@@ -87,7 +87,7 @@
 | `bazi.shensha` `bazi.chenggu` | 神煞、稱骨 |
 | `bazi.dayun.{n}` `bazi.dayun.current` | 大運 |
 | `bazi.liunian.{YYYY}` `bazi.liunian.current` | 流年 |
-| `ziwei.lunar` `ziwei.life_palace` `ziwei.body_palace` `ziwei.five_class` `ziwei.soul_star` `ziwei.body_star` | 基本 |
+| `ziwei.lunar` `ziwei.life_palace` `ziwei.body_palace` `ziwei.five_class` `ziwei.soul_star` `ziwei.body_star` `ziwei.gejiao`（隔角：命宮在子午卯酉時才有，個人盤限定） | 基本 |
 | `ziwei.palace.{命宮…父母宮}` | 十二宮主星 |
 | `ziwei.hua.{化祿,化權,化科,化忌}` | 生年四化 |
 | `ziwei.daxian.current` `ziwei.liunian.{YYYY}` | 大限、流年 |
