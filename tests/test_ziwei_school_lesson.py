@@ -908,3 +908,18 @@ def test_tianji_taiyang_wuqu_tiantong_lecture():
         assert k in c[f"star.{s}"].body
     for s in ("tianji", "wuqu"):
         assert "賭徒" not in c[f"star.{s}"].body and "孤寡" not in c[f"star.{s}"].body
+
+
+def test_tiantong_lianzhen_tianfu_lecture():
+    """課堂講義天同、廉貞、天府星系（2026-12-16）：地支與對宮；不給投資標的、不寫癌症、偏門肉慾官非溫和改寫。"""
+    from fortune.knowledge.store import load_cards
+    c = load_cards()
+    for s, k in [("tiantong", "天同獨坐在辰、戌（四庫地），對宮巨門"), ("tiantong", "福蔭同宮"),
+                 ("lianzhen", "廉貞天府在辰、戌"), ("lianzhen", "廉貞貪狼在巳、亥，對宮空宮"),
+                 ("tianfu", "天府獨坐在卯、酉，對宮武曲七殺"), ("tianfu", "兩顆以內")]:
+        assert k in c[f"star.{s}"].body
+    for s in ("tiantong", "lianzhen", "tianfu"):
+        b = c[f"star.{s}"].body
+        for bad in ("股票", "基金", "癌", "偏門", "肉慾", "官非"):
+            assert bad not in b, (s, bad)
+    assert "家族病史" in c["jk.star.lianzhen"].body
