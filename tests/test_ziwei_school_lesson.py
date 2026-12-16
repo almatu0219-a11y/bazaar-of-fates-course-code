@@ -936,3 +936,37 @@ def test_taiyin_tanlang_lecture():
     for s in ("taiyin", "tanlang"):
         for bad in ("缺乏擔當", "酒色財氣", "因色"):
             assert bad not in c[f"star.{s}"].body
+
+
+def test_yindong_lines():
+    """引動宮位（課堂筆記，使用者 2026-12-16）：雙只算大限＋流年、雙羊陀算一次；只給流年組；公司盤沒有。"""
+    from datetime import date
+    from fortune.birth import BirthInput
+    from fortune.chart import cast
+    from fortune.reading.prompt import BRIGHTNESS_RULE
+    from fortune.ziwei import yindong as YD
+    from fortune.ziwei.layers import keep_for
+    assert [YD.line_of(0, b) for b in (0, 6, 11, 5, 10, 4)] == ["命遷", "命遷", "兄友", "兄友", "夫官", "夫官"]
+    seen_double = False
+    for d in ("1990-06-15", "1989-12-24", "1983-02-15", "1986-02-08", "1964-02-09", "1971-08-30"):
+        c = cast("ziwei", BirthInput(name="測", birth_date=d, birth_time="10:00", gender="female", place="台北"), today=date(2026, 12, 16))
+        f = [x for x in c.facts if x.group == "引動宮位"]
+        assert f and f[-1].id == "ziwei.yindong.2026.重點"
+        walks = sum(x.value.count("踩本命") for x in f)
+        assert walks == 3                                          # 流命、小命、大命各一次
+        allv = "；".join(x.value for x in f)
+        assert "雙羊" not in allv.replace("雙羊陀", "") and "雙陀" not in allv
+        seen_double |= "雙" in allv
+        for x in f:
+            n = int(x.label.split(" ")[-2]) if "次" in x.label and "・" in x.label else None
+            if n is not None:
+                assert n == len(x.value.split("；"))
+        assert all(keep_for("liunian", x.id) and not keep_for("daxian", x.id) and not keep_for("liuyue", x.id) for x in f)
+    assert seen_double
+    co = cast("ziwei", BirthInput(kind="company", name="測試公司", birth_date="2015-03-10", birth_time="09:00", gender="male", place="台北"), today=date(2026, 12, 16))
+    assert not any(x.group == "引動宮位" for x in co.facts)
+    for k in ("綜合果菜汁", "沒有「抵銷」", "有格論格、無格論財官", "ziwei.yindong", "太歲入卦", "生活重心", "不可寫成破產"):
+        assert k in BRIGHTNESS_RULE
+    new = BRIGHTNESS_RULE.split("綜合果菜汁")[1].split("太歲入卦")[0]           # 這次新增的那段
+    for bad in ("回扣", "外遇", "元配", "第三者"):
+        assert bad not in new

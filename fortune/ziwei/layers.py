@@ -233,7 +233,7 @@ def keep_for(group: str, fid: str) -> bool:
         return group == "liuyue"                       # 流月事實寫成 流月＝流年＝大限
     if fid.startswith("ziwei.liuri."):
         return group == "liuri"                        # 流日事實寫成 流日＝流月＝流年
-    if fid.startswith(("ziwei.liunian.", "ziwei.overlay.", "ziwei.jiaji.")):
+    if fid.startswith(("ziwei.liunian.", "ziwei.overlay.", "ziwei.jiaji.", "ziwei.yindong.")):
         return group == "liunian"
     if fid.startswith("ziwei.shaji.") or fid.startswith("ziwei.ganqing."):   # 煞忌分級：本命／大限／流年／小限各一組
         tier = "流年" if fid.startswith("ziwei.ganqing.") else fid.split(".")[2]

@@ -433,6 +433,10 @@ def ziwei_chart(birth: BirthInput, *, today: date | None = None, years_ahead: in
     facts += [f for f in _SJ.facts(c, cur, lunar_this, school.ziwei.sihua_variant, Fact,
                                    male={"male": True, "female": False}.get(birth.gender or ""))
               if not (birth.is_company and f.id.startswith("ziwei.ganqing."))]
+    if not birth.is_company:                         # 引動宮位（使用者流派・課堂筆記；雙只算大限＋流年，雙羊陀算一次）
+        from fortune.ziwei import yindong as _YD
+        facts += _YD.facts(c, cur, lunar_this, school.ziwei.sihua_variant, Fact,
+                           male={"male": True, "female": False}.get(birth.gender or ""))
     facts += _ziwei_liuyue_facts(c, cur, lunar_this, school.ziwei, today, birth.tz)
     from fortune.ziwei import health as _H          # 健康提醒（自訂流派健康表；公司盤不套用）
     facts += _H.health_facts(c, cur, lunar_this, school.ziwei.sihua_variant, company=birth.is_company,
