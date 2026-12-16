@@ -852,7 +852,7 @@ def test_main_star_twelve_palaces_and_xiji():
     pal = {p["name"]: p for p in chart.payload["palaces"]}
     seen = 0
     for c in select_cards(chart):
-        if c.type == "主星" and c.palace_rows():
+        if c.type in ("主星", "煞星") and c.palace_rows():
             seen += 1
             assert c.where and all(c.name in pal[w]["major"] for w in c.where)
             b = c.brief()
@@ -872,3 +872,17 @@ def test_double_star_combos_book():
     for bad in ("婚外情", "賣肝", "逆來順受", "打動方法"):
         assert bad not in body
     assert not any("明珠出海" in c.name for c in cards.values())
+
+
+def test_tuoluo_twelve_palaces_and_palace_basics():
+    """課堂講義（2026-12-16）：陀羅入十二宮（只給本盤所在宮）、宮位卡補基本含意；溫和改寫。"""
+    from dataclasses import replace
+    from fortune.knowledge.store import get_card, load_cards
+    c = get_card("star.tuoluo")
+    assert len(c.palace_rows()) == 12
+    b = replace(c, where=("夫妻宮",)).brief()
+    assert "本盤這顆星所在宮的意思" in b and "選擇對象要多想清楚" in b and "存錢比較困難" not in b
+    cards = load_cards()
+    assert "異性的手足" in cards["gong.jiaoyou"].body and "家庭重心" in cards["gong.guanlu"].body
+    assert "父親的感情狀態" in cards["gong.xiongdi"].body
+    assert "壁癌" not in c.body and "選錯人" not in c.body

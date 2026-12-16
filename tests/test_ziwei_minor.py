@@ -136,7 +136,7 @@ def test_zaiyao_card_brief_only_gives_this_charts_palace():
     chart = cast("ziwei", MEI)
     pal = {p["name"]: p for p in chart.payload["palaces"]}
     for c in select_cards(chart):
-        if not c.palace_rows() or c.type == "主星":
+        if not c.palace_rows() or c.type in ("主星", "煞星"):
             continue
         assert c.where and all(c.name in pal[w]["minor"] for w in c.where)
         b = c.brief()

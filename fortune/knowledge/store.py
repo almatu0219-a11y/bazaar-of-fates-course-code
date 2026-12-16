@@ -38,8 +38,8 @@ class Card:
         for k in ("意義", "正面", "負面", "常見組合", "實務提醒"):
             if k in self.sections:
                 parts.append(f"{k}：{self.sections[k].strip()}")
-                if k == "意義" and (rows := self.palace_rows()) and self.type == "主星":
-                    # 主星卡的入十二宮（讀書筆記整理，2026-12-16）：本命看態度與傾向，只給本盤這顆星所在的宮
+                if k == "意義" and (rows := self.palace_rows()) and self.type in ("主星", "煞星"):
+                    # 主星、煞星卡的入十二宮（讀書與課堂筆記整理，2026-12-16）：本命看態度與傾向，只給本盤這顆星所在的宮
                     if self.where is None:
                         parts.append("入十二宮（本命看態度與傾向）：" + "；".join(rows))
                     elif picked := [r for r in rows if r.split("：", 1)[0] in self.where]:
