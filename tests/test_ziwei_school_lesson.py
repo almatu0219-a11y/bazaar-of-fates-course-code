@@ -859,3 +859,16 @@ def test_main_star_twelve_palaces_and_xiji():
             assert "本盤這顆星所在宮的意思" in b
             assert all((r in b) == (r.split("：", 1)[0] in c.where) for r in c.palace_rows())
     assert seen
+
+
+def test_double_star_combos_book():
+    """雙星組合讀書筆記（2026-12-16）：寫進主星卡、溫和改寫；明珠出海只當解讀方向，程式不判定。"""
+    from fortune.knowledge.store import load_cards
+    cards = load_cards()
+    for s, k in [("ziwei", "紫微貪狼最吸引他"), ("tianji", "天機天梁在兄弟宮"), ("jumen", "巨門太陽同宮只會在寅、申"),
+                 ("taiyin", "太陰天同在子女宮"), ("wuqu", "武曲七殺在夫妻宮幾乎是所有組合裡最耿直"), ("tiantong", "明珠出海")]:
+        assert k in cards[f"star.{s}"].body
+    body = "".join(c.body for c in cards.values())
+    for bad in ("婚外情", "賣肝", "逆來順受", "打動方法"):
+        assert bad not in body
+    assert not any("明珠出海" in c.name for c in cards.values())
