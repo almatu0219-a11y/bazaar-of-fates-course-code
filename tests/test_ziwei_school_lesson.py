@@ -830,3 +830,32 @@ def test_company_has_no_attract_fact():
     c = cast("ziwei", BirthInput(name="測試公司", birth_date="2015-03-10", birth_time="09:00", kind="company", place="台北"),
              today=date(2026, 12, 16))
     assert not [x for x in c.facts if x.id.startswith("ziwei.ganqing.")]
+
+
+def test_main_star_twelve_palaces_and_xiji():
+    """十四主星讀書筆記（2026-12-16）：六顆主星有入十二宮，挑卡時只給本盤所在宮；化氣與喜忌寫進卡；溫和改寫。"""
+    from fortune.birth import BirthInput
+    from fortune.chart import cast
+    from fortune.knowledge.store import get_card, load_cards, select_cards
+    cards = load_cards()
+    for s in ("ziwei", "tianji", "jumen", "tianxiang", "tianliang", "pojun"):
+        rows = cards[f"star.{s}"].palace_rows()
+        assert len(rows) == 12 and any(r.startswith("交友宮：") for r in rows)
+    for s, k in [("tianxiang", "化氣為印"), ("tianliang", "不喜歡化權"), ("taiyin", "申、酉、戌、亥、子、丑是旺位"),
+                 ("tianfu", "要遇到祿存"), ("qisha", "坐子、午"), ("taiyang", "對規則比較有彈性")]:
+        assert k in cards[f"star.{s}"].body
+    body = "".join(c.body for c in cards.values())
+    for bad in ("灰色地帶", "投資票券", "性事"):
+        assert bad not in body
+    assert "入十二宮（本命看態度與傾向）" in get_card("star.pojun").brief()
+    chart = cast("ziwei", BirthInput(name="測", birth_date="1990-06-15", birth_time="10:00", gender="female", place="台北"))
+    pal = {p["name"]: p for p in chart.payload["palaces"]}
+    seen = 0
+    for c in select_cards(chart):
+        if c.type == "主星" and c.palace_rows():
+            seen += 1
+            assert c.where and all(c.name in pal[w]["major"] for w in c.where)
+            b = c.brief()
+            assert "本盤這顆星所在宮的意思" in b
+            assert all((r in b) == (r.split("：", 1)[0] in c.where) for r in c.palace_rows())
+    assert seen
