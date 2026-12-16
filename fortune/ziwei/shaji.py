@@ -120,7 +120,67 @@ def facts(c, cur, year: int | None, variant: str, Fact, male: bool | None = None
                             note=f"三層疊起來煞忌最多的宮，看的是{kind}；說法照該宮的煞忌分級事實", how=HOW_WORST))
     if year is not None:
         out += _outside(c, cur, year, variant, Fact)
+        out += _attract(c, cur, year, variant, Fact)
     return out
+
+
+HOW_ATTRACT = ("今年遇到的對象自己會不會也欣賞（使用者流派・讀書筆記）：①流年官祿宮（感情的內心）的主星和自己的命宮、本命或大限夫妻宮、福德宮有相同的星；"
+               "②流年官祿宮的宮干化祿或化忌飛進流年或本命的命宮、子女宮、遷移宮、福德宮。任一成立＝這一年遇到的對象比較容易吸引自己。"
+               "兩個都不成立，而流年夫妻宮有陀羅（本命、大限或流年），或流年命宮有流年紅鸞、天喜但流年夫妻宮三方四正沒有化祿，"
+               "提醒可能是單方面的欣賞或遇到不合適的人。")
+
+
+def _attract(c, cur, year: int, variant: str, Fact) -> list:
+    natal_at = {Z.BRANCHES.index(p.branch): p for p in c.palaces}
+    star_b = {s: Z.BRANCHES.index(p.branch) for p in c.palaces for s in p.major + p.lucky + p.unlucky + p.other}
+    yb = (year - 4) % 12
+    at = lambda life, k: (life - k) % 12   # noqa: E731  第 k 個宮（命0、兄1、夫2、子3、財4、疾5、遷6、友7、官8、田9、福10、父11）
+    life_n = Z.BRANCHES.index(c.palace("命宮").branch)
+    guan = at(yb, 8)
+    guan_major = natal_at[guan].major or natal_at[(guan + 6) % 12].major   # 空宮看對宮
+    why = []
+    mine = {"命宮": natal_at[life_n].major, "本命夫妻宮": natal_at[at(life_n, 2)].major, "福德宮": natal_at[at(life_n, 10)].major}
+    if cur:
+        mine["大限夫妻宮"] = natal_at[at(Z.BRANCHES.index(cur.branch), 2)].major
+    for k, stars in mine.items():
+        same = [s for s in guan_major if s in stars]
+        if same:
+            why.append(f"流年官祿宮（本命{natal_at[guan].name}）的{'、'.join(same)}也在你的{k}")
+    targets = {}
+    for k, nm in ((0, "命宮"), (3, "子女宮"), (6, "遷移宮"), (10, "福德宮")):
+        targets.setdefault(at(yb, k), f"流年{nm}")
+        targets.setdefault(at(life_n, k), f"本命{nm}")
+    row = Z.sihua_for(natal_at[guan].stem, variant)
+    for s, h in ((row[0], "化祿"), (row[3], "化忌")):
+        b = star_b.get(s)
+        if b is not None and b in targets:
+            why.append(f"流年官祿宮宮干{natal_at[guan].stem}使{s}{h}入{targets[b]}（本命{natal_at[b].name}）")
+    if why:
+        return [Fact(id=f"ziwei.ganqing.attract.{year}", group="煞忌分級", label=f"{year} 遇到的對象會不會吸引自己",
+                     value="這一年遇到的對象比較容易吸引自己", note="；".join(why), how=HOW_ATTRACT)]
+    fuqi = at(yb, 2)
+    tuo = []
+    if "陀羅" in natal_at[fuqi].unlucky:
+        tuo.append("本命陀羅")
+    if cur and _yang_tuo(cur.stem)[1] == fuqi:
+        tuo.append("大限陀羅")
+    if _yang_tuo(Z.STEMS[(year - 4) % 10])[1] == fuqi:
+        tuo.append("流年陀羅")
+    luan = [n for n, b in (("流年紅鸞", (3 - yb) % 12), ("流年天喜", (9 - yb) % 12)) if b == yb]
+    lu_rows = [Z.sihua_for(Z.STEMS[(year - 4) % 10], variant)[0], Z.sihua_for(Z.STEMS[(int(c.lunar["year"]) - 4) % 10], variant)[0]]
+    if cur:
+        lu_rows.append(Z.sihua_for(cur.stem, variant)[0])
+    grp = set(sanfang(fuqi)) | {fuqi}
+    has_lu = any(star_b.get(s) in grp for s in lu_rows)
+    note = []
+    if tuo:
+        note.append(f"流年夫妻宮（本命{natal_at[fuqi].name}）有{'、'.join(tuo)}")
+    if luan and not has_lu:
+        note.append(f"流年命宮有{'、'.join(luan)}，但流年夫妻宮三方四正沒有化祿")
+    if not note:
+        return []
+    return [Fact(id=f"ziwei.ganqing.attract.{year}", group="煞忌分級", label=f"{year} 遇到的對象會不會吸引自己",
+                 value="可能是單方面的欣賞，或遇到不合適的人，宜多觀察", note="；".join(note), how=HOW_ATTRACT)]
 
 
 def _outside(c, cur, year: int, variant: str, Fact) -> list:

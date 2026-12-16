@@ -426,7 +426,7 @@ def ziwei_chart(birth: BirthInput, *, today: date | None = None, years_ahead: in
         facts.append(Fact(id=f"ziwei.liunian.{y}", group="流年", label=f"{y} 流年命宮",
                           value=f"落在本命{p.name}（{p.branch}）：{'、'.join(p.major) or '空宮'}",
                           note=f"流年四化（{ys}干）：{hua}" + extra + ("・今年" if y == lunar_this else "") + ("（以農曆新年為界）" if lunar_this != today.year and y == lunar_this else ""),
-                          how="流年命宮＝該年地支所在的本命宮；流年四化以該年天干起；流祿羊陀依年干、流馬依年支三合（本流派：昌曲、左右、魁鉞只有本命，不列流昌、流魁、流鉞）。"))
+                          how="流年命宮＝該年地支所在的本命宮；流年四化以該年天干起；流祿羊陀依年干、流馬依年支三合、流鸞（卯宮起逆數到年支）與流喜（流鸞對宮）依年支（本流派：昌曲、左右、魁鉞只有本命，不列流昌、流魁、流鉞）。"))
 
     facts += _ziwei_overlay_facts(c, cur, lunar_this, school.ziwei.sihua_variant)
     from fortune.ziwei import shaji as _SJ          # 煞忌分級＋感情外來人事提醒（使用者流派・讀書筆記第四章）

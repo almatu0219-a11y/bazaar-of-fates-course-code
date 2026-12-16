@@ -143,7 +143,9 @@ def _flow_stars(year: int) -> dict[str, str]:
     from fortune.ziwei.engine import BRANCHES
     lys = (year - 4) % 10
     lu = L._LUCUN[lys]
-    return {"流祿": BRANCHES[lu], "流羊": BRANCHES[(lu + 1) % 12], "流陀": BRANCHES[(lu - 1) % 12]}
+    yb = (year - 4) % 12
+    return {"流祿": BRANCHES[lu], "流羊": BRANCHES[(lu + 1) % 12], "流陀": BRANCHES[(lu - 1) % 12],
+            "流鸞": BRANCHES[(3 - yb) % 12], "流喜": BRANCHES[(9 - yb) % 12]}   # 流年紅鸞、天喜
 
 
 def month_layers(birth, year: int, n: int, when: date, school, seg: tuple | None = None, part: str = "") -> tuple[list[Fact], list[str]]:

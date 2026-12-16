@@ -795,3 +795,38 @@ def test_borrowed_sun_moon_brightness_note():
                         assert BR.level(star, br) == lv, (star, br, lv)
                         seen = True
     assert seen
+
+
+# 《紫微攻略5 愛情》（2026-12-16 使用者同意的計畫；吸引判定使用者選「照書：任一成立」）
+def test_flow_hongluan_tianxi():
+    from fortune.ziwei.layers import _flow_stars
+    fs = _flow_stars(2022)                       # 書上例子：壬寅年紅鸞在丑、天喜在未
+    assert fs["流鸞"] == "丑" and fs["流喜"] == "未"
+
+
+def test_love_attract_fact_and_rules():
+    from fortune.ziwei.layers import keep_for
+    c = _sj_chart()
+    f = [x for x in c.facts if x.id.startswith("ziwei.ganqing.attract.")]
+    for x in f:
+        assert x.value in ("這一年遇到的對象比較容易吸引自己", "可能是單方面的欣賞，或遇到不合適的人，宜多觀察")
+        assert keep_for("liunian", x.id) and not keep_for("daxian", x.id)
+    for s in ("官祿宮是感情的內心，各層意思不同", "ziwei.ganqing.attract", "追求者多不等於找得到合適的人", "流鸞、流喜"):
+        assert s in BRIGHTNESS_RULE, s
+    for k, w in (("star.ziwei", "所遇非人"), ("star.wuqu", "文曲同宮"), ("star.lianzhen", "看走眼"),
+                 ("star.tianji", "深思熟慮"), ("star.taiyang", "遠距離"), ("star.tiantong", "保持距離")):
+        assert w in get_card(k).brief(), k
+    import pathlib
+    for k in ("star.ziwei", "star.wuqu", "star.lianzhen", "star.tanlang", "star.tianji", "star.taiyang", "star.tiantong"):
+        t = pathlib.Path(f"fortune/knowledge/cards/{k}.md").read_text(encoding="utf-8")
+        for bad in ("小三", "外遇", "出軌", "正宮"):
+            assert bad not in t, (k, bad)
+
+
+def test_company_has_no_attract_fact():
+    from datetime import date
+    from fortune.birth import BirthInput
+    from fortune.chart import cast
+    c = cast("ziwei", BirthInput(name="測試公司", birth_date="2015-03-10", birth_time="09:00", kind="company", place="台北"),
+             today=date(2026, 12, 16))
+    assert not [x for x in c.facts if x.id.startswith("ziwei.ganqing.")]
