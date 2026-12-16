@@ -592,3 +592,35 @@ def test_guanlu_ji_out_note_and_keypoint():
         if found:
             break
     assert found
+
+
+# 《紫微攻略3》補充（2026-12-16 使用者同意的計畫）：主星在各宮看對宮、夫妻宮不等於另一半、三大福星、庇蔭星化權
+def test_book3_star_cards():
+    from pathlib import Path
+    stars = ("ziwei", "tanlang", "tianji", "tiantong", "taiyang", "taiyin", "lianzhen", "tianxiang",
+             "qisha", "tianliang", "jumen", "pojun", "wuqu", "tianfu")
+    for s in stars:
+        b = get_card(f"star.{s}").brief()
+        assert "使用者流派補充" in b, s
+        text = Path(f"fortune/knowledge/cards/star.{s}.md").read_text(encoding="utf-8")
+        assert "讀書筆記整理（改寫）" in text, s
+        for bad in ("外貌協會", "出軌", "小老婆", "毀了", "靈異體質", "牢籠"):
+            assert bad not in text, (s, bad)
+    assert "化煞為用" in get_card("star.tianfu").brief()
+    assert "降低煞星" in get_card("star.tianliang").brief()
+    assert "務實的貪狼" in get_card("star.tanlang").brief()
+    assert "武貪不發少年時" in get_card("star.wuqu").brief()
+
+
+def test_book3_rules_in_prompt():
+    for s in ("夫妻宮不等於另一半", "三大福星面對煞星", "庇蔭星（太陽、太陰、天梁）化權", "福德宮受損",
+              "六親宮（尤其夫妻宮）不宜坐太強勢", "盤面沒有的組合一律不提"):
+        assert s in BRIGHTNESS_RULE, s
+
+
+def test_book3_feihua_additions():
+    from fortune.ziwei import feixing as FX
+    from fortune.bazi import synastry as SY
+    assert "身邊有人沒人都容易覺得寂寞" in FX.JI_FROM_FUQI["福德宮"]
+    assert "合夥" in FX.JI_FROM_GUANLU["田宅宮"]
+    assert "落疾厄是關心你的身體" in SY.FEIHUA_RULE and "擔心自己表現不好" in SY.FEIHUA_RULE
