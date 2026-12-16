@@ -679,3 +679,38 @@ def test_shaji_xiaoxian_matches_xiaoxian_position():
 def test_shaji_no_xiaoxian_without_gender():
     c = _sj_chart(gender=None)
     assert not [f for f in c.facts if f.id.startswith("ziwei.shaji.") and "小限" in f.id]
+
+
+# 《紫微攻略2》第七章 十二宮化忌入財帛宮（2026-12-16）：目前只有命宮、子女宮、田宅宮
+def test_book2_ch7_ji_into_caibo():
+    import inspect
+    from fortune.reading import keypoints
+    from fortune.ziwei import feixing as FX
+    assert set(FX.JI_INTO_CAIBO) == {"命宮", "子女宮", "田宅宮"}
+    assert "調整個性" in FX.JI_INTO_CAIBO["命宮"] and "教育" in FX.JI_INTO_CAIBO["子女宮"]
+    assert "JI_INTO_CAIBO" in inspect.getsource(keypoints)
+    for s in ("財帛宮的化忌看是哪一層造成的", "時間越短越接近事件", "居家風水（只在運限）", "本命盤的煞星不當成風水問題"):
+        assert s in BRIGHTNESS_RULE, s
+
+
+def test_caibo_feiru_note_on_chart():
+    """掃合成盤：有命宮、子女宮或田宅宮飛忌入財帛時，財帛宮來因事實附上說明。"""
+    from datetime import date
+    from fortune.birth import BirthInput
+    from fortune.chart import cast
+    from fortune.ziwei import feixing as FX
+    found = False
+    for y in range(1980, 1995):
+        for t in ("02:00", "10:00", "18:00"):
+            c = cast("ziwei", BirthInput(name="測試", birth_date=f"{y}-03-10", birth_time=t, gender="female", place="台北"),
+                     today=date(2026, 12, 16))
+            fr = {x.id: x for x in c.facts}.get("ziwei.feiru.財帛宮")
+            srcs = [s.split("飛")[0] for s in fr.value.split("、") if s.endswith("飛忌入")] if fr else []
+            hit = [s for s in srcs if s in FX.JI_INTO_CAIBO]
+            if hit:
+                assert "賺錢動力的來源" in fr.note and FX.JI_INTO_CAIBO[hit[0]] in fr.note
+                found = True
+                break
+        if found:
+            break
+    assert found

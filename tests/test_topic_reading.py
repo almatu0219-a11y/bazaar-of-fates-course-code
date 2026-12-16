@@ -146,7 +146,7 @@ def test_brief_only_timing():
     assert [k for k, _ in sections("ziwei", parse_period("2027-03"), "person", True)] == ["timing", "advice"]
     zw = cast("ziwei", B, today=TODAY)
     kp = topic_block(zw, "wealth", sections("ziwei", None, "person", True))
-    assert "天生底子" not in kp and "財帛宮的宮干飛忌到" in kp                   # 破財的前因後果還在
+    assert "天生底子" not in kp and "飛忌" in kp and ("起因與動力" in kp or "牽到" in kp)   # 破財的前因後果還在（書中說明優先，2026-12-16）
     sp = system_prompt(load_persona(), "ziwei", "wealth", None, "person", True)
     assert "只看時段變化" in sp and "800–1200" in sp and "## 天生底子" not in sp
     for system, period in (("ziwei", "2027-03"), ("bazi", "2027-03-15"), ("hecan", None)):

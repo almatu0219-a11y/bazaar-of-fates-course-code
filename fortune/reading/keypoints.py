@@ -75,7 +75,7 @@ def _feihua_point(f: dict, name: str) -> tuple[int, str] | None:
     from fortune.ziwei import feixing as FX
     fr, fh = f.get(f"ziwei.feiru.{name}"), f.get(f"ziwei.feihua.{name}")
     srcs = [s.split("飛")[0] for s in fr.value.split("、") if s.endswith("飛忌入")] if fr else []
-    table = {"夫妻宮": FX.JI_INTO_FUQI, "官祿宮": FX.JI_INTO_GUANLU}.get(name, {})
+    table = {"夫妻宮": FX.JI_INTO_FUQI, "官祿宮": FX.JI_INTO_GUANLU, "財帛宮": FX.JI_INTO_CAIBO}.get(name, {})
     tail = ("；" + FX.GUANLU_CHONG) if name == "官祿宮" else ""
     known = [s for s in srcs if s in table]
     if known:
@@ -504,7 +504,8 @@ def topic_points(c: ChartData, topic: str, period=None) -> dict[str, list[str]]:
     return {}
 
 
-CAUSE_MARKS = ("引起", "牽到", "分走錢", "拉扯", "日支的合沖", "傷官見官")
+CAUSE_MARKS = ("引起", "牽到", "分走錢", "拉扯", "日支的合沖", "傷官見官",
+               "起因與動力", "帶動", "自化忌——白話")   # 書中白話說明的飛化重點（2026-12-16 補）
 
 
 def topic_block(c: ChartData, topic: str, titles: list[tuple[str, str]], period=None, label: str = "") -> str:
