@@ -742,6 +742,16 @@ function renderZiweiLegend() {
 function renderZiwei(chart) {
   const p = chart.payload || {};
   const thisYear = chart.cast_at ? Number(String(chart.cast_at).slice(0, 4)) : null;
+  if (p.zizhan) {                     // 紫占（2026-12-17）：問事當下排的占盤，只有一層，沒有大限流年
+    return el('div', { class: 'card' },
+      el('h3', {}, '紫占盤', schoolTitle(chart.school)),
+      el('p', { class: 'subject', text: chart.subject }),
+      renderZiweiGrid(chart),
+      renderZiweiLegend(),
+      el('p', { class: 'scroll-hint', text: '命盤可左右滑動' }),
+      el('p', { class: 'hint', text: '用問事當下的時間排盤，只看這一張占盤（不疊大限、流年）；命宮代表問事的人。' }),
+      warningsBlock(chart.warnings));
+  }
   return el('div', { class: 'card' },
     el('h3', {}, '紫微斗數命盤', schoolTitle(chart.school)),
     el('p', { class: 'subject', text: chart.subject }),

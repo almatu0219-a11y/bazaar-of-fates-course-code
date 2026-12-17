@@ -392,6 +392,7 @@ input:focus, select:focus { outline: none; border-color: var(--gold); box-shadow
 .dir-tag-吉 { color: var(--gold); border-color: var(--gold); background: var(--gold-soft); }
 .dir-tag-凶 { color: var(--cinnabar); border-color: var(--cinnabar); background: var(--cinnabar-soft); }
 .dir-tag-平 { color: var(--grey); border-color: var(--grey); background: var(--grey-soft); }
+.dir-tag-吉凶參半 { color: var(--gold); border-color: var(--cinnabar); background: var(--gold-soft); }   /* 紫占（2026-12-17） */
 .section p.text { margin: 0; font-family: var(--serif); line-height: 1.9; }
 .disclaimer { color: var(--ink-mute); font-size: 0.8rem; border-top: 1px dashed var(--line-soft); padding-top: 10px; margin-top: 16px; }
 

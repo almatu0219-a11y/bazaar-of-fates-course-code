@@ -27,6 +27,7 @@ from fortune.reading.llm import AIFailed, Busy
 from fortune.reading.report import Reading, make_reading, stream_reading
 from fortune.liuren.engine import NeedsHour as LiurenNeedsHour
 from fortune.ziwei.engine import NeedsBirthTime
+from fortune.ziwei.zizhan import ZizhanNeedsGender
 
 app = FastAPI(title="AI 命理師（課程版）", version="0.1.0")
 
@@ -49,6 +50,11 @@ def _name_guard(system: str, birth: BirthInput) -> JSONResponse | None:
         return _err(400, "system_removed", f"{REMOVED_SYSTEMS[system]}已經停用，請改用八字、紫微或其他系統")
     if system == "meihua" and not birth.has_time:
         return _meihua_error(NeedsBirthHour())
+    if system == "zizhan":                       # 紫占（2026-12-17）：要時間、要上方資料的性別
+        if not birth.has_time:
+            return _err(422, "zizhan_needs_time", "紫占要用問事當下的日期與時間起盤，請補上時間")
+        if not birth.gender:
+            return _err(422, ZizhanNeedsGender.code, str(ZizhanNeedsGender()))
     return None
 
 
@@ -199,6 +205,7 @@ class ReadingRequest(SchoolMixin):
     topic: str | None = None                                     # 主題解讀：career／wealth／love／people／health／study（只寫一個主題；八字、紫微個人盤）
     question_mode: bool = False                                  # 問題模式（紫微，2026-12-17）：有填問題時只回答這件事
     matter: str | None = None                                    # 問題模式的事項（手動選；空＝程式自動判斷）
+    owner: Literal["person", "company"] | None = None            # 紫占：上方資料是個人或公司（決定用哪一組事項）
 
 
 class SynastryRequest(SchoolMixin):
@@ -306,6 +313,8 @@ def api_cast(req: CastRequest):
         return _meihua_error(e)
     except LiurenNeedsHour as e:
         return _err(422, e.code, str(e))
+    except ZizhanNeedsGender as e:
+        return _err(422, e.code, str(e))
     except (CompanyBaziOnly, QuestionDivinationOnly) as e:
         return _company_error(e)
     except KeyError as e:
@@ -371,7 +380,7 @@ def api_reading(req: ReadingRequest, request: Request):
         return r
     try:
         with _LLMCtx(req.llm):
-            reading, _chart = make_reading(req.system, req.birth, focus=req.focus, school=_school(req), period=req.period, situation=req.situation, topic=req.topic, brief=req.brief, question_mode=req.question_mode, matter=req.matter)
+            reading, _chart = make_reading(req.system, req.birth, focus=req.focus, school=_school(req), period=req.period, situation=req.situation, topic=req.topic, brief=req.brief, question_mode=req.question_mode, matter=req.matter, owner=req.owner)
     except AIFailed as e:
         return _ai_failed(request, e)
     except NeedsBirthTime as e:
@@ -404,7 +413,7 @@ def api_reading_stream(req: ReadingRequest, request: Request):
 
     def gen() -> Iterator[str]:
         try:
-            for item in stream_reading(req.system, req.birth, focus=req.focus, school=school, provider=provider, period=req.period, situation=req.situation, topic=req.topic, brief=req.brief, question_mode=req.question_mode, matter=req.matter):
+            for item in stream_reading(req.system, req.birth, focus=req.focus, school=school, provider=provider, period=req.period, situation=req.situation, topic=req.topic, brief=req.brief, question_mode=req.question_mode, matter=req.matter, owner=req.owner):
                 if isinstance(item, tuple):
                     reading, _chart = item
                     _charge(reading, "reading_stream")

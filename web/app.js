@@ -230,6 +230,7 @@ async function mockRequest(path, body) {
   // 小六壬（12-2 加映）：mock 只有一份（小美 1990-06-15 14:30）
   if (path === API.cast && body.system === 'xiaoliuren') return withSchool(M.xiaoliuren);
   if (path === API.reading && body.system === 'xiaoliuren') return withByok(M.reading_xiaoliuren);
+  if ((path === API.cast || path === API.reading) && body.system === 'zizhan') throw new ApiError(422, { error: 'zizhan_unsupported', message: 'mock 模式沒有紫占的示範資料，請連後端使用。' });
   if (path === API.cast) {
     if (body.system === 'liuren') { if (!birthHasTime(body.birth)) throw new ApiError(422, { error: 'liuren_needs_time', message: '大六壬要用時辰起課' }); return withSchool(M.liuren); }
     if (body.system === 'ziwei' && !birthHasTime(body.birth)) throw new ApiError(422, { error: 'needs_birth_time', message: '紫微斗數需要出生時辰', candidates: M.ziwei_candidates });
@@ -2075,8 +2076,17 @@ async function loadPersona() {
 // 方法：梅花易數、小六壬、大六壬（後端 kind=question；梅花的六段換成占事的說法）。紀錄只存在這個瀏覽器（bof.questions）。
 const ASK_KEY = 'bof.questions';
 const ASK_MAX = 300;
-const ASK_METHODS = { xiaoliuren: '小六壬', meihua: '梅花易數', liuren: '大六壬' };
-const ASK_RENDER = { meihua: (c) => renderMeihua(c), xiaoliuren: (c) => renderXiaoliuren(c), liuren: (c) => renderLiuren(c) };
+const ASK_METHODS = { xiaoliuren: '小六壬', meihua: '梅花易數', liuren: '大六壬', zizhan: '紫占' };
+const ASK_RENDER = { meihua: (c) => renderMeihua(c), xiaoliuren: (c) => renderXiaoliuren(c), liuren: (c) => renderLiuren(c), zizhan: (c) => renderZiwei(c) };
+/** 紫占的問題類型：勾紫占才顯示；只顯示上方資料（個人或公司）那一組 */
+function updateAskMatter() {
+  const row = $('#ask-matter-row');
+  if (!row) return;
+  row.hidden = !$('#ask-form').querySelector('input[name=method][value=zizhan]').checked;
+  const kind = isCompany($('#birth-form')) ? 'company' : 'person';
+  for (const g of $('#ask-matter').querySelectorAll('optgroup')) { g.hidden = g.dataset.kind !== kind; g.disabled = g.hidden; }
+  if ($('#ask-matter').selectedOptions[0] && $('#ask-matter').selectedOptions[0].disabled) $('#ask-matter').value = '';
+}
 
 /** 現在的本地日期與時間 → 表單 */
 function setAskNow() {
@@ -2097,6 +2107,8 @@ function cleanQuestion(q) {
     date: q.date, time: String(q.time || ''), place: String(q.place || ''), outcome: String(q.outcome || '').slice(0, 1000),
     results: (Array.isArray(q.results) ? q.results : []).filter((r) => r && ASK_METHODS[r.system]).map((r) => ({
       system: r.system, subject: String(r.subject || ''), checks: String(r.checks || ''),
+      question: r.question && typeof r.question === 'object' ? { name: String(r.question.name || ''), main: String(r.question.main || ''),
+        judge: String(r.question.judge || ''), level: { 壓力: String((r.question.level || {})['壓力'] || ''), 推力: String((r.question.level || {})['推力'] || '') } } : undefined,
       sections: (Array.isArray(r.sections) ? r.sections : []).map(sec), disclaimer: String(r.disclaimer || '') })),
   };
 }
@@ -2119,7 +2131,11 @@ function askResultCard(system, chart, reading) {
   return el('div', { class: 'ask-result' },
     el('h2', { class: 'ask-method' }, ASK_METHODS[system], cost && el('span', { class: 'cost', text: cost })),
     offlineBanner(reading),
-    chart && el('details', { class: 'ask-chart' }, el('summary', { text: '看卦象（程式起卦的每一步）' }), ASK_RENDER[system](chart)),
+    chart && el('details', { class: 'ask-chart' }, el('summary', { text: system === 'zizhan' ? '看占盤' : '看卦象（程式起卦的每一步）' }), ASK_RENDER[system](chart)),
+    system === 'zizhan' && reading.question && reading.question.name && el('p', { class: 'hint question-judged',
+      text: `程式判斷：問的是「${reading.question.name}」，看占盤的${reading.question.main}；壓力${(reading.question.level || {})['壓力'] || '—'}、推力${(reading.question.level || {})['推力'] || '—'}，判定「${reading.question.judge || '—'}」。`
+        + '判斷錯了可以在「紫占問題類型」手動選，再問一次。' }),
+    readingWarnings(reading),
     reading.checks && typeof reading.checks === 'object' ? renderChecks(reading.checks) : (reading.checks ? el('p', { class: 'hint', text: `查核：${reading.checks}` }) : null),
     sectionCards(reading.sections, charts),
     reading.disclaimer && el('p', { class: 'disclaimer', text: reading.disclaimer }));
@@ -2152,8 +2168,15 @@ async function askQuestion() {
     const slot = el('div', { class: 'card' }, el('h3', { text: `${ASK_METHODS[system]}：起卦、解讀中…` }), live);
     area.append(slot);
     try {
-      const chart = await request(API.cast, { method: 'POST', body: { system, birth, ...schoolPayload() }, signal: ctrl.signal });
-      const body = { system, birth, focus: question, ...schoolPayload(), ...llmPayload() };
+      let b = birth, extra = {};
+      if (system === 'zizhan') {                     // 紫占：性別用上方出生資料（使用者 2026-12-17）
+        const gender = ($('#birth-form').elements.gender || {}).value || '';
+        if (!gender) throw new Error('紫占要用上方資料的性別，請先在上方出生資料填性別。');
+        b = { ...birth, gender };
+        extra = { owner: isCompany($('#birth-form')) ? 'company' : 'person', matter: $('#ask-matter').value || null };
+      }
+      const chart = await request(API.cast, { method: 'POST', body: { system, birth: b, ...schoolPayload() }, signal: ctrl.signal });
+      const body = { system, birth: b, focus: question, ...extra, ...schoolPayload(), ...llmPayload() };
       let reading;
       try {                                        // 串流：按停止時後端會關掉往模型的連線、不再計費
         reading = await streamReading(body, (t) => { live.textContent += t; }, ctrl.signal);
@@ -2163,6 +2186,8 @@ async function askQuestion() {
       }
       slot.replaceWith(askResultCard(system, chart, reading));
       entry.results.push({ system, subject: reading.subject || '', checks: (reading.checks && reading.checks.summary) || '',
+        question: system === 'zizhan' && reading.question ? { name: reading.question.name || '', main: reading.question.main || '', judge: reading.question.judge || '',
+          level: reading.question.level || {} } : undefined,
         sections: (reading.sections || []).map((s) => ({ title: s.title, direction: s.direction, text: s.text })), disclaimer: reading.disclaimer || '' });
     } catch (e) {
       if (ctrl.signal.aborted) {
@@ -2252,6 +2277,9 @@ function setupAsk() {
   if (!f) return;
   setAskNow();
   $('#ask-now').addEventListener('click', setAskNow);
+  f.querySelectorAll('input[name=method]').forEach((x) => x.addEventListener('change', updateAskMatter));
+  $('#birth-form').addEventListener('change', updateAskMatter);      // 上方改成公司盤或個人盤：紫占問題類型跟著換組
+  updateAskMatter();
   f.addEventListener('submit', (e) => { e.preventDefault(); askQuestion(); });
   $('#ask-export').addEventListener('click', exportQuestions);
   const file = $('#ask-file');

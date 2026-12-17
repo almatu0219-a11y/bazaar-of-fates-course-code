@@ -29,7 +29,8 @@ def _offenders(path: Path, allow: tuple[str, ...] = ()) -> list[str]:
 
 
 def test_app_js_strips_names():
-    assert _offenders(WEB / "app.js", allow=("{ system, birth, focus: question", "{ system, birth, ...schoolPayload() }, signal: ctrl.signal });")) == []   # 問事的 birth 只有日期時間（見 test_ask_birth_has_no_name）
+    assert _offenders(WEB / "app.js", allow=("{ system, birth, focus: question", "{ system, birth, ...schoolPayload() }, signal: ctrl.signal });",
+                                              "{ system, birth: b, focus: question", "{ system, birth: b, ...schoolPayload() }, signal: ctrl.signal });")) == []   # 問事的 birth 只有日期時間（紫占多帶性別；見 test_ask_birth_has_no_name）
 
 
 def test_report_strips_names():
@@ -41,6 +42,7 @@ def test_ask_birth_has_no_name():
     ask = src[src.index("async function askQuestion"):src.index("function renderAskHistory")]
     m = re.search(r"const birth = \{([^}]*)\}", ask)
     assert m and "name" not in m.group(1)                       # 問事的 birth 只有日期時間
+    assert "b = { ...birth, gender };" in ask and "let b = birth" in ask       # 紫占（2026-12-17）：只多帶上方資料的性別，不帶姓名
 
 
 def test_no_names_in_report_url():

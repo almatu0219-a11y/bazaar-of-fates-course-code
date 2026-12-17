@@ -156,7 +156,7 @@
       <button class="tab" role="tab" data-tab="synastry">合盤</button>
       <button class="tab" role="tab" data-tab="chat">對話</button>
       <button class="tab" role="tab" data-tab="journal" title="每個個案的大事紀與問事追蹤：記下當時的依據，日後回填有沒有發生">日誌</button>
-      <button class="tab" role="tab" data-tab="ask" title="針對一件事起卦：梅花易數、小六壬、大六壬">問事</button>
+      <button class="tab" role="tab" data-tab="ask" title="針對一件事起卦：梅花易數、小六壬、大六壬、紫占">問事</button>
     </nav>
 
     <!-- 1. 排盤 -->
@@ -355,7 +355,7 @@
       <div id="journal-area" class="journal-area"></div>
     </section>
 
-    <!-- 5. 問事：用問事當下的時間起卦（梅花易數、小六壬、大六壬），不動上方的出生資料 -->
+    <!-- 5. 問事：用問事當下的時間起卦（梅花易數、小六壬、大六壬、紫占），不動上方的出生資料 -->
     <section class="tab-panel" id="tab-ask" role="tabpanel">
       <form id="ask-form" class="ask-form" autocomplete="off">
         <label class="ask-question">想問的事
@@ -369,7 +369,26 @@
           <label><input type="checkbox" name="method" value="xiaoliuren" checked> 小六壬</label>
           <label><input type="checkbox" name="method" value="meihua" checked> 梅花易數</label>
           <label><input type="checkbox" name="method" value="liuren"> 大六壬</label>
+          <label title="用問事當下的時間排一張紫微占盤，程式判吉凶；性別用上方出生資料"><input type="checkbox" name="method" value="zizhan"> 紫占</label>
         </div>
+        <!-- 紫占（使用者 2026-12-17）：問題類型，勾紫占才出現；性別用上方出生資料 -->
+        <label class="ask-matter" id="ask-matter-row" hidden>紫占問題類型
+          <select id="ask-matter">
+            <option value="">自動判斷</option>
+            <optgroup label="個人" data-kind="person">
+              <option value="work">工作</option><option value="startup">創業合夥</option><option value="love">感情</option>
+              <option value="money">錢財</option><option value="house">房子</option><option value="docs">文書申請</option>
+              <option value="study">考試學業</option><option value="health">健康</option><option value="travel">出外</option>
+              <option value="people">人際</option><option value="parents">父母長輩</option><option value="kids">子女</option>
+            </optgroup>
+            <optgroup label="公司" data-kind="company">
+              <option value="ops">營運</option><option value="finance">財務</option><option value="bank">銀行與文書</option>
+              <option value="plant">廠房與資產</option><option value="partner">合作與客戶</option><option value="staff">員工</option>
+              <option value="market">市場與展店</option>
+            </optgroup>
+          </select>
+          <small class="hint">紫占的性別用上方出生資料；看不出問什麼時看命宮（整體）</small>
+        </label>
         <div class="ask-actions">
           <button type="button" class="btn small" id="ask-now">用現在的時間</button>
           <button type="submit" class="btn primary" id="ask-btn">起卦</button>

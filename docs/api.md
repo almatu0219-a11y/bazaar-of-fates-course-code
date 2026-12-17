@@ -13,7 +13,7 @@
   只知道時辰時改送 `shichen`（`早子`、`丑`、`寅`…`亥`、`晚子`，也收「丑時」寫法）：以該時辰正中間的時刻排盤，不換算真太陽時、不扣日光節約時間（時區退回標準時），並蓋過 `birth_time`。
   `kind`：`person`（預設）或 `company`（公司命盤：日期填成立日、時間填開幕時辰、`gender` 填負責人性別，只決定大運方向）。公司盤排八字與紫微，六段改為總論、經營體質、營運管理、合作與團隊、財務、流年；八字十神引用 `qiye.` 公司卡，紫微十二宮改用公司的意思、引用 `qiye.gong.` 公司宮位卡（合作與團隊以夫妻宮的三方四正判吉凶，交友宮只作描述）。其他系統回 `422 company_bazi_only`（代碼沿用舊名；解讀類在扣用量之前擋），`/api/cast/all` 只回八字與紫微並附 `company_only` 說明。
   個資：網站前端送出的出生資料**一律不帶 `name`**（姓名只留在使用者的瀏覽器，畫面上的名字由前端把回傳的「命主・…」換掉；姓名學已刪除，姓名沒有任何理由送出）。送給 AI 的 prompt 一律寫「命主」（公司「本公司」、問事「問事人」）。一頁式報告的出生資料經 `localStorage`（`bof.report`）交給 `report.html`，網址不帶個資（舊的網址參數仍可用）。
-  `kind: "question"`（問事）：`birth_date`／`birth_time` 填問事當下，只能用 `meihua`、`xiaoliuren`、`liuren`（其他回 `422 question_divination_only`）；`focus` 填所問之事，六段都圍繞這件事回答，梅花六段改為總論、自己（體卦）、過程（互卦）、雙方（本卦體用）、結果（變卦）、時機（吉凶規則不變）；問題觸及人設婉拒的主題時，`/api/reading` 在扣用量之前回 `400 refused`。
+  `kind: "question"`（問事）：`birth_date`／`birth_time` 填問事當下，只能用 `meihua`、`xiaoliuren`、`liuren`、`zizhan`（紫占，見下方；其他回 `422 question_divination_only`）；`focus` 填所問之事，六段都圍繞這件事回答，梅花六段改為總論、自己（體卦）、過程（互卦）、雙方（本卦體用）、結果（變卦）、時機（吉凶規則不變）；問題觸及人設婉拒的主題時，`/api/reading` 在扣用量之前回 `400 refused`。
   小六壬（`xiaoliuren`）把 `birth_date`＋`birth_time` 當成起課時刻：填生辰就是以生辰起課，問事請填問事當下；省略時辰不報錯，時上改列十二時辰候選。
   有 `place` 但沒 `longitude` 時，伺服器用離線城市表補經度與時區（含台灣日光節約時間）。
   `birth_order`（雙胞胎，選填，只用在個人盤、只影響紫微）：`1`＝先出生，用原盤；`2`＝後出生，以原盤兄弟宮立太極為命宮——十二宮宮名、大限起點、命主星從新命宮起，星曜位置、五行局、身宮地支照原盤；盤面事實多一條 `ziwei.twin`。八字不受影響。
@@ -228,6 +228,17 @@
 - 給 AI 的盤面多一條 `ziwei.question.主因`（主因、推力、各自強弱與分數，備註列其他因素）；起因段沒引用它時 `warnings` 加提醒。`Reading.question` 另帶 `cause`、`push`（各為 `{text, source}` 清單）、`level`、`score`、`year`。
 - `Reading.question`：`{matter, name, main, related, when, cause, push, level, score, year}`；`period_text` 是「銀行與文書（父母宮）・2027 年 3 月」這類；`timing` 照時機挑選；問健康時附 `health`。
 - 八字、主題解讀、對話不受影響；`question_mode` 沒帶或為 `false` 時完全照舊。
+
+### 紫占（`system: "zizhan"`，2026-12-17 使用者同意的計畫）
+
+問事分頁的第四種方法。`birth` 用 `kind: "question"`、問事當下的日期時間，另帶上方出生資料的 `gender`（沒有性別回 `422 zizhan_needs_gender`，沒有時間回 `422 zizhan_needs_time`，都在扣用量之前擋）；`/api/cast` 也接受 `zizhan`。
+
+- 起盤法 A：把問事當下的時間當成出生時間排一張紫微盤（占盤），照流派設定；只看占盤一層，不疊大限、流年、流月，不給健康與時機挑選，也不給身宮、命主、身主、五行局、來因宮；四化標「占盤化X」（`fortune/ziwei/zizhan.py`）。`ChartData.system` 是 `zizhan`，事實 id 沿用 `ziwei.*`，查核與知識卡照紫微。
+- 事項：照問題模式的事項表（`matter` 可手動指定；`owner: "person"|"company"` 決定自動判斷用哪一組），看不出來就看命宮（整體），`warnings` 加一句提醒。
+- 判定：主看宮位的壓力、推力沿用問題模式計分（`cause.score(..., divination=True)`：占盤的四化就是這件事，不標天生傾向，權重都是 1）。紫占強弱分界另訂：壓力 5.5 以上強、2.5 以上中，推力 5 以上強、2 以上中（1000 個合成問事時間 × 十二宮，約四分之一強、三分之一弱；使用者同意直接用校正結果）。吉凶照使用者審定的表：壓力弱或無＋推力中或強＝吉；壓力中或強＋推力弱或無＝凶；兩邊都中或強＝吉凶參半；兩邊都弱或無＝平。
+- 給 AI 的盤面多兩條：`zizhan.主因`（阻力、助力、強弱、可能的樣子）與 `zizhan.吉凶`（程式判定）。AI 照判定寫，不可改。
+- 解讀四段：`這件事的現況`（第一段的 `direction` 就是吉凶）、`助力與阻力`、`可能的發展`（只能從事件表挑）、`建議`。`Reading.system` 是 `zizhan`，`Reading.question` 是 `{matter, name, main, related, when: "問事當下", cause, push, level, score, judge}`。
+- 問事紀錄存在瀏覽器；不進日誌回測（回測只看用本命盤看的紫微，紫占另外記在問事紀錄）。
 
 ### 月份輕重與時機看哪一宮（`fortune/ziwei/shiji.py`，2026-12-17 使用者同意）
 

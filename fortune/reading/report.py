@@ -461,7 +461,11 @@ def _note(r: Reading, note: str | None) -> Reading:
 
 def make_reading(system: str, birth: BirthInput, *, focus: str | None = None, today: date | None = None, school=None,
                  period: str | None = None, situation: str | None = None, topic: str | None = None,
-                 brief: bool = False, question_mode: bool = False, matter: str | None = None) -> tuple[Reading, ChartData]:
+                 brief: bool = False, question_mode: bool = False, matter: str | None = None,
+                 owner: str | None = None) -> tuple[Reading, ChartData]:
+    if system == "zizhan":                                    # 紫占（2026-12-17）：問事當下排占盤（fortune/reading/zizhan_reading.py）
+        from fortune.reading.zizhan_reading import make as make_zizhan
+        return make_zizhan(birth, focus or "", school=school, situation=situation, owner=owner, matter=matter)
     m, note = _question(system, birth, focus, topic, question_mode, matter)
     if m:                                                     # 問題模式：只回答這件事（fortune/reading/question_reading.py）
         from fortune.reading.question_reading import make as make_question
@@ -484,8 +488,12 @@ def make_reading(system: str, birth: BirthInput, *, focus: str | None = None, to
 def stream_reading(system: str, birth: BirthInput, *, focus: str | None = None, today: date | None = None, school=None,
                    provider=None, period: str | None = None, situation: str | None = None,
                    topic: str | None = None, brief: bool = False, question_mode: bool = False,
-                   matter: str | None = None) -> Iterator[str | tuple[Reading, ChartData]]:
+                   matter: str | None = None, owner: str | None = None) -> Iterator[str | tuple[Reading, ChartData]]:
     """逐字 yield 文字；最後 yield (Reading, ChartData)。provider：自帶金鑰時明確傳入（串流跨執行緒，不能靠 contextvar）。"""
+    if system == "zizhan":                                    # 紫占（2026-12-17）
+        from fortune.reading.zizhan_reading import stream as stream_zizhan
+        yield from stream_zizhan(birth, focus or "", school=school, provider=provider, situation=situation, owner=owner, matter=matter)
+        return
     m, note = _question(system, birth, focus, topic, question_mode, matter)
     if m:
         from fortune.reading.question_reading import stream as stream_question

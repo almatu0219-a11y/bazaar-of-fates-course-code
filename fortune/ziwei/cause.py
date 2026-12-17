@@ -44,8 +44,8 @@ class Item:
     hua: str = ""       # 是哪一種化（化祿／化權／化科／化忌），查事件對照用
 
 
-def level(side: str, total: float) -> str:
-    hi, mid = LEVELS[side]
+def level(side: str, total: float, levels: dict | None = None) -> str:
+    hi, mid = (levels or LEVELS)[side]
     return "強" if total >= hi else "中" if total >= mid else "弱" if total > 0 else "無"
 
 
@@ -53,8 +53,12 @@ def _name(life: int, b: int) -> str:
     return Z.PALACE_NAMES[(life - b) % 12]
 
 
-def score(c, cur, year: int | None, main: str, variant: str = "standard") -> dict:
-    """c＝本命盤，cur＝目前大限宮（可 None），year＝流年（農曆年，可 None），main＝主看宮位名。"""
+def score(c, cur, year: int | None, main: str, variant: str = "standard", divination: bool = False,
+          levels: dict | None = None) -> dict:
+    """c＝本命盤，cur＝目前大限宮（可 None），year＝流年（農曆年，可 None），main＝主看宮位名。
+    divination＝紫占（2026-12-17）：c 是問事當下排的占盤，只有一層；盤上的四化就是這件事，不標「天生傾向」，文字寫「占盤」。
+    levels：強弱分界（紫占用 fortune/ziwei/zizhan.py 的 LEVELS）。"""
+    base = "占盤" if divination else "本命"
     at = {Z.BRANCHES.index(p.branch): p for p in c.palaces}
     life0 = Z.BRANCHES.index(c.palace("命宮").branch)
     k = Z.PALACE_NAMES.index(main)
@@ -100,9 +104,9 @@ def score(c, cur, year: int | None, main: str, variant: str = "standard") -> dic
                 continue
             L = later(S, T)
             w = WEIGHT[L]
-            born = S == T == "本命"
-            src = "本命（生年）" if S == "本命" else S
-            env = {"本命": "天生帶的（生年四化）" + ("" if T == "本命" else "，這段時間被踩到"),
+            born = S == T == "本命" and not divination
+            src = ("占盤" if divination else "本命（生年）") if S == "本命" else S
+            env = {"本命": "問事當下的四化" if divination else "天生帶的（生年四化）" + ("" if T == "本命" else "，這段時間被踩到"),
                    "大限": "這十年的大環境", "流年": "這一年的大環境"}[S]
             if b == t:
                 if h == "化忌":
@@ -125,7 +129,7 @@ def score(c, cur, year: int | None, main: str, variant: str = "standard") -> dic
                     add(("fly", x, h, t), Item(side, pts * w, T, f"{where(T, x)}（{at[x].stem}干）飛{h[-1]}入{here}",
                                                 f"{_name(life_of[T], x)}的人事", ev="入", hua=h))
         for s in sha_here:
-            add(("sha", "本命", s), Item("壓力", 1 * w, T, f"本命{s}在{here}", f"{s}：衝突、拖延或破耗"))
+            add(("sha", "本命", s), Item("壓力", 1 * w, T, f"{base}{s}在{here}", f"{s}：衝突、拖延或破耗"))
         for S in ("大限", "流年"):
             if S not in target or RANK[S] > RANK[T]:
                 continue
@@ -154,4 +158,4 @@ def score(c, cur, year: int | None, main: str, variant: str = "standard") -> dic
     main_causes = neg[:1] + [i for i in neg[1:2] if i.score >= 0.8 * neg[0].score]
     pos = [i for i in items if i.side == "推力" and not i.born] or [i for i in items if i.side == "推力"]
     return {"items": items, "total": total, "causes": main_causes, "push": pos[:1],
-            "level": {side: level(side, total[side]) for side in total}, "target": target}
+            "level": {side: level(side, total[side], levels) for side in total}, "target": target}

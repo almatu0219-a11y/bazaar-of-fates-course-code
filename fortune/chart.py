@@ -1025,15 +1025,15 @@ def bazi_liuri_facts(birth: BirthInput, day: date, school=None) -> list[Fact]:
         how=_HOW_BZ_LIURI)]
 
 
-QUESTION_SYSTEMS = ("meihua", "xiaoliuren", "liuren")
+QUESTION_SYSTEMS = ("meihua", "xiaoliuren", "liuren", "zizhan")   # 紫占 2026-12-17
 
 
 class QuestionDivinationOnly(ValueError):
-    """問事只能用占事的系統起卦（梅花、小六壬、大六壬）。"""
+    """問事只能用占事的系統起卦（梅花、小六壬、大六壬、紫占）。"""
     code = "question_divination_only"
 
     def __init__(self, system: str = ""):
-        super().__init__("問事只能用梅花易數、小六壬、大六壬起卦；八字、紫微等是看一個人的命盤")
+        super().__init__("問事只能用梅花易數、小六壬、大六壬、紫占起卦；八字、紫微等是看一個人的命盤")
         self.system = system
 
 
@@ -1146,4 +1146,14 @@ def xiaoliuren_chart(birth: BirthInput, *, today: date | None = None, years_ahea
 
 
 _SWITCHES["xiaoliuren"] = [("xiaoliuren", "late_zi"), ("bazi", "true_solar_time")]
+
+
+def _zizhan_chart(birth: BirthInput, **kw) -> ChartData:
+    from fortune.ziwei.zizhan import zizhan_chart
+    return zizhan_chart(birth, **kw)
+
+
+# 紫占（2026-12-17）：問事當下的時間排一張紫微盤，只看占盤一層（fortune/ziwei/zizhan.py）；流派開關同紫微
+_CHART_FN["zizhan"] = _zizhan_chart
+_SWITCHES["zizhan"] = _SWITCHES["ziwei"]
 _CHART_FN["xiaoliuren"] = xiaoliuren_chart
