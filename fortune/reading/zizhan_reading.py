@@ -3,7 +3,7 @@
 1. 事項：問題模式的事項對照表（關鍵字比對）；使用者可手動選；看不出來就看命宮（整體）。上方資料是公司盤時用公司事項。
 2. 占盤只看一層（fortune/ziwei/zizhan.py），只送和這件事有關的宮位（主宮、一起看的宮、主宮三方四正）。
 3. 主看宮位的壓力、推力沿用問題模式計分（divination=True），強弱用紫占自己的分界，吉凶照使用者審定的表。
-4. 四段：這件事的現況（帶吉凶）、助力與阻力、可能的發展（只能從宮位×四化事件表挑）、建議。一次 AI 呼叫。
+4. 五段：這件事的現況（帶吉凶）、助力與阻力、可能的發展（只能從宮位×四化事件表挑）、應期（程式排的月份，fortune/ziwei/yingqi.py）、建議。一次 AI 呼叫。
 """
 from __future__ import annotations
 
@@ -17,19 +17,21 @@ from fortune.reading import llm
 from fortune.reading import prompt as P
 from fortune.reading.persona import Persona, load_persona
 from fortune.reading.question_reading import Matter, classify, matters, palace_set, slim
-from fortune.ziwei import zizhan as ZZ
+from fortune.ziwei import yingqi as YQ, zizhan as ZZ
 
 GENERAL = Matter("general", "整體", "命宮", (), ())
-SECTIONS = [("now", "這件事的現況"), ("force", "助力與阻力"), ("outlook", "可能的發展"), ("advice", "建議")]
-LENGTH = {"now": "120–200", "force": "200–350", "outlook": "200–350", "advice": "120–250"}
+SECTIONS = [("now", "這件事的現況"), ("force", "助力與阻力"), ("outlook", "可能的發展"), ("timing", "應期"), ("advice", "建議")]
+LENGTH = {"now": "120–200", "force": "200–350", "outlook": "200–350", "timing": "120–250", "advice": "120–250"}
 JOB = {
     "now": "先用一句話照程式的判定回答（吉、凶、吉凶參半或平，用白話說，例如「這件事助力大於阻力，可以進行」），"
            "再說問事的人現在的狀態與這件事目前的樣子；依據一定要列 zizhan.吉凶",
     "force": "助力和阻力分開說：阻力只寫「程式判斷的主因」那條事實列的主因，推力也照那條事實；講清楚是哪個人事或領域在幫忙或卡住，"
              "兩邊都要讓問事的人知道，不互相抵銷；依據一定要列 zizhan.主因",
     "outlook": "最多三件最可能的發展，每件一行開頭寫「1.」「2.」，從「可能的樣子」挑情境寫，可以依盤上的星改寫得更貼切，"
-               "但不可換成那裡沒有的事件類型；占盤沒有流月，不要寫月份",
-    "advice": "兩到三條做得到的建議：做什麼、怎麼做；判定是凶或吉凶參半時，先說怎麼避開卡點",
+               "但不可換成那裡沒有的事件類型；這一段不寫月份（月份在應期段）",
+    "timing": "照「應期」那條事實（zizhan.應期）寫大概哪個時候會發生或有結果：只能寫它列出的月份或日子，不可自己推別的時間；"
+              "每個時間附一句那時可能的樣子（從那條事實裡挑）；它寫「沒有特別集中」就照實說，並說明整段時間影響差不多；依據一定要列 zizhan.應期",
+    "advice": "兩到三條做得到的建議：做什麼、什麼時候、怎麼做（時間只用應期段的月份）；判定是凶或吉凶參半時，先說怎麼避開卡點",
 }
 
 
@@ -49,10 +51,11 @@ def output_format() -> str:
 
 ZIZHAN_RULE = (
     "- 這是「紫占」：用問事當下的時間排出的占盤來看一件事，不是問事人的本命盤。命宮代表問事的人，所問的事看程式判斷的主看宮位；"
-    "不談性格、一生運勢，也不談大限、流年、流月（占盤沒有這些）。\n"
+    "不談性格、一生運勢，也不談大限、流年（占盤沒有這些）；時間只照程式排的應期（zizhan.應期）。\n"
     "- 吉凶由程式判定（zizhan.吉凶），照寫，不可改成別的、也不可自己另下判斷；用白話說，例如「助力大於阻力」「阻力明顯，先緩一緩」。\n"
     "- 主因、推力與強弱由程式算好（zizhan.主因）：只寫它列的主因與推力，不可換成別的；強的可以說「很明顯」，中的說「容易」，弱的說「有機會」。\n"
-    "- 「可能的發展」只能從「可能的樣子」挑情境，可依盤上的星改寫，但不可換成那裡沒有的事件類型。\n")
+    "- 「可能的發展」只能從「可能的樣子」挑情境，可依盤上的星改寫，但不可換成那裡沒有的事件類型。\n"
+    "- 應期由程式依之後各月（日）的四化打到主看宮位的輕重排出：只寫它列的時間，強弱照寫，不可說保證哪一天一定發生。\n")
 
 
 def system_prompt(persona: Persona, m: Matter, company: bool) -> str:
@@ -154,9 +157,23 @@ def mock_text(chart: ChartData, m: Matter, persona: Persona) -> str:
         "now": (f"（離線示範・{persona.name}）{m.name}這件事看占盤的{m.main}：{jv}", pick(ZZ.JUDGE_ID, f"ziwei.palace.{m.main}")),
         "force": (have[ZZ.CAUSE_ID].value if ZZ.CAUSE_ID in have else "照主因整理。", pick(ZZ.CAUSE_ID)),
         "outlook": ("照「可能的樣子」挑情境。", pick(ZZ.CAUSE_ID, f"ziwei.sanfang.{m.main}")),
+        "timing": ((have[YQ.ID].value.split("｜")[0] if YQ.ID in have else "照應期整理。"), pick(YQ.ID)),
         "advice": ("先把最卡的地方處理好，再往下走。", pick(ZZ.JUDGE_ID)),
     }
     return "\n".join(f"## {t}\n{parts[k][0]}\n依據：{', '.join(parts[k][1])}\n知識卡：無\n" for k, t in SECTIONS)
+
+
+def _yingqi(birth: BirthInput, focus: str, m: Matter, verdict: str, company: bool, school):
+    """應期（使用者 2026-12-17 選 A）：算不出來時不讓整篇失敗。"""
+    from datetime import timedelta, timezone
+    from fortune.ziwei import engine as Z
+    try:
+        b = birth.model_copy(update={"kind": "person"}).with_geo()
+        c = Z.cast(b, school=school)
+        return YQ.facts(c, focus, birth.birth_date, m.main, m.key, verdict, company, school.ziwei,
+                        birth.tz or timezone(timedelta(hours=8)), Fact)
+    except Exception:                                    # noqa: BLE001
+        return [], None
 
 
 def _prepare(birth: BirthInput, focus: str, school, owner: str | None, pick: str | None):
@@ -167,7 +184,9 @@ def _prepare(birth: BirthInput, focus: str, school, owner: str | None, pick: str
     chart = cast("zizhan", birth, school=school)
     chart = slim(chart, m)
     jfacts, info = judge_facts(birth, m, company, school)
-    chart = chart.model_copy(update={"facts": chart.facts + jfacts})
+    yfacts, yinfo = _yingqi(birth, focus, m, info["judge"], company, school)
+    info["yingqi"] = yinfo
+    chart = chart.model_copy(update={"facts": chart.facts + jfacts + yfacts})
     S = palace_set(m)
     zw = ZZ.as_ziwei(chart)
     cards = [c for c in select_cards(zw, limit=10) if not c.id.startswith(("gong.", "qiye.gong.")) or any(p in (c.name + " ".join(c.keywords)) for p in S)]
@@ -196,6 +215,10 @@ def _finish(chart: ChartData, m: Matter, info: dict, persona: Persona, res: llm.
     force = r.sections[1]
     if ZZ.CAUSE_ID not in force.evidence and "本段缺漏" not in force.text:
         r.warnings = r.warnings + ["助力與阻力段沒有引用程式判斷的主因（zizhan.主因），內容可能是 AI 自己挑的，請以程式判斷為準"]
+    timing = r.sections[3]
+    if info.get("yingqi") and YQ.ID not in timing.evidence and "本段缺漏" not in timing.text:
+        r.warnings = r.warnings + ["應期段沒有引用程式排的應期（zizhan.應期），月份可能是 AI 自己推的，請以上方的應期為準"]
+    r.timing = [{"id": f.id, "label": f.label, "value": f.value, "note": f.note} for f in chart.facts if f.group == "紫占應期"]
     return attach_evidence(r, chart)
 
 

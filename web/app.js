@@ -2105,12 +2105,30 @@ function cleanQuestion(q) {
   return {
     id: String(q.id || Date.now().toString(36)), asked_at: String(q.asked_at || ''), question: q.question.trim().slice(0, 200),
     date: q.date, time: String(q.time || ''), place: String(q.place || ''), outcome: String(q.outcome || '').slice(0, 1000),
+    actual_month: /^\d{4}-\d{2}$/.test(q.actual_month || '') ? q.actual_month : '',      // 紫占應期對照：實際發生月份（2026-12-17）
     results: (Array.isArray(q.results) ? q.results : []).filter((r) => r && ASK_METHODS[r.system]).map((r) => ({
       system: r.system, subject: String(r.subject || ''), checks: String(r.checks || ''),
       question: r.question && typeof r.question === 'object' ? { name: String(r.question.name || ''), main: String(r.question.main || ''),
-        judge: String(r.question.judge || ''), level: { 壓力: String((r.question.level || {})['壓力'] || ''), 推力: String((r.question.level || {})['推力'] || '') } } : undefined,
+        judge: String(r.question.judge || ''), level: { 壓力: String((r.question.level || {})['壓力'] || ''), 推力: String((r.question.level || {})['推力'] || '') },
+        yingqi: cleanYingqi(r.question.yingqi) } : undefined,
+      timing: (Array.isArray(r.timing) ? r.timing : []).filter((t) => t && typeof t === 'object').slice(0, 4)
+        .map((t) => ({ id: String(t.id || ''), label: String(t.label || ''), value: String(t.value || ''), note: String(t.note || '') })),
       sections: (Array.isArray(r.sections) ? r.sections : []).map(sec), disclaimer: String(r.disclaimer || '') })),
   };
+}
+/** 紫占應期（存進問事紀錄的部分）：單位、範圍、應期月份、隨便猜會中的比例 */
+function cleanYingqi(y) {
+  if (!y || typeof y !== 'object') return null;
+  const ymd = (x) => (/^\d{4}-\d{2}-\d{2}$/.test(x || '') ? x : '');
+  const w = y.window || {};
+  return { unit: y.unit === '日' ? '日' : '月', window: { start: ymd(w.start), end: ymd(w.end), text: String(w.text || '') },
+    months: (Array.isArray(y.months) ? y.months : []).slice(0, 8).map((m) => ({ text: String(m.text || ''), start: ymd(m.start), end: ymd(m.end),
+      side: String(m.side || ''), level: String(m.level || '') })).filter((m) => m.start && m.end),
+    chance: typeof y.chance === 'number' ? y.chance : null };
+}
+/** 實際發生月份（YYYY-MM）有沒有碰到應期的任何一段 */
+function yingqiHit(y, ym) {
+  return (y.months || []).some((m) => m.start.slice(0, 7) <= ym && ym <= m.end.slice(0, 7));
 }
 function loadQuestions() {
   try { const raw = JSON.parse(localStorage.getItem(ASK_KEY) || '[]'); return Array.isArray(raw) ? raw.map(cleanQuestion).filter(Boolean) : []; }
@@ -2137,6 +2155,8 @@ function askResultCard(system, chart, reading) {
         + '判斷錯了可以在「紫占問題類型」手動選，再問一次。' }),
     readingWarnings(reading),
     reading.checks && typeof reading.checks === 'object' ? renderChecks(reading.checks) : (reading.checks ? el('p', { class: 'hint', text: `查核：${reading.checks}` }) : null),
+    system === 'zizhan' && timingBlock(reading.timing, { title: '🗓 應期（程式判定）',
+      hint: '從問事當下往後，逐月（範圍在一個月內時逐日）看那個月（日）的四化打到占盤主看宮位的輕重。吉看最有利、凶看最該注意、吉凶參半兩邊都列。只說時間傾向，不保證哪一天一定發生。' }),
     sectionCards(reading.sections, charts),
     reading.disclaimer && el('p', { class: 'disclaimer', text: reading.disclaimer }));
 }
@@ -2187,7 +2207,8 @@ async function askQuestion() {
       slot.replaceWith(askResultCard(system, chart, reading));
       entry.results.push({ system, subject: reading.subject || '', checks: (reading.checks && reading.checks.summary) || '',
         question: system === 'zizhan' && reading.question ? { name: reading.question.name || '', main: reading.question.main || '', judge: reading.question.judge || '',
-          level: reading.question.level || {} } : undefined,
+          level: reading.question.level || {}, yingqi: reading.question.yingqi || null } : undefined,
+        timing: system === 'zizhan' ? (reading.timing || []) : [],
         sections: (reading.sections || []).map((s) => ({ title: s.title, direction: s.direction, text: s.text })), disclaimer: reading.disclaimer || '' });
     } catch (e) {
       if (ctrl.signal.aborted) {
@@ -2217,6 +2238,7 @@ function renderAskHistory() {
   $('#ask-history-brief').textContent = list.length ? `共 ${list.length} 筆` : '尚無紀錄';
   clear(box);
   if (!list.length) { box.append(el('p', { class: 'empty', text: '還沒有問事紀錄。' })); return; }
+  box.append(zizhanStats(list));
   for (const q of list) {
     const tags = q.results.map((r) => {
       const d = (r.sections[0] || {}).direction || '—';
@@ -2224,16 +2246,33 @@ function renderAskHistory() {
     });
     const outcome = el('textarea', { class: 'ask-outcome', rows: '2', maxlength: '1000', placeholder: '後來結果（例：順利簽約，但延了兩週）' });
     outcome.value = q.outcome || '';
-    outcome.addEventListener('change', () => {
+    const saveField = (field, value, quiet) => {
       const all = loadQuestions();
       const it = all.find((x) => x.id === q.id);
-      if (it) { it.outcome = outcome.value.trim(); if (saveQuestions(all)) notice('已儲存後來結果。', 'ok'); }
-    });
+      if (!it || it[field] === value) return;
+      it[field] = value;
+      if (saveQuestions(all) && !quiet) notice('已儲存。', 'ok');
+    };
+    let timer = null;                                  // 邊打字邊自動存（使用者 2026-12-17）：停下來 0.8 秒就存，離開輸入框時再確認一次
+    outcome.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(() => saveField('outcome', outcome.value.trim(), true), 800); });
+    outcome.addEventListener('change', () => { clearTimeout(timer); saveField('outcome', outcome.value.trim(), false); });
+    const zz = q.results.find((r) => r.system === 'zizhan' && r.question && r.question.yingqi);
+    let actual = null;
+    if (zz && zz.question.yingqi.unit === '月') {       // 紫占應期對照：實際發生月份
+      const inp = el('input', { type: 'month', value: q.actual_month || '' });
+      inp.addEventListener('change', () => { saveField('actual_month', /^\d{4}-\d{2}$/.test(inp.value) ? inp.value : '', false); renderAskHistory(); });
+      const y = zz.question.yingqi;
+      actual = el('label', { class: 'ask-actual' }, '實際發生月份（紫占應期對照）', inp,
+        q.actual_month && el('span', { class: `dir dir-tag-${yingqiHit(y, q.actual_month) ? '吉' : '平'}`,
+          text: yingqiHit(y, q.actual_month) ? '應期算中' : '應期沒中' }),
+        el('small', { class: 'hint', text: `應期：${y.months.map((m) => m.text).join('；') || '沒有特別集中的月份'}` }));
+    }
     box.append(el('div', { class: 'ask-item' },
       el('div', { class: 'ask-item-head' },
         el('strong', { text: q.question }),
         el('span', { class: 'hint', text: `${q.date} ${q.time}${q.place ? '・' + q.place : ''}` }), ...tags),
       outcome,
+      actual,
       el('div', { class: 'profile-actions' },
         el('button', { type: 'button', class: 'btn small', text: '查看解讀', onclick: () => {
           const area = clear($('#ask-area'));
@@ -2246,6 +2285,30 @@ function renderAskHistory() {
           if (saveQuestions(loadQuestions().filter((x) => x.id !== q.id))) { renderAskHistory(); notice('已刪除這筆問事紀錄。', 'ok'); }
         } }))));
   }
+}
+
+/** 紫占應期對照（使用者 2026-12-17）：有回填實際發生月份的紫占，算中幾件、隨便猜平均會中幾成；20 件以上才考慮修規則 */
+const ZIZHAN_MIN = 20;
+function zizhanStats(list) {
+  const done = [];
+  let pending = 0;
+  for (const q of list) {
+    const r = q.results.find((x) => x.system === 'zizhan' && x.question && x.question.yingqi && x.question.yingqi.unit === '月');
+    if (!r) continue;
+    if (!q.actual_month) { pending += 1; continue; }
+    done.push({ hit: yingqiHit(r.question.yingqi, q.actual_month), chance: r.question.yingqi.chance || 0 });
+  }
+  if (!done.length && !pending) return null;
+  const hits = done.filter((x) => x.hit).length;
+  const pct = (x) => `${Math.round(x * 100)}%`;
+  const chance = done.length ? done.reduce((a, x) => a + x.chance, 0) / done.length : 0;
+  return el('div', { class: 'card ask-stats' },
+    el('h3', { text: '紫占應期對照' }),
+    el('p', { text: done.length
+      ? `已回填 ${done.length} 件，應期算中 ${hits} 件（${pct(hits / done.length)}）；隨便猜平均也會中 ${pct(chance)}。`
+      : '還沒有回填實際發生月份的紫占。' }),
+    el('small', { class: 'hint', text: `還有 ${pending} 件紫占沒填實際發生月份。範圍在一個月內（逐日）的紫占不列入月份對照。`
+      + `累積 ${ZIZHAN_MIN} 件以上才考慮修改應期規則（目前 ${done.length} 件），不會自動改。` }));
 }
 
 function exportQuestions() {

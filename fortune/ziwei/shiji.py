@@ -58,23 +58,9 @@ def month_facts(c, months: dict[int, list[int]], start: date, end: date, rules, 
     """逐月：months＝{流年: [農曆月]}，只看和 start–end 重疊的日期段（流月天干在節氣換干時分段）。
     purposes：[(id 尾碼, 用途名, 宮名組[, 事項 key])]，預設三種用途；問題模式、主題解讀等傳對應的宮（事項 key 用來附事件對照）。
     cur_of：日期 → 當時的大限宮（疊忌用；None 時不看大限）。另列「最該注意與最有利的月份」（month_score 排序）。"""
-    from fortune.chart import ziwei_liuyue_segments
-    segs = []                                      # (年, 起, 訖, 天干, {農曆月})
-    for y, ns in months.items():
-        for n in ns:
-            for a, e, stem, _ in ziwei_liuyue_segments(y, n, rules, tz):
-                if a <= end and start <= e:
-                    segs.append((y, max(a, start), min(e, end), stem, {n}))
+    segs = segments(months, start, end, rules, tz)
     if not segs:
         return []
-    segs.sort(key=lambda x: x[1])
-    merged: list[tuple[int, date, date, str, set]] = []
-    for y, a, e, stem, ns in segs:                 # 相鄰、同一流年、同一天干的段落合併（農曆月分界不影響天干時）
-        if merged and merged[-1][0] == y and merged[-1][3] == stem and (a - merged[-1][2]).days <= 1:
-            merged[-1] = (y, merged[-1][1], e, stem, merged[-1][4] | ns)
-        else:
-            merged.append((y, a, e, stem, ns))
-    segs = merged
     out = []
     for key, title, targets, *rest in purposes or PURPOSES:
         rows = [(f"國曆 {a:%Y/%m/%d}–{e:%m/%d}（{stem}干）", *judge(c, stem, y, rules.sihua_variant, targets)) for y, a, e, stem, _ in segs]
@@ -86,6 +72,25 @@ def month_facts(c, months: dict[int, list[int]], start: date, end: date, rules, 
         if f is not None:
             out.append(f)
     return out
+
+
+def segments(months: dict[int, list[int]], start: date, end: date, rules, tz) -> list[tuple[int, date, date, str, set]]:
+    """流月日期段：[(流年, 起, 訖, 天干, {農曆月})]，只留和 start–end 重疊的部分；相鄰、同流年、同天干的段落合併。"""
+    from fortune.chart import ziwei_liuyue_segments
+    segs = []                                      # (年, 起, 訖, 天干, {農曆月})
+    for y, ns in months.items():
+        for n in ns:
+            for a, e, stem, _ in ziwei_liuyue_segments(y, n, rules, tz):
+                if a <= end and start <= e:
+                    segs.append((y, max(a, start), min(e, end), stem, {n}))
+    segs.sort(key=lambda x: x[1])
+    merged: list[tuple[int, date, date, str, set]] = []
+    for y, a, e, stem, ns in segs:                 # 相鄰、同一流年、同一天干的段落合併（農曆月分界不影響天干時）
+        if merged and merged[-1][0] == y and merged[-1][3] == stem and (a - merged[-1][2]).days <= 1:
+            merged[-1] = (y, merged[-1][1], e, stem, merged[-1][4] | ns)
+        else:
+            merged.append((y, a, e, stem, ns))
+    return merged
 
 
 def day_facts(c, days: list[date], rules, Fact, purposes=None) -> list:

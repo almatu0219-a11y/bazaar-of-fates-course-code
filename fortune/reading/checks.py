@@ -58,8 +58,8 @@ def _vocab_in_chart(chart: ChartData) -> dict[str, set[str]]:
             hua |= {f"{s}{h}" for s, h in p["hua"].items()}
             self_hua |= {f"{s}{h}" for s, h in (p.get("self_hua") or {}).items()}
             hua |= self_hua | {f"{s}{h}" for s, h in (p.get("inward_hua") or {}).items()}   # 自化、對宮化入也是盤上的四化
-        for f in chart.facts:                     # 流年四化也算
-            hua |= set(re.findall(r"([一-鿿]{2})化([祿權科忌])", f.note))
+        for f in chart.facts:                     # 流年四化也算；時機挑選、紫占應期的流月流日四化寫在 value 裡（2026-12-17）
+            hua |= set(re.findall(r"([一-鿿]{2})化([祿權科忌])", f.note + (f.value if f.group in ("時機挑選", "紫占應期") else "")))
         v["hua"] = {x if isinstance(x, str) else x[0] + "化" + x[1] for x in hua}
         v["self_hua"] = self_hua
         from fortune.ziwei import feixing as _FX       # 宮干飛化：本命宮名 → {祿/權/科/忌: 落點宮名}
@@ -305,10 +305,10 @@ def chart_check(reading: "Reading", chart: ChartData) -> dict[str, Any]:
                 # 「某宮…某星」：星要真的在那一宮
                 for pname in PALACES:
                     # 「流年命宮」「大限命宮」不是本命命宮，跳過；只看到下一個標點為止
-                    m = re.search(rf"(?<!流年)(?<!大限)(?<!本命){pname}(?!主星)", sent) or re.search(rf"本命{pname}", sent)
+                    m = re.search(rf"(?<!流年)(?<!大限)(?<!流月)(?<!流日)(?<!本命){pname}(?!主星)", sent) or re.search(rf"本命{pname}", sent)
                     if not m:
                         continue
-                    seg = re.split(r"[；;。]|四化|流年|大限", sent[m.end():], 1)[0][:30]
+                    seg = re.split(r"[；;。]|四化|流年|大限|流月|流日", sent[m.end():], 1)[0][:30]   # 流月、流日的羊陀不是本命星（2026-12-17）
                     if pname in v.get("no_borrow", ()) and re.search(r"借(對宮|遷移|星)|借用對宮|借來", seg):
                         issues.append({"section": s.key, "sentence": raw.strip(),
                                        "rule": f"{pname}是空宮但有四煞或文昌、文曲，本流派不借對宮"})

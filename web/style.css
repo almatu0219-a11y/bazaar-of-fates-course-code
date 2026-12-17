@@ -1079,6 +1079,9 @@ input:focus, select:focus { outline: none; border-color: var(--gold); box-shadow
 .timing .timing-item { border-left: 3px solid var(--gold); padding: 6px 10px; margin: 6px 0; border-radius: 6px; background: var(--gold-soft); }
 .timing .timing-item li { white-space: pre-line; margin: 4px 0; }
 .timing .timing-focus { border-left-color: var(--cinnabar); border-left-width: 5px; }
+.timing .timing-yingqi b { color: var(--cinnabar); }   /* 紫占應期（2026-12-17） */
+.ask-actual { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 0.85rem; }
+.ask-stats { margin: 6px 0 10px; }
 .timing .timing-good b { color: #2e7d32; }
 .timing .timing-mixed b { color: #b26a00; }
 .timing .timing-bad b { color: var(--cinnabar); }
