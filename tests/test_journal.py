@@ -55,3 +55,57 @@ def test_born_late_in_year_and_no_this_year_tag():
     ids = {i["id"]: i for i in r["items"]}
     assert ids["bazi.dayun.current"]["value"].startswith("尚未起運")
     assert not any("今年" in i["value"] or "今年" in i["note"] for i in r["items"])
+
+
+# ---------------------------------------------------------------- 程式判斷回測（使用者 2026-12-17：性質必填、文書法律、20 件、只看紫微）
+CO = BirthInput(kind="company", name="測試公司", birth_date="2015-03-10", birth_time="09:00", gender="male", place="台北")
+
+
+def test_judge_year_and_month():
+    from fortune.journal import judge
+    j = judge(CO, 2027, "2027-04-20", "bank")
+    assert j["system"] == "ziwei" and j["main"] == "父母宮" and j["lunar_year"] == 2027
+    assert j["year"]["level"]["壓力"] in ("強", "中", "弱", "無") and j["year"]["cause"]
+    m = j["month"]
+    assert 11 <= m["months"] <= 13                                       # 同干相鄰段合併後約十二個月
+    assert m["label"].startswith("國曆 2027/04/05") and m["neg"] == 5 and m["rank_neg"] == 1 and m["is_bad_top"]
+    assert 0 < m["chance_bad"] < 1 and 0 < m["chance_good"] < 1
+    assert m["level_neg"] == "強"
+    y = judge(MEI, 2020, None, "work")
+    assert y["month"] is None and y["name"] == "工作"
+    assert judge(MEI, 2020, "2020-10", "bank") is None                    # 公司事項不能用在個人
+    assert judge(MEI, 2020, "2020-10", None) is None
+    assert judge(BirthInput(name="測", birth_date="1990-06-15", gender="female"), 2020, "2020-10", "work") is None   # 沒時辰排不出紫微
+    feb = judge(MEI, 2021, "2021-01-20", "work")                         # 農曆新年前：算前一個流年
+    assert feb["lunar_year"] == 2020
+
+
+def test_journal_api_returns_judge():
+    body = {"birth": MEI.model_dump(mode="json", exclude={"name"}), "year": 2020, "date": "2020-10", "matter": "work"}
+    r = client.post("/api/journal/basis", json=body).json()
+    assert r["items"] and r["judge"]["matter"] == "work" and r["judge"]["month"]
+    assert client.post("/api/journal/basis", json={**body, "matter": None}).json()["judge"] is None
+    j = client.post("/api/journal/judge", json=body).json()
+    assert j["judge"]["month"]["months"] >= 11
+    assert client.post("/api/journal/judge", json={**body, "date": "2020-13"}).status_code == 400
+
+
+def test_web_matters_and_categories_match_backend():
+    import re
+    from pathlib import Path
+    from fortune.reading.question_reading import matters
+    js = Path(__file__).resolve().parents[1].joinpath("web/app.js").read_text(encoding="utf-8")
+    block = js[js.index("const MATTERS = {"):js.index("const CATEGORY_MATTER")]
+    for kind in ("person", "company"):
+        part = block[block.index(f"{kind}: ["):]
+        part = part[:part.index("]],") + 2]
+        web = re.findall(r"\['(\w+)', '([^']+)'\]", part)
+        assert web == [(m.key, m.name) for m in matters(kind)], kind
+    cats = js[js.index("const JOURNAL_CATEGORIES = ["):].split("\n", 1)[0]
+    assert "'文書法律'" in cats and "官非" not in cats
+    assert "const JOURNAL_NATURES = ['好事', '壓力事件', '兩者都有'];" in js and "const BACKTEST_MIN = 20;" in js
+    cm = js[js.index("const CATEGORY_MATTER = {"):js.index("const MATTER_NAME")]
+    keys = {k: {m.key for m in matters(k)} for k in ("person", "company")}
+    for kind in ("person", "company"):
+        line = next(l for l in cm.splitlines() if l.strip().startswith(f"{kind}:"))
+        assert set(re.findall(r"'(\w+)'", line)) <= keys[kind], kind

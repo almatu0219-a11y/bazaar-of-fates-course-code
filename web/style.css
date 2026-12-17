@@ -1023,6 +1023,13 @@ input:focus, select:focus { outline: none; border-color: var(--gold); box-shadow
 
 /* ---------------- 驗證日誌統計 ---------------- */
 .journal-cat { padding: 1px 8px; border-radius: 999px; font-size: 0.78rem; background: var(--fx-soft); color: var(--fx); margin-left: 4px; }
+.journal-cat.nature-好事 { background: #e6f4ea; color: #2e7d32; }
+.journal-cat.nature-壓力事件 { background: #fdecea; color: var(--cinnabar); }
+.journal-cat.nature-兩者都有 { background: #fff4e0; color: #b26a00; }
+.journal-judge { margin: 4px 0; }
+.backtest h4 { margin: 12px 0 4px; }
+.backtest .stat-table td.good { color: #2e7d32; font-weight: 600; }
+.backtest .stat-table td.bad { color: var(--cinnabar); }
 .stat-filters { display: flex; flex-wrap: wrap; gap: 12px; margin: 6px 0 10px; font-size: 0.85rem; }
 .stat-summary { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
 .stat-box { display: flex; flex-direction: column; align-items: center; min-width: 84px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; }

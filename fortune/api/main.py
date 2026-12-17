@@ -187,6 +187,7 @@ class JournalBasisRequest(SchoolMixin):
     birth: BirthInput
     year: int
     date: str | None = None                                      # 大事紀填到某月或某天（國曆）：再帶入那個月的流月、那一天的流日
+    matter: str | None = None                                    # 事項（問題模式的 key）：另回傳程式當時的判斷（回測用，2026-12-17）
 
 
 class ReadingRequest(SchoolMixin):
@@ -341,9 +342,24 @@ def api_cast_all(req: AllRequest):
 @app.post("/api/journal/basis")
 def api_journal_basis(req: JournalBasisRequest):
     """驗證日誌：某一年盤上的相關依據（只排盤，不呼叫 AI）。日誌存在使用者的瀏覽器，這裡不保存。"""
-    from fortune.journal import year_basis
+    from fortune.journal import judge, year_basis
     try:
-        return year_basis(req.birth, req.year, school=_school(req), when=req.date)
+        out = year_basis(req.birth, req.year, school=_school(req), when=req.date)
+        out["judge"] = judge(req.birth, req.year, req.date, req.matter, school=_school(req)) if req.matter else None
+        return out
+    except ValueError as e:
+        return _err(400, "bad_year", str(e))
+
+
+@app.post("/api/journal/judge")
+def api_journal_judge(req: JournalBasisRequest):
+    """驗證日誌補算：舊記錄只算程式當時的判斷（紫微，不呼叫 AI、不保存）。"""
+    from fortune.journal import judge
+    try:
+        if req.date:
+            from fortune.period import parse_period
+            parse_period(req.date, req.birth)
+        return {"judge": judge(req.birth, req.year, req.date, req.matter, school=_school(req))}
     except ValueError as e:
         return _err(400, "bad_year", str(e))
 

@@ -67,3 +67,76 @@ def _period_items(birth: BirthInput, period, school, notes: list[str]) -> list[d
             if (f.group in ("流月", "流日") and not f.id.endswith(".start")) or layer_hua:
                 out.append({"system": system, "system_zh": chart.system_zh, "id": f.id, "label": f.label, "value": f.value, "note": f.note or ""})
     return out
+
+
+# ---------------------------------------------------------------- 程式判斷回測（使用者 2026-12-17 同意：只看紫微；20 件以上才提修改）
+def judge(birth: BirthInput, year: int, when: str | None, matter: str | None, school=None) -> dict[str, Any] | None:
+    """那件事（事項 matter）在那一年、那個月，程式當時會怎麼判斷：
+    year：主因、壓力與推力的強弱（第 2 項計分）；month（填到月或日才有）：那個月的壓力分、推力分、全年排名、
+    有沒有被列為最該注意或最有利（第 4 項月份輕重），以及全年列了幾個月（算隨機猜中的比例用）。
+    只排盤、不呼叫 AI；看不出事項或紫微排不出來回 None。"""
+    from datetime import timedelta, timezone
+    from fortune.chart import _lunar_year_of, daxian_age, ziwei_liuyue_segments
+    from fortune.reading.question_reading import matters
+    from fortune.school import resolve as _resolve_school
+    from fortune.ziwei import cause as CZ, engine as Z, shiji as SJ
+    kind = "company" if birth.is_company else "person"
+    m = next((x for x in matters(kind) if x.key == matter), None)
+    if m is None:
+        return None
+    school = school or _resolve_school()
+    d = None
+    if when:
+        ym = when[:7]
+        d = date.fromisoformat(when) if len(when) == 10 else date.fromisoformat(ym + "-15")
+    ref = d or max(date(year, 7, 1), birth.birth_date)
+    ly = _lunar_year_of(ref) if d else year
+    try:
+        c = Z.cast(birth, school=school, today=ref)
+    except NeedsBirthTime:
+        return None
+    cur_of = SJ.cur_fn(birth, school)
+    cur = cur_of(ref) if cur_of else None
+    r = CZ.score(c, cur, ly, m.main, school.ziwei.sihua_variant)
+    out: dict[str, Any] = {
+        "system": "ziwei", "matter": m.key, "name": m.name, "main": m.main, "lunar_year": ly,
+        "year": {"level": r["level"], "score": r["total"],
+                 "cause": [{"text": i.text, "source": i.source} for i in r["causes"]],
+                 "push": [{"text": i.text, "source": i.source} for i in r["push"]]},
+        "month": None,
+    }
+    if d is None:
+        return out
+    tz = birth.tz or timezone(timedelta(hours=8))
+    segs: list = []                                    # 相鄰同干的段落合併（和時機挑選的逐月清單一致）
+    for n in range(1, 13):
+        for a, e, stem, _ in ziwei_liuyue_segments(ly, n, school.ziwei, tz):
+            if segs and segs[-1][3] == stem and (a - segs[-1][2]).days <= 1:
+                segs[-1] = (segs[-1][0] | {n}, segs[-1][1], e, stem)
+            else:
+                segs.append(({n}, a, e, stem))
+    rows = []
+    for ns, a, e, stem in segs:
+        neg, pos, wn, wp, _, _ = SJ.month_score(c, stem, ly, ns, (m.main,), cur_of(a) if cur_of else None, school.ziwei)
+        rows.append((f"國曆 {a:%Y/%m/%d}–{e:%m/%d}（{stem}干）", a, neg, pos, wn, wp, e))
+    hit = next((r_ for r_ in rows if r_[1] <= d <= r_[6]), None)
+    if hit is None:
+        return out
+    bad, good = SJ._top(rows, 2), SJ._top(rows, 3)
+    days = sum((r_[6] - r_[1]).days + 1 for r_ in rows)
+
+    def flagged(top, i):                               # 列出的月份＋同分沒列出的（畫面上註明同分，也算列為重點）
+        return [r_ for r_ in rows if top and r_[i] > 0 and (r_ in top or r_[i] == top[0][i])]
+    fb, fg = flagged(bad, 2), flagged(good, 3)
+    out["month"] = {
+        "label": hit[0], "neg": hit[2], "pos": hit[3], "why_neg": hit[4], "why_pos": hit[5],
+        "rank_neg": 1 + sum(1 for r_ in rows if r_[2] > hit[2]), "rank_pos": 1 + sum(1 for r_ in rows if r_[3] > hit[3]),
+        "months": len(rows), "flag_bad": len(fb), "flag_good": len(fg),
+        # 隨機猜中的比例：被列為重點的日數 ÷ 全年日數（各段長短不一，用日數比較公平）
+        "chance_bad": round(sum((r_[6] - r_[1]).days + 1 for r_ in fb) / days, 4),
+        "chance_good": round(sum((r_[6] - r_[1]).days + 1 for r_ in fg) / days, 4),
+        "is_bad_top": hit in fb, "is_good_top": hit in fg,
+        "level_neg": SJ.month_level("壓力", hit[2]) if hit[2] > 0 else "無",
+        "level_pos": SJ.month_level("推力", hit[3]) if hit[3] > 0 else "無",
+    }
+    return out

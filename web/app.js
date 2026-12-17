@@ -19,6 +19,7 @@ const API = {
   consistency: '/api/consistency',
   usage: '/api/usage',
   journalBasis: '/api/journal/basis',
+  journalJudge: '/api/journal/judge',
   schools: '/api/schools',
   llmBackends: '/api/llm/backends',
   llmModels: '/api/llm/models',
@@ -265,7 +266,8 @@ async function mockRequest(path, body) {
     throw new ApiError(404, { error: 'not_found', message: `找不到知識卡 ${id}` });
   }
   if (path === API.cards) return Object.values(M.cards);
-  if (path === API.journalBasis) return { year: body.year, items: [], notes: ['mock 模式沒有後端，不會帶入依據'] };
+  if (path === API.journalBasis) return { year: body.year, items: [], notes: ['mock 模式沒有後端，不會帶入依據'], judge: null };
+  if (path === API.journalJudge) return { judge: null };
   throw new ApiError(404, { error: 'not_found', message: `mock 沒有 ${path}` });
 }
 
@@ -1485,7 +1487,8 @@ function renderReading(reading) {
     trackButton(() => ({ question: state.readingFocus || (reading.period_text ? `${reading.period_text}的運勢（${reading.system_zh || ''}）` : `${reading.system_zh || ''}完整解盤`),
       period: reading.period || '',
       conclusion: firstSentence(((reading.sections || [])[0] || {}).parts ? (((reading.sections[0].parts || []).find((x) => x.key === 'hecan') || {}).text) : ((reading.sections || [])[0] || {}).text),
-      basis: resolveBasis((reading.sections || []).flatMap((s) => s.evidence || []), charts), source: '解盤', snapshot: readingSnapshot(reading) })),
+      basis: resolveBasis((reading.sections || []).flatMap((s) => s.evidence || []), charts), source: '解盤', snapshot: readingSnapshot(reading),
+      matter: (reading.question || {}).matter || '' })),   // 問題模式：事項直接帶入（回測用）
     readingWarnings(reading),
     reading.question && reading.question.name && el('p', { class: 'hint question-judged',
       text: `程式判斷：你問的是「${reading.question.name}」，主要看${reading.question.main}（一起看${(reading.question.related || []).join('、')}）；時間：${reading.question.when}。判斷錯了可以在「問題類型」手動選，再問一次。` }),
@@ -2402,7 +2405,23 @@ async function showUsage() {
 // 依據在記錄當下存一份快照（id＋標籤＋內容），以後規則改了，也看得到當初根據什麼。系統不會自動改規則。
 const JOURNAL_KEY = 'bof.journal';
 const JOURNAL_RESULTS = ['還在觀察', '準', '部分準', '不準', '沒發生'];
-const JOURNAL_CATEGORIES = ['事業', '財務', '感情婚姻', '健康', '家庭', '學業考試', '搬遷置產', '官非是非', '人際合作', '其他'];
+const JOURNAL_CATEGORIES = ['事業', '財務', '感情婚姻', '健康', '家庭', '學業考試', '搬遷置產', '文書法律', '人際合作', '其他'];
+const OLD_CATEGORY = { ['官' + '非是非']: '文書法律' };      // 舊類別名（2026-12-17 使用者改名）：讀取時自動轉換
+// 大事紀的性質（使用者 2026-12-17：必填，回測時壓力事件對照壓力、好事對照推力）
+const JOURNAL_NATURES = ['好事', '壓力事件', '兩者都有'];
+// 事項：和後端問題模式（fortune/reading/question_reading.py）的事項一致（tests 會比對）
+const MATTERS = {
+  person: [['docs', '文書申請'], ['startup', '創業合夥'], ['work', '工作'], ['love', '感情'], ['money', '錢財'], ['house', '房子'],
+    ['study', '考試學業'], ['health', '健康'], ['travel', '出外'], ['people', '人際'], ['parents', '父母長輩'], ['kids', '子女']],
+  company: [['bank', '銀行與文書'], ['plant', '廠房與資產'], ['partner', '合作與客戶'], ['staff', '員工'], ['market', '市場與展店'],
+    ['finance', '財務'], ['ops', '營運']],
+};
+// 類別 → 預設事項（「家庭」要自己選父母、子女或房子；「其他」不預設）
+const CATEGORY_MATTER = {
+  person: { 事業: 'work', 財務: 'money', 感情婚姻: 'love', 健康: 'health', 學業考試: 'study', 搬遷置產: 'house', 文書法律: 'docs', 人際合作: 'people' },
+  company: { 事業: 'ops', 財務: 'finance', 人際合作: 'partner', 搬遷置產: 'plant', 文書法律: 'bank' },
+};
+const MATTER_NAME = Object.fromEntries([...MATTERS.person, ...MATTERS.company]);
 const YM = /^\d{4}-\d{2}$/;
 /** 年月統一成 YYYY-MM：Safari 的年月欄位可能是一般文字框，「2020/10」「2020年10月」「2020-1」都收 */
 const toYM = (v) => { const m = String(v || '').trim().match(/^(\d{4})\s*[-/.年]\s*(\d{1,2})\s*月?$/); return m && +m[2] >= 1 && +m[2] <= 12 ? `${m[1]}-${m[2].padStart(2, '0')}` : ''; };
@@ -2420,8 +2439,28 @@ function cleanBasis(b) {
   if (!b || typeof b !== 'object' || !b.id) return null;
   return { system: str(b.system, 20), system_zh: str(b.system_zh, 20), id: str(b.id, 120), label: str(b.label, 120), value: str(b.value, 600), note: str(b.note, 400) };
 }
+/** 程式當時的判斷（回測用，只看紫微）：只留認得的欄位 */
+function cleanJudge(j) {
+  if (!j || typeof j !== 'object' || !MATTER_NAME[j.matter]) return null;
+  const lv = (o) => ({ 壓力: str((o || {}).壓力, 4), 推力: str((o || {}).推力, 4) });
+  const num = (x) => (Number.isFinite(+x) ? +x : 0);
+  const list = (xs) => (Array.isArray(xs) ? xs : []).slice(0, 3).map((x) => ({ text: str(x && x.text, 200), source: str(x && x.source, 100) }));
+  const y = j.year || {}, m = j.month;
+  return {
+    system: 'ziwei', matter: j.matter, name: str(j.name, 20), main: str(j.main, 10), lunar_year: num(j.lunar_year),
+    year: { level: lv(y.level), score: { 壓力: num((y.score || {}).壓力), 推力: num((y.score || {}).推力) }, cause: list(y.cause), push: list(y.push) },
+    month: m && typeof m === 'object' ? {
+      label: str(m.label, 60), neg: num(m.neg), pos: num(m.pos), rank_neg: num(m.rank_neg), rank_pos: num(m.rank_pos), months: num(m.months),
+      flag_bad: num(m.flag_bad), flag_good: num(m.flag_good), chance_bad: num(m.chance_bad), chance_good: num(m.chance_good),
+      is_bad_top: !!m.is_bad_top, is_good_top: !!m.is_good_top, level_neg: str(m.level_neg, 4), level_pos: str(m.level_pos, 4),
+      why_neg: (Array.isArray(m.why_neg) ? m.why_neg : []).slice(0, 6).map((x) => str(x, 80)),
+      why_pos: (Array.isArray(m.why_pos) ? m.why_pos : []).slice(0, 6).map((x) => str(x, 80)),
+    } : null,
+  };
+}
 function cleanEntry(e) {
   if (!e || typeof e !== 'object' || !['event', 'track'].includes(e.type) || !(str(e.profile_id, 40) || str(e.profile, 60)) || !str(e.title, 300)) return null;
+  const category = OLD_CATEGORY[e.category] || e.category;
   return {
     id: str(e.id, 40) || `j${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`,
     profile_id: str(e.profile_id, 40), profile: str(e.profile, 60), type: e.type, created_at: str(e.created_at, 40), source: str(e.source, 10) || '手動',
@@ -2429,8 +2468,11 @@ function cleanEntry(e) {
     period_from: YM.test(e.period_from || '') ? e.period_from : '', period_to: YM.test(e.period_to || '') ? e.period_to : '',
     basis: (Array.isArray(e.basis) ? e.basis : []).map(cleanBasis).filter(Boolean).slice(0, 60),
     result: JOURNAL_RESULTS.includes(e.result) ? e.result : '', result_note: str(e.result_note, 500), result_at: str(e.result_at, 40),
-    category: JOURNAL_CATEGORIES.includes(e.category) ? e.category : '',
+    category: JOURNAL_CATEGORIES.includes(category) ? category : '',
     snapshot: str(e.snapshot, SNAPSHOT_MAX),           // 當時整份解讀（或對話回答）的原文，只存在這台電腦
+    matter: MATTER_NAME[e.matter] ? e.matter : '',     // 事項（回測看哪一宮）
+    nature: JOURNAL_NATURES.includes(e.nature) ? e.nature : '',   // 大事紀性質
+    judge: cleanJudge(e.judge),                        // 程式當時的判斷（紫微）
   };
 }
 
@@ -2461,8 +2503,15 @@ function loadJournal() {
   catch { return []; }
 }
 function saveJournal(list) {
-  try { localStorage.setItem(JOURNAL_KEY, JSON.stringify(list)); return true; }
+  try { localStorage.setItem(JOURNAL_KEY, JSON.stringify(list)); journalBadge(); return true; }
   catch { notice('無法儲存驗證日誌（瀏覽器可能關閉了網站資料儲存）。', 'error'); return false; }
+}
+/** 「日誌」分頁標籤：所有個案有幾筆追蹤待回填 */
+function journalBadge() {
+  const tab = $('.tab[data-tab="journal"]');
+  if (!tab) return;
+  const n = loadJournal().filter(overdue).length;
+  tab.textContent = n ? `日誌（${n} 待回填）` : '日誌';
 }
 /** 日誌裡顯示的名字：照名單現在的姓名（改名後跟著變）；人已刪除就用記錄當時的名字 */
 const entryName = (e) => { const p = profileById(e.profile_id); return p ? p.name : (e.profile ? `${e.profile}（已不在名單）` : '（已不在名單）'); };
@@ -2489,13 +2538,30 @@ function resolveBasis(ids, charts) {
 }
 
 /** 某一年盤上的相關依據（後端只排盤，不呼叫 AI） */
-async function fetchYearBasis(year, when) {
+async function fetchYearBasis(year, when, matter) {
   const birth = readBirth($('#birth-form'));
   const body = { birth: serverBirth(birth), year: Number(year), ...schoolPayload() };
   if (when) body.date = when;                       // 大事紀填到月或日：再帶那個月的流月、那一天的流日
+  if (matter) body.matter = matter;                 // 有事項：另帶程式當時的判斷（回測用）
   const r = await request(API.journalBasis, { method: 'POST', body });   // 回傳的 note 也存（大運十神、大限四化在這裡）
-  return { items: (r.items || []).map(cleanBasis).filter(Boolean), notes: r.notes || [] };
+  return { items: (r.items || []).map(cleanBasis).filter(Boolean), notes: r.notes || [], judge: cleanJudge(r.judge) };
 }
+/** 只算程式當時的判斷（補算舊記錄用）；birth 用那筆記錄的人的出生資料 */
+async function fetchJudge(birth, year, when, matter) {
+  const body = { birth: serverBirth(birth), year: Number(year), matter, ...schoolPayload() };
+  if (when) body.date = when;
+  const r = await request(API.journalJudge, { method: 'POST', body });
+  return cleanJudge(r.judge);
+}
+/** 程式判斷的一行摘要（日誌卡片、表單裡顯示） */
+function judgeText(j) {
+  if (!j) return '';
+  const y = j.year.level, m = j.month;
+  return `程式判斷（紫微）：${j.name}（看${j.main}）・${j.lunar_year} 年壓力${y.壓力}、推力${y.推力}`
+    + (m ? `；那個月（${m.label}）壓力 ${m.neg} 分、全年第 ${m.rank_neg} 名${m.is_bad_top ? '（列為最該注意）' : ''}，推力 ${m.pos} 分、第 ${m.rank_pos} 名${m.is_good_top ? '（列為最有利）' : ''}` : '');
+}
+/** 這筆記錄的人是個人還是公司（事項清單不同） */
+const ownerKind = (profileId) => ((profileById(profileId) || {}).kind === 'company' ? 'company' : 'person');
 
 function basisView(basis, onRemove) {
   if (!basis.length) return el('p', { class: 'hint', text: '（沒有依據）' });
@@ -2524,6 +2590,10 @@ function openJournalDialog(type, prefill = {}) {
   if (!owner.saved) { notice(owner.changed ? `出生資料跟名單裡選的「${owner.name}」不一樣了，請先按「儲存目前資料」，日誌才不會記錯人。` : owner.name ? `「${owner.name}」還不在命盤名單裡，請先在出生資料按「儲存目前資料」，日誌才知道要記在誰底下。` : '請先在出生資料選一個名單裡的人（或填好後存進名單），再記驗證日誌。', 'error'); $('#birth-panel').open = true; return; }
   let basis = [...(prefill.basis || [])];
   const fromPrefill = basis.length > 0;
+  const kind = ownerKind(owner.id);
+  let judge = null, matterTouched = false;
+  const judgeLine = el('p', { class: 'hint journal-judge' });
+  const showJudge = () => { judgeLine.textContent = judge ? judgeText(judge) : ''; };
   const box = el('div', { class: 'journal-basis-box' });
   const status = el('p', { class: 'hint' });
   const draw = () => clear(box).append(basisView(basis, (i) => { basis.splice(i, 1); draw(); }));
@@ -2532,9 +2602,10 @@ function openJournalDialog(type, prefill = {}) {
     if (!ym) return;
     status.textContent = `正在帶入 ${ym.slice(0, 4)} 年的依據…`;
     try {
-      const r = await fetchYearBasis(ym.slice(0, 4), when);
+      const r = await fetchYearBasis(ym.slice(0, 4), when, form.elements.matter.value);
       const have = new Set(basis.map((b) => b.id));
       basis = replace ? r.items : basis.concat(r.items.filter((b) => !have.has(b.id)));
+      if (replace || r.judge) { judge = r.judge; showJudge(); }
       const extra = when ? (when.length > 7 ? '，以及那個月的流月、那一天的流日' : '，以及那個月的流月') : '';
       status.textContent = r.notes.join('；') || `已帶入 ${ym.slice(0, 4)} 年盤上的依據（流年、當時的大運／大限、紫微流年四化與健康提醒${extra}）。`;
     } catch (e) { status.textContent = explainError(e); }
@@ -2557,6 +2628,11 @@ function openJournalDialog(type, prefill = {}) {
     isTrack && el('p', { class: 'hint', text: '填了預計期間，過期還沒回填時會提醒你；不知道就留空。' }),
     el('label', {}, '類別（選填，統計時可以看某種引動常對應哪一類事）',
       el('select', { name: 'category' }, el('option', { value: '', text: '（不分類）' }), JOURNAL_CATEGORIES.map((c) => el('option', { value: c, text: c })))),
+    el('label', {}, '事項（回測看哪一宮；選了類別會自動帶，「家庭」請自己選父母、子女或房子）',
+      el('select', { name: 'matter' }, el('option', { value: '', text: '（不回測）' }), MATTERS[kind].map(([k, n]) => el('option', { value: k, text: n })))),
+    !isTrack && el('label', {}, '性質（必填：回測時壓力事件對照壓力、好事對照推力）',
+      el('select', { name: 'nature', required: true }, el('option', { value: '', text: '（請選）' }), JOURNAL_NATURES.map((n) => el('option', { value: n, text: n })))),
+    judgeLine,
     isTrack && el('label', {}, `當時的推論（選填${prefill.conclusion ? '，已自動帶入 AI 的結論，可修改' : ''}）`,
       el('input', { name: 'conclusion', maxlength: 300, value: prefill.conclusion || '', placeholder: '例：2027 下半年較有利，上半年宜觀望' })),
     el('div', { class: 'journal-basis-head' }, el('b', { text: '當時盤上的依據（自動帶入，存的是當下的快照）' }),
@@ -2566,10 +2642,30 @@ function openJournalDialog(type, prefill = {}) {
       el('label', { class: 'check' }, el('input', { type: 'checkbox', name: 'keep_snapshot', checked: true }),
         ` 連同整份${prefill.source === '對話' ? '回答' : '解讀'}的原文一起存（約 ${prefill.snapshot.length} 字），日後驗證可以對照當時怎麼說`),
       el('details', {}, el('summary', { text: '先看要存的原文' }), el('div', { class: 'journal-snapshot', text: prefill.snapshot }))),
+    !isTrack && el('label', { class: 'check' }, el('input', { type: 'checkbox', name: 'again', checked: !!prefill.again }), ' 存了繼續記下一筆（補很多年的大事時用）'),
     el('div', { class: 'journal-actions' },
       el('button', { type: 'submit', class: 'btn primary', text: '儲存' }),
       el('button', { type: 'button', class: 'btn', text: '取消', onclick: () => $('#card-dialog').close() })));
   const dateField = form.elements[isTrack ? 'period_from' : 'date'];
+  if (prefill.category) form.elements.category.value = prefill.category;
+  /** 只重算程式判斷（換事項時；依據不動） */
+  const rejudge = async () => {
+    const matter = form.elements.matter.value;
+    const ym = toYM(isTrack ? (form.elements.period_from.value || thisMonth()) : form.elements.date.value);
+    if (!matter || !ym) { judge = null; showJudge(); return; }
+    const when = isTrack ? (form.elements.period_from.value ? ym : '') : eventWhen();
+    if (when === null) return;
+    try { judge = await fetchJudge(readBirth($('#birth-form')), ym.slice(0, 4), when, matter); } catch (e) { judge = null; judgeLine.textContent = explainError(e); return; }
+    showJudge();
+  };
+  form.elements.category.addEventListener('change', () => {
+    if (matterTouched) return;
+    form.elements.matter.value = CATEGORY_MATTER[kind][form.elements.category.value] || '';
+    rejudge();
+  });
+  form.elements.matter.addEventListener('change', () => { matterTouched = true; rejudge(); });
+  if (prefill.category) form.elements.matter.value = CATEGORY_MATTER[kind][prefill.category] || '';
+  if (prefill.matter && MATTERS[kind].some(([k]) => k === prefill.matter)) form.elements.matter.value = prefill.matter;
   /** 大事紀：年月＋（選填）日 → 2020-10 或 2020-10-15；日看不懂回 null */
   const eventWhen = () => {
     const ym = toYM(form.elements.date.value);
@@ -2602,13 +2698,18 @@ function openJournalDialog(type, prefill = {}) {
       date = eventWhen();
       if (date === '') { bad('date', '發生年月'); return; }
       if (date === null) { status.textContent = '「日」不對：這個月沒有這一天。'; form.elements.day.focus(); return; }
+      if (!fd.get('nature')) { status.textContent = '請選「性質」（好事、壓力事件或兩者都有）。'; form.elements.nature.focus(); return; }
     }
     const entry = cleanEntry({ profile_id: owner.id, profile: owner.name, type, created_at: new Date().toISOString(), source: prefill.source || '手動',
       date, title: fd.get('title'), conclusion: fd.get('conclusion') || '', category: fd.get('category') || '',
       period_from: from, period_to: to, basis, result: isTrack ? '還在觀察' : '',
-      snapshot: prefill.snapshot && form.elements.keep_snapshot && form.elements.keep_snapshot.checked ? prefill.snapshot : '' });
+      snapshot: prefill.snapshot && form.elements.keep_snapshot && form.elements.keep_snapshot.checked ? prefill.snapshot : '',
+      matter: fd.get('matter') || '', nature: fd.get('nature') || '', judge: fd.get('matter') ? judge : null });
     if (!entry) { status.textContent = '資料不完整。'; return; }
-    if (saveJournal(loadJournal().concat(entry))) { $('#card-dialog').close(); renderJournal(); notice(`已記到「${owner.name}」的驗證日誌。`, 'ok'); }
+    if (saveJournal(loadJournal().concat(entry))) {
+      $('#card-dialog').close(); renderJournal(); notice(`已記到「${owner.name}」的驗證日誌。`, 'ok');
+      if (!isTrack && form.elements.again.checked) openJournalDialog('event', { again: true, category: entry.category });   // 連續新增：沿用類別
+    }
   });
   draw();
   if (fromPrefill) status.textContent = `已帶入這則${prefill.source || ''}回答引用的 ${basis.length} 條依據。`;
@@ -2617,6 +2718,20 @@ function openJournalDialog(type, prefill = {}) {
 }
 
 const overdue = (e) => e.type === 'track' && e.period_to && e.period_to < thisMonth() && (!e.result || e.result === '還在觀察');
+
+/** 補算程式判斷要用的時間：大事紀用發生年月（日）；追蹤用預計的起始月，沒填就只看記錄那一年 */
+const judgeWhen = (e) => (e.type === 'event' ? { year: e.date.slice(0, 4), when: e.date } : e.period_from ? { year: e.period_from.slice(0, 4), when: e.period_from } : { year: e.created_at.slice(0, 4), when: '' });
+const entryMatter = (e) => e.matter || CATEGORY_MATTER[ownerKind(e.profile_id)][e.category] || '';
+/** 補算一筆（只限目前個案：出生資料就是表單上的這個人） */
+async function rejudgeEntry(id, matter, nature) {
+  const list = loadJournal();
+  const i = list.findIndex((x) => x.id === id);
+  if (i < 0 || !matter) return false;
+  const { year, when } = judgeWhen(list[i]);
+  const judge = await fetchJudge(readBirth($('#birth-form')), year, when, matter);
+  list[i] = { ...list[i], matter, nature: nature ?? list[i].nature, judge };
+  return saveJournal(list);
+}
 
 function journalEntryCard(e) {
   const isTrack = e.type === 'track';
@@ -2639,16 +2754,34 @@ function journalEntryCard(e) {
     if (saveJournal(list)) { renderJournal(); notice(changedResult ? '已回填結果。' : '已更新。', 'ok'); }
   };
   const del = () => { if (confirm(`確定刪除這筆${isTrack ? '追蹤' : '大事紀'}「${e.title}」嗎？`) && saveJournal(loadJournal().filter((x) => x.id !== e.id))) renderJournal(); };
+  // 回測欄位：事項、性質（大事紀）、程式當時的判斷；舊記錄可以在這裡補
+  const kind = ownerKind(e.profile_id);
+  const mSel = el('select', { title: '事項（回測看哪一宮）' }, el('option', { value: '', text: '（選事項）' }), MATTERS[kind].map(([k, n]) => el('option', { value: k, text: n })));
+  mSel.value = entryMatter(e);
+  const nSel = !isTrack && el('select', { title: '性質' }, el('option', { value: '', text: '（選性質）' }), JOURNAL_NATURES.map((n) => el('option', { value: n, text: n })));
+  if (nSel) nSel.value = e.nature;
+  const judgeNow = async (btn) => {
+    if (!mSel.value) { notice('請先選事項。', 'error'); return; }
+    if (nSel && !nSel.value) { notice('大事紀請也選性質（好事、壓力事件或兩者都有）。', 'error'); return; }
+    btn.disabled = true;
+    try { if (await rejudgeEntry(e.id, mSel.value, nSel ? nSel.value : undefined)) { renderJournal(); notice('已補算程式當時的判斷。', 'ok'); } }
+    catch (err) { notice(explainError(err), 'error'); btn.disabled = false; }
+  };
   return el('div', { class: `card journal-entry ${e.type}${overdue(e) ? ' overdue' : ''}` },
     el('div', { class: 'journal-entry-head' },
       el('span', { class: `journal-type ${e.type}`, text: isTrack ? '問事追蹤' : '大事紀' }),
       e.category && el('span', { class: 'journal-cat', text: e.category }),
+      e.nature && el('span', { class: `journal-cat nature-${e.nature}`, text: e.nature }),
+      e.matter && el('span', { class: 'journal-cat', text: `事項：${MATTER_NAME[e.matter]}` }),
       el('span', { class: 'journal-date', text: isTrack ? `記錄 ${e.created_at.slice(0, 10)}・預計 ${e.period_from ? `${e.period_from}～${e.period_to}` : '未設定'}` : e.date }),
       overdue(e) && el('span', { class: 'journal-due', text: '⏰ 已過預計時間，請回填' }),
       isTrack && e.result && e.result !== '還在觀察' && el('span', { class: `journal-result r-${e.result}`, text: e.result }),
       el('button', { type: 'button', class: 'linkish', text: '刪除', onclick: del })),
     el('p', { class: 'journal-title', text: e.title }),
     e.conclusion && el('p', { class: 'journal-conclusion' }, el('b', { text: '當時的推論：' }), e.conclusion),
+    e.judge ? el('p', { class: 'hint journal-judge', text: judgeText(e.judge) })
+      : el('div', { class: 'journal-fill journal-rejudge' }, el('span', { text: '回測：' }), mSel, nSel,
+        el('button', { type: 'button', class: 'btn small', text: '補算程式判斷', onclick: (ev) => judgeNow(ev.currentTarget) })),
     el('details', { class: 'journal-basis-wrap' }, el('summary', { text: `當時的依據（${e.basis.length} 條${e.source && e.source !== '手動' ? `，來自${e.source}` : ''}）` }), basisView(e.basis)),
     e.snapshot && el('details', { class: 'journal-basis-wrap' }, el('summary', { text: `當時的${e.source === '對話' ? '回答' : '解讀'}原文（${e.snapshot.length} 字）` }),
       el('button', { type: 'button', class: 'linkish', text: '複製全文', onclick: () => navigator.clipboard.writeText(e.snapshot).then(() => notice('已複製。', 'ok'), () => notice('複製失敗，請手動選取。', 'error')) }),
@@ -2677,6 +2810,15 @@ function renderJournal() {
   const mine = loadJournal().filter((e) => e.profile_id === owner.id)
     .sort((a, b) => (b.type === 'track' ? b.created_at.slice(0, 7) : b.date).localeCompare(a.type === 'track' ? a.created_at.slice(0, 7) : a.date) || b.created_at.localeCompare(a.created_at));
   const due = mine.filter(overdue).length;
+  const dueAll = loadJournal().filter(overdue).length;
+  const missing = mine.filter((e) => !e.judge && entryMatter(e) && (e.type === 'track' || e.nature));
+  const noNature = mine.filter((e) => e.type === 'event' && !e.nature).length;
+  const judgeAll = async (btn) => {
+    btn.disabled = true;
+    let ok = 0;
+    for (const e of missing) { try { if (await rejudgeEntry(e.id, entryMatter(e))) ok += 1; } catch { /* 單筆失敗略過，下次再補 */ } }
+    renderJournal(); notice(`已補算 ${ok} 筆的程式判斷${ok < missing.length ? `，${missing.length - ok} 筆失敗，可以再按一次` : ''}。`, ok ? 'ok' : 'error');
+  };
   append(area,
     el('div', { class: 'journal-bar' },
       el('h3', { text: `${owner.name} 的驗證日誌` }),
@@ -2685,6 +2827,10 @@ function renderJournal() {
       el('button', { type: 'button', class: 'btn small', text: '＋問事追蹤', onclick: () => openJournalDialog('track') }),
       el('button', { type: 'button', class: 'btn small', text: '📊 統計（所有個案）', onclick: () => { state.journalView = 'stats'; renderJournal(); } })),
     due > 0 && el('p', { class: 'notice error', text: `有 ${due} 筆追蹤已過預計時間，還沒回填結果。` }),
+    dueAll > due && el('p', { class: 'hint', text: `所有個案合計有 ${dueAll} 筆追蹤待回填（其他人的在各自的日誌裡）。` }),
+    (missing.length > 0 || noNature > 0) && el('p', { class: 'hint journal-rejudge-all' },
+      missing.length > 0 && el('button', { type: 'button', class: 'btn small', text: `補算全部（${missing.length} 筆）`, onclick: (ev) => judgeAll(ev.currentTarget) }),
+      `${missing.length ? ` 有 ${missing.length} 筆還沒算程式當時的判斷（依類別自動帶事項）。` : ''}${noNature ? ` 有 ${noNature} 筆大事紀還沒選性質，請在各筆下方選好再補算。` : ''}`),
     el('p', { class: 'hint', text: '日誌只存在這個瀏覽器；換電腦或清除瀏覽器資料前，請在出生資料按「匯出備份」（名單與日誌一起備份）。' }),
     mine.length ? mine.map(journalEntryCard) : el('p', { class: 'empty', text: '還沒有記錄。可以按上面的按鈕新增，或在解讀、對話的回答下方按「＋加入驗證日誌追蹤」。' }));
 }
@@ -2746,6 +2892,66 @@ function journalCsv(rows) {
   document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+// ------------------------------------------------------------------ 程式判斷回測（使用者 2026-12-17：只看紫微；同一種比對累積 20 件以上才提修改）
+const BACKTEST_MIN = 20;
+function backtest(entries) {
+  const withJ = entries.filter((e) => e.judge);
+  const lv = () => ({ 強: 0, 中: 0, 弱: 0, 無: 0 });
+  const month = (xs, flag, chance) => {
+    const ms = xs.filter((e) => e.judge.month);
+    const hit = ms.filter((e) => e.judge.month[flag]).length;
+    const ch = ms.length ? ms.reduce((t, e) => t + e.judge.month[chance], 0) / ms.length : null;
+    return { n: ms.length, hit, rate: ms.length ? hit / ms.length : null, chance: ch, items: ms };
+  };
+  const bad = withJ.filter((e) => e.type === 'event' && (e.nature === '壓力事件' || e.nature === '兩者都有'));
+  const good = withJ.filter((e) => e.type === 'event' && (e.nature === '好事' || e.nature === '兩者都有'));
+  const badYear = lv(), goodYear = lv();
+  for (const e of bad) badYear[e.judge.year.level.壓力 || '無'] += 1;
+  for (const e of good) goodYear[e.judge.year.level.推力 || '無'] += 1;
+  const tracks = withJ.filter((e) => e.type === 'track' && e.result && e.result !== '還在觀察');
+  const byLevel = {};
+  for (const e of tracks) {
+    const k = e.judge.year.level.壓力 || '無';
+    const r = (byLevel[k] ||= { n: 0, hit: 0 });
+    r.n += 1; if (e.result === '準' || e.result === '部分準') r.hit += 1;
+  }
+  return { total: withJ.length, bad, good, badYear, goodYear, badMonth: month(bad, 'is_bad_top', 'chance_bad'),
+    goodMonth: month(good, 'is_good_top', 'chance_good'), tracks, byLevel };
+}
+
+function backtestView(all) {
+  const b = backtest(all);
+  const pct = (x) => (x == null ? '—' : `${Math.round(x * 100)}%`);
+  const few = (n) => (n < BACKTEST_MIN ? `（${n} 件，未滿 ${BACKTEST_MIN} 件只供參考）` : `（${n} 件）`);
+  const levelRow = (title, counts, n) => el('tr', {}, el('td', { text: title }),
+    ...['強', '中', '弱', '無'].map((k) => el('td', { text: `${counts[k]}${n ? `（${pct(counts[k] / n)}）` : ''}` })));
+  const monthRow = (title, m) => el('tr', { class: m.n < BACKTEST_MIN ? 'few' : '' }, el('td', { text: title }), el('td', { text: m.n }),
+    el('td', { text: `${m.hit}（${pct(m.rate)}）` }), el('td', { text: pct(m.chance) }),
+    el('td', { class: m.rate == null || m.chance == null ? '' : m.rate >= m.chance * 1.5 ? 'good' : m.rate <= m.chance ? 'bad' : '', text: m.rate == null ? '—' : m.rate > m.chance ? '高於隨機' : '沒有高於隨機' }));
+  return el('div', { class: 'card backtest' },
+    el('h3', { text: '🎯 程式判斷回測（紫微）' }),
+    el('p', { class: 'hint', text: `比對記錄時存下的「程式當時的判斷」和實際發生的事：壓力事件看壓力、好事看推力（兩者都有的兩邊都算）。同一種比對累積 ${BACKTEST_MIN} 件以上，才會考慮修改規則；統計不會自動改規則。目前有程式判斷的記錄 ${b.total} 筆。` }),
+    b.total === 0 ? el('p', { class: 'empty', text: '還沒有可以回測的記錄。新增大事紀時選「事項」和「性質」，或在個案日誌按「補算全部」。' }) : [
+      el('h4', { text: '那一年的強弱' }),
+      el('table', { class: 'stat-table' },
+        el('thead', {}, el('tr', {}, ['', '強', '中', '弱', '無'].map((h) => el('th', { text: h })))),
+        el('tbody', {}, levelRow(`壓力事件 → 那一年的壓力${few(b.bad.length)}`, b.badYear, b.bad.length),
+          levelRow(`好事 → 那一年的推力${few(b.good.length)}`, b.goodYear, b.good.length))),
+      el('p', { class: 'hint', text: '程式判斷有用的話，壓力事件應該多落在壓力「強」的年份，好事多落在推力「強」的年份。對照基準：1000 張合成盤裡，壓力、推力判「強」的約四分之一。' }),
+      el('h4', { text: '月份命中率（事件要填到月）' }),
+      el('table', { class: 'stat-table' },
+        el('thead', {}, el('tr', {}, ['比對', '件數', '命中', '隨機猜中約', '判讀'].map((h) => el('th', { text: h })))),
+        el('tbody', {}, monthRow('壓力事件落在「最該注意」的月份', b.badMonth), monthRow('好事落在「最有利」的月份', b.goodMonth))),
+      el('p', { class: 'hint', text: '「隨機猜中約」是被列為重點的月份佔全年日數的比例（同分沒列出的月份也算）；命中率要明顯高於它（綠色＝1.5 倍以上），月份判斷才算有用。' }),
+      el('h4', { text: '問事追蹤：那一年壓力強弱 vs 準不準' }),
+      b.tracks.length === 0 ? el('p', { class: 'hint', text: '還沒有回填結果、又有程式判斷的追蹤。' })
+        : el('table', { class: 'stat-table' },
+          el('thead', {}, el('tr', {}, ['壓力', '已回填', '準＋部分準'].map((h) => el('th', { text: h })))),
+          el('tbody', {}, ['強', '中', '弱', '無'].filter((k) => b.byLevel[k]).map((k) => el('tr', {},
+            el('td', { text: k }), el('td', { text: b.byLevel[k].n }), el('td', { text: `${b.byLevel[k].hit}（${pct(b.byLevel[k].hit / b.byLevel[k].n)}）` }))))),
+    ]);
+}
+
 function renderJournalStats(area) {
   state.journalStatsFilter ??= { kind: 'all', category: '', system: 'all' };
   const flt = state.journalStatsFilter;
@@ -2777,6 +2983,7 @@ function renderJournalStats(area) {
       [['個案', new Set(all.map((e) => e.profile_id || e.profile)).size], ['大事紀', all.filter((e) => e.type === 'event').length], ['問事追蹤', tracks.length],
         ['已回填', filled.length], ['準＋部分準', filled.length ? `${hits}（${pct(hits / filled.length)}）` : '—']]
         .map(([k, v]) => el('div', { class: 'stat-box' }, el('b', { text: String(v) }), el('span', { text: k })))),
+    backtestView(all),
     el('p', { class: 'hint', text: `引動類型由程式從每筆記錄的依據快照歸納（流年命宮、流年四化、大限與大限四化、健康提醒、八字流年與大運十神）。同一筆記錄可能同時算進好幾個類型。次數少於 ${STAT_MIN} 次的只供參考，多半是巧合。統計只給你參考，不會自動修改規則。` }),
     rows.length === 0 ? el('p', { class: 'empty', text: '還沒有可以統計的記錄。持續記大事紀、回填問事追蹤，累積多了這裡就會出現。' })
       : el('div', { class: 'stat-table-wrap' }, el('table', { class: 'stat-table' },
@@ -2795,6 +3002,7 @@ function renderJournalStats(area) {
 
 function init() {
   if (MOCK) notice('mock 模式：使用 web/mock-data.js 的假資料，不會呼叫後端。', 'ok');
+  journalBadge();
   loadPillarOrder();
   loadAiStatus();
   loadSchools();
