@@ -225,6 +225,26 @@
             <input type="checkbox" id="brief-check"> 只看時段變化</label>
         </div>
         <input name="focus" autocomplete="off" placeholder="想問的重點（可留空），例：今年換工作合適嗎？">
+        <!-- 問題模式（紫微，使用者 2026-12-17）：有填問題時只回答這件事；問題類型空＝程式自動判斷 -->
+        <div class="question-mode" id="question-mode" hidden>
+          <label title="只回答這個問題：結論、可能發生的事（附月份）、起因、最該注意的一件事；取消勾選就是完整解讀">
+            <input type="checkbox" id="question-check" checked> 只回答這個問題</label>
+          <label>問題類型
+            <select id="matter-select">
+              <option value="">自動判斷</option>
+              <optgroup label="個人" data-kind="person">
+                <option value="work">工作</option><option value="startup">創業合夥</option><option value="love">感情</option>
+                <option value="money">錢財</option><option value="house">房子</option><option value="docs">文書申請</option>
+                <option value="study">考試學業</option><option value="health">健康</option><option value="travel">出外</option>
+                <option value="people">人際</option><option value="parents">父母長輩</option><option value="kids">子女</option>
+              </optgroup>
+              <optgroup label="公司" data-kind="company">
+                <option value="ops">營運</option><option value="finance">財務</option><option value="bank">銀行與文書</option>
+                <option value="plant">廠房與資產</option><option value="partner">合作與客戶</option><option value="staff">員工</option>
+                <option value="market">市場與展店</option>
+              </optgroup>
+            </select></label>
+        </div>
         <!-- 現況背景（使用者 2026-12-11 選 A）：選填、預設不帶；大事紀不送 AI -->
         <div class="situation" data-situation id="reading-situation">
           <label class="situation-toggle"><input type="checkbox" data-situation-use> 帶入現況背景（選填）</label>

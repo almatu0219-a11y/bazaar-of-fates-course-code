@@ -53,7 +53,8 @@ class Reading(BaseModel):
     usage: dict[str, int] = Field(default_factory=dict)      # input/output/cache_read tokens
     warnings: list[str] = Field(default_factory=list)
     health: list[dict[str, Any]] = Field(default_factory=list)   # 紫微健康提醒（程式依自訂健康表判定，不靠 AI）
-    timing: list[dict[str, Any]] = Field(default_factory=list)   # 紫微時機挑選（擇日精簡版，程式判定，不靠 AI；2026-12-16）
+    timing: list[dict[str, Any]] = Field(default_factory=list)
+    question: dict[str, Any] = Field(default_factory=dict)       # 問題模式（紫微）：程式判斷的事項、主宮、一起看的宮、時間（2026-12-17）   # 紫微時機挑選（擇日精簡版，程式判定，不靠 AI；2026-12-16）
     period: str = ""                                          # 指定時段解讀才有：2027-03 或 2027-03-15（國曆）
     period_text: str = ""                                     # 給人看的時段，例如「國曆 2027/03/15」
     topic: str = ""                                           # 主題解讀才有：career／wealth／love／people／health／study
@@ -447,9 +448,31 @@ def with_situation(r: Reading, situation: str | None) -> Reading:
     return r
 
 
+def _question(system: str, birth: BirthInput, focus: str | None, topic: str | None, question_mode: bool, matter: str | None):
+    """問題模式（紫微，2026-12-17）：要走 → (Matter, None)；判斷不出事項 → (None, 提示)；不走 → (None, None)。"""
+    if not (question_mode and system == "ziwei" and not topic and (focus or "").strip() and birth.kind in (None, "person", "company")):
+        return None, None
+    from fortune.reading.question_reading import UNKNOWN_NOTE, classify
+    m = classify(focus, birth.kind or "person", matter)
+    return (m, None) if m else (None, UNKNOWN_NOTE)
+
+
+def _note(r: Reading, note: str | None) -> Reading:
+    if note:
+        r.warnings = [note] + list(r.warnings)
+    return r
+
+
 def make_reading(system: str, birth: BirthInput, *, focus: str | None = None, today: date | None = None, school=None,
                  period: str | None = None, situation: str | None = None, topic: str | None = None,
-                 brief: bool = False) -> tuple[Reading, ChartData]:
+                 brief: bool = False, question_mode: bool = False, matter: str | None = None) -> tuple[Reading, ChartData]:
+    m, note = _question(system, birth, focus, topic, question_mode, matter)
+    if m:                                                     # 問題模式：只回答這件事（fortune/reading/question_reading.py）
+        from fortune.reading.question_reading import make as make_question
+        return make_question(birth, focus, m, period=period, today=today, school=school, situation=situation)
+    if note:
+        r, c = make_reading(system, birth, focus=focus, today=today, school=school, period=period, situation=situation)
+        return _note(r, note), c
     if topic:                                                 # 主題解讀（只寫一個主題）：fortune/reading/topic_reading.py
         from fortune.reading.topic_reading import make_topic_reading
         return make_topic_reading(system, birth, topic, period=period, focus=focus, today=today, school=school, situation=situation, brief=brief)
@@ -467,8 +490,18 @@ def make_reading(system: str, birth: BirthInput, *, focus: str | None = None, to
 
 def stream_reading(system: str, birth: BirthInput, *, focus: str | None = None, today: date | None = None, school=None,
                    provider=None, period: str | None = None, situation: str | None = None,
-                   topic: str | None = None, brief: bool = False) -> Iterator[str | tuple[Reading, ChartData]]:
+                   topic: str | None = None, brief: bool = False, question_mode: bool = False,
+                   matter: str | None = None) -> Iterator[str | tuple[Reading, ChartData]]:
     """逐字 yield 文字；最後 yield (Reading, ChartData)。provider：自帶金鑰時明確傳入（串流跨執行緒，不能靠 contextvar）。"""
+    m, note = _question(system, birth, focus, topic, question_mode, matter)
+    if m:
+        from fortune.reading.question_reading import stream as stream_question
+        yield from stream_question(birth, focus, m, period=period, today=today, school=school, provider=provider, situation=situation)
+        return
+    if note:
+        for item in stream_reading(system, birth, focus=focus, today=today, school=school, provider=provider, period=period, situation=situation):
+            yield (_note(item[0], note), item[1]) if isinstance(item, tuple) else item
+        return
     if topic:
         from fortune.reading.topic_reading import stream_topic_reading
         yield from stream_topic_reading(system, birth, topic, period=period, focus=focus, today=today, school=school, provider=provider,

@@ -53,8 +53,9 @@ def _sort(rows: list[tuple[str, list[str], list[str]]]) -> str:
     return "｜".join(parts)
 
 
-def month_facts(c, months: dict[int, list[int]], start: date, end: date, rules, tz, Fact) -> list:
-    """逐月：months＝{流年: [農曆月]}，只看和 start–end 重疊的日期段（流月天干在節氣換干時分段）。"""
+def month_facts(c, months: dict[int, list[int]], start: date, end: date, rules, tz, Fact, purposes=None) -> list:
+    """逐月：months＝{流年: [農曆月]}，只看和 start–end 重疊的日期段（流月天干在節氣換干時分段）。
+    purposes：[(id 尾碼, 用途名, 宮名組)]，預設三種用途；問題模式傳問題對應的宮。"""
     from fortune.chart import ziwei_liuyue_segments
     segs = []                                      # (年, 起, 訖, 天干)
     for y, ns in months.items():
@@ -73,14 +74,14 @@ def month_facts(c, months: dict[int, list[int]], start: date, end: date, rules, 
             merged.append((y, a, e, stem))
     segs = merged
     out = []
-    for key, title, targets in PURPOSES:
+    for key, title, targets in purposes or PURPOSES:
         rows = [(f"國曆 {a:%Y/%m/%d}–{e:%m/%d}（{stem}干）", *judge(c, stem, y, rules.sihua_variant, targets)) for y, a, e, stem in segs]
         out.append(Fact(id=f"ziwei.shiji.month.{key}", group="時機挑選", label=f"逐月時機・{title}（{'、'.join(targets)}）",
                         value=_sort(rows), note="依流月天干四化飛入流年宮位判定；同一個農曆月若在節氣換干，分段列出", how=HOW))
     return out
 
 
-def day_facts(c, days: list[date], rules, Fact) -> list:
+def day_facts(c, days: list[date], rules, Fact, purposes=None) -> list:
     """逐日（擇日精簡版）：每天的流日天干四化對三種用途。"""
     from fortune.bazi import engine as E
     from fortune.chart import ziwei_month_of
@@ -93,7 +94,7 @@ def day_facts(c, days: list[date], rules, Fact) -> list:
         dp = E.day_pillar_of(datetime.combine(d, datetime.min.time()))
         ly, _ = ziwei_month_of(d, rules.leap_month)
         info.append((d, dp.gz, dp.stem, ly))
-    for key, title, targets in PURPOSES:
+    for key, title, targets in purposes or PURPOSES:
         rows = [(f"{d:%m/%d}（{gz}日）", *judge(c, stem, ly, rules.sihua_variant, targets)) for d, gz, stem, ly in info]
         out.append(Fact(id=f"ziwei.shiji.day.{key}", group="時機挑選", label=f"逐日時機・{title}（{'、'.join(targets)}）",
                         value=_sort(rows), note=f"{days[0]:%Y/%m/%d}–{days[-1]:%m/%d} 依流日天干四化飛入流年宮位判定（擇日精簡版，只看四化，不看時辰與個人沖煞）",

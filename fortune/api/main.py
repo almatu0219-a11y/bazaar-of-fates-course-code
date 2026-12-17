@@ -197,6 +197,8 @@ class ReadingRequest(SchoolMixin):
     situation: str | None = Field(default=None, max_length=2000)   # 現況背景（選填，命主自述；不是盤面事實，不當依據）
     brief: bool = False                                          # 主題解讀「只看時段變化」：不寫天生底子與大環境（2026-12-13）
     topic: str | None = None                                     # 主題解讀：career／wealth／love／people／health／study（只寫一個主題；八字、紫微個人盤）
+    question_mode: bool = False                                  # 問題模式（紫微，2026-12-17）：有填問題時只回答這件事
+    matter: str | None = None                                    # 問題模式的事項（手動選；空＝程式自動判斷）
 
 
 class SynastryRequest(SchoolMixin):
@@ -354,7 +356,7 @@ def api_reading(req: ReadingRequest, request: Request):
         return r
     try:
         with _LLMCtx(req.llm):
-            reading, _chart = make_reading(req.system, req.birth, focus=req.focus, school=_school(req), period=req.period, situation=req.situation, topic=req.topic, brief=req.brief)
+            reading, _chart = make_reading(req.system, req.birth, focus=req.focus, school=_school(req), period=req.period, situation=req.situation, topic=req.topic, brief=req.brief, question_mode=req.question_mode, matter=req.matter)
     except AIFailed as e:
         return _ai_failed(request, e)
     except HecanNeedsTime as e:                   # 八字＋紫微合參沒有時辰：退回這次額度，請改用單獨解八字
@@ -390,7 +392,7 @@ def api_reading_stream(req: ReadingRequest, request: Request):
 
     def gen() -> Iterator[str]:
         try:
-            for item in stream_reading(req.system, req.birth, focus=req.focus, school=school, provider=provider, period=req.period, situation=req.situation, topic=req.topic, brief=req.brief):
+            for item in stream_reading(req.system, req.birth, focus=req.focus, school=school, provider=provider, period=req.period, situation=req.situation, topic=req.topic, brief=req.brief, question_mode=req.question_mode, matter=req.matter):
                 if isinstance(item, tuple):
                     reading, _chart = item
                     _charge(reading, "reading_stream")

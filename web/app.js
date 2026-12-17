@@ -1487,6 +1487,8 @@ function renderReading(reading) {
       conclusion: firstSentence(((reading.sections || [])[0] || {}).parts ? (((reading.sections[0].parts || []).find((x) => x.key === 'hecan') || {}).text) : ((reading.sections || [])[0] || {}).text),
       basis: resolveBasis((reading.sections || []).flatMap((s) => s.evidence || []), charts), source: '解盤', snapshot: readingSnapshot(reading) })),
     readingWarnings(reading),
+    reading.question && reading.question.name && el('p', { class: 'hint question-judged',
+      text: `程式判斷：你問的是「${reading.question.name}」，主要看${reading.question.main}（一起看${(reading.question.related || []).join('、')}）；時間：${reading.question.when}。判斷錯了可以在「問題類型」手動選，再問一次。` }),
     timingBlock(reading.timing),
     sectionCards(reading.sections, charts, deepenFor(reading)),
     healthBlock(reading.health),
@@ -1611,6 +1613,11 @@ function updatePeriodRow() {
   const ok = TOPIC_SYSTEMS.includes(sys);
   const m = ok ? mode.value : '';
   $('#brief-label').hidden = !ok || !topicSel.value || m === 'daxian';   // 只看時段變化：主題解讀才有（大限另有寫法）
+  // 問題模式：紫微、沒選主題、不是指定大限才有；問題類型只顯示個人或公司那一組
+  $('#question-mode').hidden = sys !== 'ziwei' || Boolean(topicSel.value) || m === 'daxian';
+  const kindNow = isCompany($('#birth-form')) ? 'company' : 'person';
+  for (const g of $('#matter-select').querySelectorAll('optgroup')) { g.hidden = g.dataset.kind !== kindNow; g.disabled = g.hidden; }
+  if ($('#matter-select').selectedOptions[0] && $('#matter-select').selectedOptions[0].disabled) $('#matter-select').value = '';
   dxSel.hidden = m !== 'daxian';
   input.hidden = !m || m === 'daxian';
   $('#period-span').hidden = m !== 'span';
@@ -1672,6 +1679,10 @@ async function requestReading(focus) {
   const topic = TOPIC_SYSTEMS.includes(state.readingSystem) ? $('#topic-select').value : '';
   if (topic) body.topic = topic;
   if (topic && !$('#brief-label').hidden && $('#brief-check').checked) body.brief = true;
+  if (focus && !$('#question-mode').hidden && $('#question-check').checked) {      // 問題模式（紫微，2026-12-17）
+    body.question_mode = true;
+    if ($('#matter-select').value) body.matter = $('#matter-select').value;
+  }
   const situation = situationFor('#reading-situation', birth);
   if (situation) body.situation = situation;
   state.readingFocus = focus || '';

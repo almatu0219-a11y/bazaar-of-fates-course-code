@@ -1083,3 +1083,6 @@ input:focus, select:focus { outline: none; border-color: var(--gold); box-shadow
 .timing .timing-good b { color: #2e7d32; }
 .timing .timing-mixed b { color: #b26a00; }
 .timing .timing-bad b { color: var(--cinnabar); }
+/* 問題模式（紫微，2026-12-17） */
+.question-mode { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin: 6px 0; font-size: .95em; }
+.question-mode select { margin-left: 4px; }
