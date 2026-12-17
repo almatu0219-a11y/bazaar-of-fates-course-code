@@ -212,7 +212,7 @@ QUESTION_MODE_RULE = (
     "壓力、推力各自的強弱照寫，不可自己改；壓力和推力同時存在，兩邊都要讓命主知道，不互相抵銷。"
     "標「天生傾向」的是本來的個性或底子，不是這段時間的起因。\n"
     "- 「可能發生的事」要從「可能的樣子」（在 ziwei.question.主因、ziwei.question.月份事件 兩條事實裡）挑情境來寫，"
-    "可以依盤上的星改寫得更貼切，但不可換成那裡沒有的事件類型；寫到要避開的月份時，依那個月是化忌入還是沖主宮用對應那一句；有利的月份是化祿入主宮時用化祿那一句。\n"
+    "可以依盤上的星改寫得更貼切，但不可換成那裡沒有的事件類型；寫到要避開的月份時，依那個月是化忌入還是沖主宮用對應那一句；有利的月份依那個月是化祿、化權還是化科入主宮，用對應那一句。\n"
     "- 強弱的說法：強的可以說「最可能」「很明顯」，中的說「容易」，弱的說「有機會」「影響不大」；仍不可說保證、百分之百或一定會。\n")
 
 
@@ -326,7 +326,7 @@ def cause_fact(birth: BirthInput, period, today: date, m: Matter, school):
     seen: set[str] = set()
 
     def look(i):
-        e = EV.lookup("化忌" if i.side == "壓力" else "化祿", i.ev, m.main, m.key, company) if i.ev else None
+        e = EV.lookup(i.hua, i.ev, m.main, m.key, company) if i.ev and i.hua else None
         if not e or e in seen:
             return "；可能的樣子同上" if e else ""
         seen.add(e)
@@ -350,18 +350,19 @@ EVENT_ID = "ziwei.question.月份事件"
 
 
 def EV_month(m: Matter, company: bool):
-    """時機挑選「要避開」的月份是化忌入或沖主看宮位：這件事上可能的樣子（事件對照表）。"""
+    """時機挑選各月的原因（化忌入、沖，化祿、化權、化科入主看宮位）在這件事上可能的樣子（事件對照表）。"""
     from fortune.chart import Fact
     from fortune.ziwei import events as EV
     into, chong = (EV.lookup("化忌", x, m.main, m.key, company) for x in ("入", "沖"))
-    lu = EV.lookup("化祿", "入", m.main, m.key, company)
-    if not (into or chong or lu):
+    good = [(h, EV.lookup(h, "入", m.main, m.key, company)) for h in ("化祿", "化權", "化科")]
+    good = [(h, e) for h, e in good if e]
+    if not (into or chong or good):
         return None
     return Fact(id=EVENT_ID, group="問題主因", label=f"各月可能的樣子（{m.name}）",
                 value=(f"要避開・化忌入流年{m.main}的月份：{into}｜要避開・化忌入流年{EV.OPPOSITE[m.main]}、沖{m.main}的月份：{chong}"
-                       + (f"｜有利・化祿入流年{m.main}的月份：{lu}" if lu else "")),
-                note="對照時機挑選（問題模式）那條事實裡各月的原因寫：要避開的月份看是化忌入還是沖；有利的月份只有化祿入才套化祿那句，"
-                     "只有化權、化科的月份照星與宮位自己寫，不套這幾句", how=EV.HOW)
+                       + "".join(f"｜有利・{h}入流年{m.main}的月份：{e}" for h, e in good)),
+                note="對照時機挑選（問題模式）那條事實裡各月的原因寫：要避開的月份看是化忌入還是沖；有利的月份看是化祿、化權還是化科入主宮，"
+                     "同一個月有好幾種時挑最主要的一句、其他一句帶過", how=EV.HOW)
 
 
 # ---------------------------------------------------------------- 流程
