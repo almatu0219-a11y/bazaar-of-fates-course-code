@@ -148,3 +148,37 @@ def test_no_course_wording_in_reading():
     assert "課程示範的對照" not in P.company_rule("ziwei")
     r, _ = make_reading("ziwei", CO, focus="", today=TODAY)
     assert "課程" not in "".join(s.text for s in r.sections)
+
+
+# ---------------------------------------------------------------- 宮位 × 四化事件對照（第一批：化忌入、化忌沖）
+FORBIDDEN = ("外遇", "出軌", "小三", "正宮", "牢籠", "冷血", "外貌協會", "靈異", "毀了", "回扣", "元配", "第三者", "婚外情", "賣肝",
+             "逆來順受", "賭徒", "孤寡", "癌", "偏門", "肉慾", "官非", "酒色財氣", "缺乏擔當", "壁癌", "選錯人", "一定", "保證", "百分之百",
+             "股票", "基金", "加密", "腫瘤", "手術")
+
+
+def test_event_table_first_batch_coverage_and_wording():
+    from fortune.ziwei import events as EV, engine as Z
+    assert len(EV.EVENTS) == 24 and {k[:2] for k in EV.EVENTS} == {("化忌", "入"), ("化忌", "沖")}
+    for p in Z.PALACE_NAMES:
+        for mode in ("入", "沖"):
+            row = EV.EVENTS[("化忌", mode, p)]
+            assert row["其他"] and row["公司"]
+            for kind in ("person", "company"):                      # 主看宮位是這一宮的事項，每一件都要有情境
+                for m in Q.matters(kind):
+                    if m.main == p:
+                        assert m.key in row, (mode, p, m.key)
+            for text in row.values():
+                assert not [w for w in FORBIDDEN if w in text], (mode, p, text)
+    assert "就醫檢查" in EV.EVENTS[("化忌", "入", "疾厄宮")]["health"]
+    assert EV.lookup("化忌", "入", "父母宮", "bank", True).startswith("銀行") and EV.lookup("化祿", "入", "父母宮", "bank") is None
+    assert EV.lookup("化忌", "沖", "命宮", None, True) == EV.EVENTS[("化忌", "沖", "命宮")]["公司"]
+
+
+def test_question_reading_gets_event_scenarios():
+    r, c = make_reading("ziwei", CO, focus="2027年銀行哪個月撥款？", question_mode=True, today=TODAY)
+    month = next(f for f in c.facts if f.id == Q.EVENT_ID)
+    assert "補件" in month.value and "沖父母宮" in month.value
+    cause = next(f for f in c.facts if f.id == Q.CAUSE_ID)
+    assert "可能的樣子" in cause.value
+    sp = Q.system_prompt(Q.load_persona(), "company", Q.classify("銀行", "company"))
+    assert "ziwei.question.月份事件" in sp and "不可換成那裡沒有的事件類型" in sp

@@ -40,6 +40,7 @@ class Item:
     text: str          # 依據（術語，給查核用）
     source: str        # 從哪裡來（哪一宮、哪個人事；寫起因用）
     born: bool = False  # 天生傾向（本命四化、本命星落在本命宮）
+    ev: str = ""        # 事件對照用：化忌進主看宮位＝入、化忌沖＝沖（fortune/ziwei/events.py）
 
 
 def level(side: str, total: float) -> str:
@@ -105,12 +106,12 @@ def score(c, cur, year: int | None, main: str, variant: str = "standard") -> dic
             if b == t:
                 if h == "化忌":
                     ji_here = True
-                    add(("hua", S, s, h), Item("壓力", 3 * w, L, f"{src}{s}化忌入{here}", env, born))
+                    add(("hua", S, s, h), Item("壓力", 3 * w, L, f"{src}{s}化忌入{here}", env, born, "入"))
                 else:
                     add(("hua", S, s, h), Item("推力", (3 if h == "化祿" else 2) * w, L, f"{src}{s}{h}入{here}", env, born))
             elif b == opp and h == "化忌":
                 add(("hua", S, s, h), Item("壓力", 2 * w, L, f"{src}{s}化忌入{where(T, opp)}，沖{here}",
-                                           f"對宮{_name(life_of[T], opp)}的人事", born))
+                                           f"對宮{_name(life_of[T], opp)}的人事", born, "沖"))
         w = WEIGHT[T]
         for x, m in fly.items():
             for h, side, pts in (("化忌", "壓力", 2), ("化祿", "推力", 2)):
@@ -118,10 +119,10 @@ def score(c, cur, year: int | None, main: str, variant: str = "standard") -> dic
                     continue
                 if x == t:
                     if h == "化忌":
-                        add(("fly", x, h, t), Item("壓力", pts * w, T, f"{here}宮干自化忌", "自己的做法、心態"))
+                        add(("fly", x, h, t), Item("壓力", pts * w, T, f"{here}宮干自化忌", "自己的做法、心態", ev="入"))
                 else:
                     add(("fly", x, h, t), Item(side, pts * w, T, f"{where(T, x)}（{at[x].stem}干）飛{h[-1]}入{here}",
-                                                f"{_name(life_of[T], x)}的人事"))
+                                                f"{_name(life_of[T], x)}的人事", ev="入" if h == "化忌" else ""))
         for s in sha_here:
             add(("sha", "本命", s), Item("壓力", 1 * w, T, f"本命{s}在{here}", f"{s}：衝突、拖延或破耗"))
         for S in ("大限", "流年"):

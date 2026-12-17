@@ -211,6 +211,8 @@ QUESTION_MODE_RULE = (
     "- 主因和強弱由程式算好，在「程式判斷的主因」那條事實（ziwei.question.主因）：起因段只寫它列的主因，不可換成別的、也不可把其他飛入來源並列；"
     "壓力、推力各自的強弱照寫，不可自己改；壓力和推力同時存在，兩邊都要讓命主知道，不互相抵銷。"
     "標「天生傾向」的是本來的個性或底子，不是這段時間的起因。\n"
+    "- 「可能發生的事」要從「可能的樣子」（在 ziwei.question.主因、ziwei.question.月份事件 兩條事實裡）挑情境來寫，"
+    "可以依盤上的星改寫得更貼切，但不可換成那裡沒有的事件類型；寫到要避開的月份時，依那個月是化忌入還是沖主宮，用對應那一句。\n"
     "- 強弱的說法：強的可以說「最可能」「很明顯」，中的說「容易」，弱的說「有機會」「影響不大」；仍不可說保證、百分之百或一定會。\n")
 
 
@@ -316,9 +318,20 @@ def cause_fact(birth: BirthInput, period, today: date, m: Matter, school):
         cur = c.current_daxian(daxian_age(birth.birth_date, ref, school)) if "gender" not in c.missing else None
         r = CZ.score(c, cur, year, m.main, school.ziwei.sihua_variant)
     except Exception:                                    # 主因算不出來時照舊（AI 照規則自己整理），不讓整篇失敗
-        return None, None
+        return [], None
     lv = r["level"]
-    main = "；".join(f"{i.text}（從哪裡來：{i.source}）" for i in r["causes"]) or "沒有明顯的壓力來源"
+    from fortune.ziwei import events as EV
+    company = birth.is_company
+
+    seen: set[str] = set()
+
+    def look(i):
+        e = EV.lookup("化忌", i.ev, m.main, m.key, company) if i.ev else None
+        if not e or e in seen:
+            return "；可能的樣子同上" if e else ""
+        seen.add(e)
+        return f"；可能的樣子：{e}"
+    main = "；".join(f"{i.text}（從哪裡來：{i.source}{look(i)}）" for i in r["causes"]) or "沒有明顯的壓力來源"
     push = "；".join(f"{i.text}（從哪裡來：{i.source}）" for i in r["push"]) or "沒有明顯的推力"
     others = [i for i in r["items"] if i not in r["causes"] and i not in r["push"]][:6]
     note = ("其他因素（分數由高到低）：" + "；".join(f"{i.side}・{i.text}" + ("（天生傾向）" if i.born else "") for i in others)
@@ -326,10 +339,26 @@ def cause_fact(birth: BirthInput, period, today: date, m: Matter, school):
     fact = Fact(id=CAUSE_ID, group="問題主因", label=f"程式判斷的主因（{m.name}，看 {year} 流年{m.main}）",
                 value=f"主因：{main}；壓力{lv['壓力']}（{r['total']['壓力']:g} 分）。推力：{push}；推力{lv['推力']}（{r['total']['推力']:g} 分）",
                 note=note, how=CZ.HOW)
+    month = EV_month(m, company)
     info = {"cause": [{"text": i.text, "source": i.source} for i in r["causes"]],
             "push": [{"text": i.text, "source": i.source} for i in r["push"]],
             "level": lv, "score": r["total"], "year": year}
-    return fact, info
+    return [fact] + ([month] if month else []), info
+
+
+EVENT_ID = "ziwei.question.月份事件"
+
+
+def EV_month(m: Matter, company: bool):
+    """時機挑選「要避開」的月份是化忌入或沖主看宮位：這件事上可能的樣子（事件對照表）。"""
+    from fortune.chart import Fact
+    from fortune.ziwei import events as EV
+    into, chong = (EV.lookup("化忌", x, m.main, m.key, company) for x in ("入", "沖"))
+    if not (into or chong):
+        return None
+    return Fact(id=EVENT_ID, group="問題主因", label=f"要避開的月份可能的樣子（{m.name}）",
+                value=f"化忌入流年{m.main}的月份：{into}｜化忌入流年{EV.OPPOSITE[m.main]}、沖{m.main}的月份：{chong}",
+                note="對照時機挑選（問題模式）那條事實裡「要避開」各月的原因寫；有利的月份不套這兩句", how=EV.HOW)
 
 
 # ---------------------------------------------------------------- 流程
@@ -355,8 +384,8 @@ def _prepare(birth: BirthInput, focus: str, m: Matter, period_s: str | None, tod
     chart = chart.model_copy(update={"facts": chart.facts + _timing(birth, chart, period, m, school)})
     chart = slim(chart, m)
     cf, info = cause_fact(birth, period, today, m, school)
-    if cf is not None:
-        chart = chart.model_copy(update={"facts": chart.facts + [cf]})
+    if cf:
+        chart = chart.model_copy(update={"facts": chart.facts + cf})
     S = palace_set(m)
     cards = [c for c in select_cards(chart, limit=12) if not c.id.startswith(("gong.", "qiye.gong.")) or any(p in (c.name + " ".join(c.keywords)) for p in S)]
     persona = load_persona()
