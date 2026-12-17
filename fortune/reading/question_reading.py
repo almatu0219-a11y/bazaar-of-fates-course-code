@@ -171,7 +171,7 @@ def _timing(birth: BirthInput, chart: ChartData, period, m: Matter, school) -> l
     from fortune.ziwei import engine as Z, shiji as SJ
     zc = Z.cast(birth, school=school)
     tz = birth.tz or timezone(timedelta(hours=8))
-    purpose = [("問題", f"{m.name}（問題模式）", (m.main,))]
+    purpose = [("問題", f"{m.name}（問題模式）", (m.main,), m.key)]
     if period.span and period.days > 31:
         months, start, end = _ziwei_months(period, school.ziwei.leap_month), period.start, period.end
     elif period.year:
@@ -179,7 +179,8 @@ def _timing(birth: BirthInput, chart: ChartData, period, m: Matter, school) -> l
         months, start, end = {y: list(range(1, 13))}, date(1900, 1, 1), date(2200, 1, 1)
     else:
         months, start, end = _ziwei_months(period, school.ziwei.leap_month), period.start, period.end
-    out = SJ.month_facts(zc, months, max(start, birth.birth_date), end, school.ziwei, tz, Fact, purpose)
+    out = SJ.month_facts(zc, months, max(start, birth.birth_date), end, school.ziwei, tz, Fact, purpose,
+                         cur_of=SJ.cur_fn(birth, school), company=birth.is_company)
     if not period.year and (period.daily or not period.span):
         out += SJ.day_facts(zc, [d for d in period.each_day() if d >= birth.birth_date], school.ziwei, Fact, purpose)
     return out
@@ -194,7 +195,8 @@ JOB = {
               "每件都寫大概的月份（照月份定位；沒有集中的月份就寫「整年都有影響」）和強弱（照程式判斷的主因那條事實）",
     "cause": "這件事主要是怎麼引起的：只寫「程式判斷的主因」那條事實裡的主因（一條或兩條），講清楚是哪個人事或哪個領域引起的、怎麼牽動到這件事；"
              "推力也在那條事實裡，可以一句帶過；依據一定要列 ziwei.question.主因",
-    "watch": "只講一件最該注意的事，要具體到做什麼、什麼時候（例如「3 月和 8 月簽約前把條件寫清楚」），不可列一串注意事項",
+    "watch": "只講一件最該注意的事，要具體到做什麼、什麼時候（例如「3 月和 8 月簽約前把條件寫清楚」），不可列一串注意事項；"
+             "時間用「最該注意與最有利的月份」（ziwei.shiji.focus.問題）裡最該注意的月份，依據要列它",
 }
 
 

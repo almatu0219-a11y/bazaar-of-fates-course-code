@@ -183,3 +183,54 @@ def test_question_reading_gets_event_scenarios():
     assert "可能的樣子" in cause.value
     sp = Q.system_prompt(Q.load_persona(), "company", Q.classify("銀行", "company"))
     assert "ziwei.question.月份事件" in sp and "不可換成那裡沒有的事件類型" in sp
+
+
+# ---------------------------------------------------------------- 月份輕重（使用者 2026-12-17：疊忌、流月羊陀、流月命宮都算；全部套用；宮名照流年）
+def test_month_levels_and_score_parts():
+    from fortune.chart import daxian_age
+    from fortune.school import resolve
+    from fortune.ziwei import engine as Z, shiji as SJ
+    assert SJ.MONTH_LEVELS == {"壓力": (5.0, 3.0), "推力": (4.0, 3.0)}
+    assert [SJ.month_level("壓力", x) for x in (5, 4, 3, 2)] == ["強", "中", "中", "弱"]
+    assert [SJ.month_level("推力", x) for x in (4, 3, 2)] == ["強", "中", "弱"]
+    s = resolve()
+    c = Z.cast(CO, school=s, today=date(2027, 7, 1))
+    cur = c.current_daxian(daxian_age(CO.birth_date, date(2027, 7, 1), s))
+    seen = set()
+    for stem in Z.STEMS:
+        for n in range(1, 13):
+          for T in Z.PALACE_NAMES:
+            neg, pos, wn, wp, en, ep = SJ.month_score(c, stem, 2027, {n}, (T,), cur, s.ziwei)
+            pts = {"沖": 2, "疊": 2, "化忌入": 3, "流月擎羊": 1, "流月陀羅": 1, "流月命宮": 1}   # 「沖」的理由也含「化忌入」，先比對
+            assert neg == sum(next(v for k, v in pts.items() if k in w) for w in wn)
+            assert (en is None) == (not any("化忌" in w and "疊" not in w for w in wn))
+            seen |= {next(k for k in pts if k in w) for w in wn}
+    assert {"化忌入", "沖", "疊", "流月命宮"} <= seen and ("流月擎羊" in seen or "流月陀羅" in seen)
+
+
+def test_focus_months_follow_topic_question_and_chat():
+    from fortune.reading.period_reading import make_period_reading
+    from fortune.reading.topic_reading import make_topic_reading
+    from fortune.chat import session as S
+    r, _ = make_topic_reading("ziwei", MEI, "love", period="year:2027", focus="哪個月感情最好？", today=TODAY)
+    assert [t["id"] for t in r.timing] == ["ziwei.shiji.focus.問題", "ziwei.shiji.month.問題"] and "夫妻宮" in r.timing[0]["label"]
+    assert "可能的樣子" in r.timing[0]["value"]
+    r, _ = make_topic_reading("ziwei", CO, "wealth", period="year:2027", focus="哪個月現金比較緊？", today=TODAY)
+    assert "財帛宮" in r.timing[0]["label"]
+    r, _ = make_period_reading("ziwei", MEI, "year:2027", focus="2027 年哪個月身體要小心？")
+    assert "疾厄宮" in r.timing[0]["label"]
+    r, _ = make_period_reading("ziwei", MEI, "year:2027", focus="2027 年哪個月比較順？")   # 看不出哪件事：照舊三種用途
+    assert {t["id"] for t in r.timing} >= {"ziwei.shiji.month.文書", "ziwei.shiji.focus.文書"}
+    sess = S.start_session(MEI)
+    sess["_ask"] = "2027 年哪個月適合搬家？"
+    _, text, ev, _ = S._run_tool(sess, "recast_year", {"year": 2027})
+    assert "ziwei.shiji.focus.問題" in ev and "田宅宮" in text
+
+
+def test_question_mode_watch_uses_focus_month():
+    r, c = make_reading("ziwei", CO, focus="2027年銀行哪個月撥款？", question_mode=True, today=TODAY)
+    f = next(x for x in c.facts if x.id == "ziwei.shiji.focus.問題")
+    assert f.value.startswith("最該注意：") and "｜最有利：" in f.value and "可能的樣子" in f.value
+    assert f.value.count("可能的樣子：") == len(set(f.value.split("可能的樣子：")[1:]))   # 同一句不重複
+    sp = Q.system_prompt(Q.load_persona(), "company", Q.classify("銀行", "company"))
+    assert "ziwei.shiji.focus.問題" in sp

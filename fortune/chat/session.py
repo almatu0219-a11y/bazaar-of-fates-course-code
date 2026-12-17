@@ -206,7 +206,9 @@ def tool_recast_date(sess: dict[str, Any], when: str) -> tuple[str, list[str]]:
     for system in sess["charts"]:
         if system not in ("bazi", "ziwei"):
             continue
-        c = period_chart(system, birth, period, school=_session_school(sess))
+        from fortune.ziwei.shiji import purposes_for                 # 月份看對話問題對應的宮（使用者 2026-12-17 選 A）
+        c = period_chart(system, birth, period, school=_session_school(sess),
+                         purposes=purposes_for(sess.get("_ask"), None, birth.is_company) if system == "ziwei" else None)
         for f in c.facts:
             if f.group in ("流年", "流月", "流日", "三層疊宮", "時機挑選") and not f.id.endswith(".current"):
                 lines.append(f"[{f.id}] {f.label}：{f.value}（{f.note}）")

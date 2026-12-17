@@ -985,7 +985,7 @@ def test_shiji_timing_and_auto_year():
     assert timing_period("2027-03", "哪天開工", co) == ("2027-03", None)          # 已經是月份就不改
     year = period_chart("ziwei", co, parse_period("2027-01-01~2027-12-31", co))
     sj = {f.id: f for f in year.facts if f.group == "時機挑選"}
-    assert set(sj) == {"ziwei.shiji.month.文書", "ziwei.shiji.month.開工", "ziwei.shiji.month.營運"}
+    assert set(sj) == {f"ziwei.shiji.{k}.{p}" for k in ("month", "focus") for p in ("文書", "開工", "營運")}   # 沒指定事項：三種用途＋各自的月份輕重
     assert "有利：" in sj["ziwei.shiji.month.文書"].value and "要避開：" in sj["ziwei.shiji.month.文書"].value
     month = period_chart("ziwei", co, parse_period("2027-03", co))
     days = {f.id: f for f in month.facts if f.group == "時機挑選" and ".day." in f.id}
@@ -1009,8 +1009,9 @@ def test_auto_year_in_period_reading_and_chat():
     r, chart = make_period_reading("ziwei", co, "year:2027", focus="2027 年銀行哪個月撥款比較順？")
     assert any("已自動改看 2027 年" in w for w in r.warnings)
     assert any(f.group == "時機挑選" for f in chart.facts)
-    assert [t["id"] for t in r.timing] == ["ziwei.shiji.month.文書", "ziwei.shiji.month.營運", "ziwei.shiji.month.開工"]
-    assert "有利：" in r.timing[0]["value"]                                   # 程式直接列出，不靠 AI 寫
+    assert [t["id"] for t in r.timing] == ["ziwei.shiji.focus.問題", "ziwei.shiji.month.問題"]   # 問撥款：只看銀行與文書（父母宮），使用者 2026-12-17 選 A
+    assert "父母宮" in r.timing[1]["label"] and "有利：" in r.timing[1]["value"]     # 程式直接列出，不靠 AI 寫
+    assert r.timing[0]["value"].startswith("最該注意：")
     from fortune.reading.topic_reading import make_topic_reading
     tr, _ = make_topic_reading("ziwei", co, "career", period="year:2027", focus="哪個月適合開工？")
     assert tr.timing and any("已自動改看 2027 年" in w for w in tr.warnings)

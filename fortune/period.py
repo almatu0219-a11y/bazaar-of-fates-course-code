@@ -208,7 +208,7 @@ def _first_day_in(p: Period, system: str, year: int) -> date:
     return d
 
 
-def period_chart(system: str, birth: BirthInput, period: Period, school=None) -> ChartData:
+def period_chart(system: str, birth: BirthInput, period: Period, school=None, purposes=None) -> ChartData:
     """排出「指定時段」用的盤：本命事實＋當時的大運／大限＋該年流年（紫微含疊宮）＋碰到的流月＋（指定日期時）流日。"""
     from fortune.school import resolve as _resolve_school
     if system not in ("bazi", "ziwei"):
@@ -275,9 +275,10 @@ def period_chart(system: str, birth: BirthInput, period: Period, school=None) ->
             from fortune.ziwei import engine as _Z, shiji as _SJ
             zc = _Z.cast(birth, school=school)
             tz = birth.tz or timezone(timedelta(hours=8))
-            facts += _SJ.month_facts(zc, months, max(period.start, birth.birth_date), period.end, school.ziwei, tz, Fact)
+            facts += _SJ.month_facts(zc, months, max(period.start, birth.birth_date), period.end, school.ziwei, tz, Fact, purposes,
+                                     cur_of=_SJ.cur_fn(birth, school), company=birth.is_company)   # purposes：主題或問題對應的宮（使用者 2026-12-17 選 A）
             if period.daily or not period.span:                # 指定某月或 31 天內的期間：逐日擇日（精簡版）
-                facts += _SJ.day_facts(zc, [d for d in period.each_day() if d >= birth.birth_date], school.ziwei, Fact)
+                facts += _SJ.day_facts(zc, [d for d in period.each_day() if d >= birth.birth_date], school.ziwei, Fact, purposes)
     target = Fact(id=f"{system}.period.target", group="指定時段", label="指定時段",
                   value=period.text + (f"（{lunar_text(period.day)}）" if period.day else ""),
                   note=f"涵蓋流月：{covered or '無'}" + (f"；另有流日 {sum(f.group == '流日' for f in facts)} 條（逐日）" if period.daily else ""),

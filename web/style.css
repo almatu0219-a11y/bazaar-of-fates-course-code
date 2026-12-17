@@ -1080,6 +1080,7 @@ input:focus, select:focus { outline: none; border-color: var(--gold); box-shadow
 /* 時機挑選（擇日精簡版，2026-12-16） */
 .timing .timing-item { border-left: 3px solid var(--gold); padding: 6px 10px; margin: 6px 0; border-radius: 6px; background: var(--gold-soft); }
 .timing .timing-item li { white-space: pre-line; margin: 4px 0; }
+.timing .timing-focus { border-left-color: var(--cinnabar); border-left-width: 5px; }
 .timing .timing-good b { color: #2e7d32; }
 .timing .timing-mixed b { color: #b26a00; }
 .timing .timing-bad b { color: var(--cinnabar); }

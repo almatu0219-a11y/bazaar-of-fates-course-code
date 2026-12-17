@@ -229,7 +229,9 @@ def _prepare(system: str, birth: BirthInput, period_s: str, focus, school):
     if system == "ziwei":                        # 紫微流年＋問時間點：自動改看全年各月（使用者 2026-12-16）
         period_s, note = timing_period(period_s, focus, birth)
     period = parse_period(period_s, birth)
-    chart = period_chart(system, birth, period, school=school)
+    from fortune.ziwei.shiji import purposes_for                 # 問時間點：月份看問題對應的宮（使用者 2026-12-17 選 A）
+    chart = period_chart(system, birth, period, school=school,
+                         purposes=purposes_for(focus, None, birth.is_company) if system == "ziwei" else None)
     if note:
         chart = chart.model_copy(update={"warnings": [note] + list(chart.warnings)})
     kind = chart_kind(chart)
