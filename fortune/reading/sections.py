@@ -313,7 +313,7 @@ def _liuren_directions(c: ChartData) -> list[Direction]:
 
 def judging(system: str, kind: str | None = None) -> bool:
     """這張盤要不要判吉凶：使用者 2026-12-11 定「整個系統不判吉凶」（設定 judge_directions），問事（占事）照舊判。"""
-    if system not in ("bazi", "ziwei", "hecan") or kind == "question":
+    if system not in ("bazi", "ziwei") or kind == "question":
         return True
     from fortune.config import get_settings
     return get_settings().judge_directions

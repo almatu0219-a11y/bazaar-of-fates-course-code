@@ -24,7 +24,6 @@ from fortune.reading.checks import run_checks
 from fortune.reading.consistency import consistency_report
 from fortune.reading.persona import load_persona
 from fortune.reading.llm import AIFailed, Busy
-from fortune.reading.hecan import HecanNeedsTime
 from fortune.reading.report import Reading, make_reading, stream_reading
 from fortune.liuren.engine import NeedsHour as LiurenNeedsHour
 from fortune.ziwei.engine import NeedsBirthTime
@@ -41,11 +40,11 @@ def _meihua_error(e: NeedsBirthHour) -> JSONResponse:
     return _err(422, e.code, str(e), system="meihua")
 
 
-REMOVED_SYSTEMS = {"xingming": "姓名學", "astrology": "西洋占星"}       # 2026-12 停用：程式已刪除
+REMOVED_SYSTEMS = {"xingming": "姓名學", "astrology": "西洋占星", "hecan": "八字＋紫微合參"}   # 2026-12 停用：程式已刪除（合參 2026-12-17）
 
 
 def _name_guard(system: str, birth: BirthInput) -> JSONResponse | None:
-    """扣用量之前先擋：已停用的系統（姓名學、占星）；梅花易數沒時辰起不了下卦與動爻。"""
+    """扣用量之前先擋：已停用的系統（姓名學、占星、合參）；梅花易數沒時辰起不了下卦與動爻。"""
     if system in REMOVED_SYSTEMS:
         return _err(400, "system_removed", f"{REMOVED_SYSTEMS[system]}已經停用，請改用八字、紫微或其他系統")
     if system == "meihua" and not birth.has_time:
@@ -108,8 +107,8 @@ def _period_guard(req: "ReadingRequest") -> JSONResponse | None:
             return _err(422, "topic_unsupported", str(e))
     if not req.period:
         return None
-    if req.system not in ("bazi", "ziwei") and not (req.topic and req.system == "hecan"):   # 合參只有主題解讀可以選指定年份
-        return _err(422, "period_unsupported", "指定時段目前只支援八字、紫微斗數（八字＋紫微合參請分別解讀）")
+    if req.system not in ("bazi", "ziwei"):
+        return _err(422, "period_unsupported", "指定時段目前只支援八字、紫微斗數")
     from fortune.period import parse_period
     try:
         period = parse_period(req.period, req.birth)
@@ -368,16 +367,13 @@ def api_journal_judge(req: JournalBasisRequest):
 def api_reading(req: ReadingRequest, request: Request):
     if (r := _liuren_guard(req.system, req.birth) or _question_refusal(req.birth, req.focus)):
         return r
-    if (r := _period_guard(req) or _name_guard(req.system, req.birth) or _count(request)):
+    if (r := _name_guard(req.system, req.birth) or _period_guard(req) or _count(request)):
         return r
     try:
         with _LLMCtx(req.llm):
             reading, _chart = make_reading(req.system, req.birth, focus=req.focus, school=_school(req), period=req.period, situation=req.situation, topic=req.topic, brief=req.brief, question_mode=req.question_mode, matter=req.matter)
     except AIFailed as e:
         return _ai_failed(request, e)
-    except HecanNeedsTime as e:                   # 八字＋紫微合參沒有時辰：退回這次額度，請改用單獨解八字
-        limits.refund(_ip(request))
-        return _err(422, "hecan_needs_time", str(e))
     except NeedsBirthTime as e:
         return _err(422, "needs_birth_time", "紫微斗數需要出生時辰", candidates=e.candidates)
     _charge(reading, "reading")
@@ -398,7 +394,7 @@ def _sse(event: str, data: Any) -> str:
 def api_reading_stream(req: ReadingRequest, request: Request):
     if (r := _liuren_guard(req.system, req.birth) or _question_refusal(req.birth, req.focus)):
         return r
-    if (r := _period_guard(req) or _name_guard(req.system, req.birth) or _count(request)):
+    if (r := _name_guard(req.system, req.birth) or _period_guard(req) or _count(request)):
         return r
 
     _LLMCtx(req.llm)                     # 先驗證設定（錯就 400，而不是串流中才失敗）
@@ -420,9 +416,6 @@ def api_reading_stream(req: ReadingRequest, request: Request):
         except AIFailed as e:
             limits.refund(_ip(request))
             yield _sse("error", {"error": "ai_failed", "message": f"AI 這次沒有回應成功（原因：{e}）。請再按一次；如果一直失敗，請到「AI 設定」按「驗證」。"})
-        except HecanNeedsTime as e:
-            limits.refund(_ip(request))
-            yield _sse("error", {"error": "hecan_needs_time", "message": str(e)})
         except NeedsBirthTime as e:
             yield _sse("error", {"error": "needs_birth_time", "message": "紫微斗數需要出生時辰", "candidates": e.candidates})
         except Exception as e:  # noqa: BLE001
@@ -570,8 +563,6 @@ def api_check(req: CheckRequest):
 
 @app.post("/api/consistency")
 def api_consistency(req: ConsistencyRequest, request: Request):
-    if req.system == "hecan":                     # 合參暫不支援同盤問三次（在扣用量之前擋）
-        return _err(422, "hecan_unsupported", "八字＋紫微合參暫時不支援「同盤問三次」，請改選八字或紫微。")
     if (r := _liuren_guard(req.system, req.birth)):
         return r
     if (r := _name_guard(req.system, req.birth) or _count(request, weight=req.runs)):

@@ -63,7 +63,6 @@ def test_ai_prompt_has_no_name_or_place():
     from fortune.birth import BirthInput as _B
     from fortune.chart import cast as _cast
     from fortune.knowledge.store import select_cards as _sel
-    from fortune.reading import hecan as _H
     from fortune.reading.prompt import user_prompt as _up
     from fortune.reading.sections import directions as _dirs
     b = _B(name="阿美姐", birth_date="1990-06-15", birth_time="10:00", gender="female", place="台中")
@@ -73,9 +72,6 @@ def test_ai_prompt_has_no_name_or_place():
         assert "阿美姐" not in up and "命主：命主" in up
         assert "台中" not in up
         assert c.subject.startswith("阿美姐")                       # 畫面上照舊顯示稱呼
-    bz, zw = _cast("bazi", b, today=_d(2026, 12, 9)), _cast("ziwei", b, today=_d(2026, 12, 9))
-    hp = _H.user_prompt(bz, zw, [], _dirs(bz), _dirs(zw), None)
-    assert "阿美姐" not in hp and "台中" not in hp
     co = _B(name="耀盛", kind="company", birth_date="2020-10-15", birth_time="09:00", gender="male")
     assert "命主：本公司" in _up(_cast("bazi", co), [], _dirs(_cast("bazi", co)))
 
@@ -102,28 +98,18 @@ def test_ziwei_palace_reading_order():
 
 
 def test_bazi_reading_order():
-    """使用者 2026-12-10：八字旺衰優先的固定順序（解讀、指定時段、合參、對話都有；紫微單看不帶）。"""
+    """使用者 2026-12-10：八字旺衰優先的固定順序（解讀、指定時段、對話都有；紫微單看不帶）。"""
     from fortune.chat import session
     from fortune.birth import BirthInput
-    from fortune.reading import hecan, period_reading
+    from fortune.reading import period_reading
     bz = system_prompt(load_persona(), "bazi")
     keys = ("①日主", "②月令", "③旺衰", "④喜用忌", "⑤格局", "⑥十神組合", "⑦干支刑沖合害", "⑧大運", "⑨流年")
     i = [bz.index(k) for k in keys]
     assert i == sorted(i)
     assert "①日主" not in system_prompt(load_persona(), "ziwei")
-    assert "①日主" in hecan.system_prompt(load_persona(), None)
     assert "①日主" in period_reading.system_prompt(load_persona(), "bazi", None, "liuyue", False, False)
     sess = session.start_session(BirthInput(birth_date="1990-06-15", birth_time="10:00", gender="female"))
     assert "①日主" in session._chat_system(sess, load_persona())[0]
-
-
-def test_hecan_follows_both_orders():
-    """使用者 2026-12-10：合參也照八字、紫微兩個固定順序，「合參」小段依序對照四步。"""
-    from fortune.reading import hecan
-    p = hecan.system_prompt(load_persona(), None)
-    assert "①本宮" in p and "①日主" in p
-    i = [p.index(k) for k in ("①天生個性與底氣", "②需要的平衡", "③做事模式", "④運勢與前因後果")]
-    assert i == sorted(i)
 
 
 def test_readings_carry_evidence_facts():
@@ -132,9 +118,9 @@ def test_readings_carry_evidence_facts():
     from fortune.birth import BirthInput as _B
     from fortune.reading.report import make_reading
     b = _B(birth_date="1985-11-02", birth_time="10:30", gender="male")
-    for system, period in (("ziwei", None), ("ziwei", "2027-03"), ("bazi", "2027-03-15"), ("hecan", None)):
+    for system, period in (("ziwei", None), ("ziwei", "2027-03"), ("bazi", "2027-03-15"), ("bazi", None)):
         r, _ = make_reading(system, b, today=_d(2026, 12, 10), period=period)
-        cited = {e for s in r.sections for e in s.evidence + [x for p in s.parts for x in (p.get("evidence") or [])]}
+        cited = {e for s in r.sections for e in s.evidence}
         got = {f["id"] for f in r.evidence_facts}
         assert got and got <= cited and all(f["label"] and "value" in f for f in r.evidence_facts)
         assert cited - got == set()                    # 離線示範只引用盤上有的事實：全部都要帶上

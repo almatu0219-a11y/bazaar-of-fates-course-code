@@ -33,7 +33,7 @@ def seen(monkeypatch):
     return got
 
 
-@pytest.mark.parametrize("system,kw", [("ziwei", {}), ("bazi", {}), ("hecan", {}), ("ziwei", {"period": "2027-03"})])
+@pytest.mark.parametrize("system,kw", [("ziwei", {}), ("bazi", {}), ("ziwei", {"period": "2027-03"})])
 def test_reading_carries_situation_only_when_given(seen, system, kw):
     r0, _ = make_reading(system, B, today=TODAY, **kw)
     r1, _ = make_reading(system, B, today=TODAY, situation=SIT, **kw)

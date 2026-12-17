@@ -111,7 +111,6 @@ def test_minor_rule_in_prompts():
 
 def test_minor_section_titles():
     from datetime import date, timedelta
-    from fortune.reading.hecan import make_hecan
     from fortune.reading.period_reading import make_period_reading
     from fortune.reading.report import make_reading
     kid = BirthInput(birth_date=(date.today() - timedelta(days=365 * 12)).isoformat(), birth_time="10:00", gender="female")
@@ -123,8 +122,6 @@ def test_minor_section_titles():
         assert "學業財務" in [s.title for s in p.sections], system
         later, _ = make_period_reading(system, kid, f"{date.today().year + 7}-03")      # 那時已成年
         assert "事業財務" in [s.title for s in later.sections], system
-    h, _ = make_hecan(kid)
-    assert "學業" in [s.title for s in h.sections]
     adult, _ = make_reading("ziwei", MEI)
     assert "事業" in [s.title for s in adult.sections]
 

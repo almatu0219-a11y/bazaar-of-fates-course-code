@@ -19,7 +19,7 @@
   `birth_order`（雙胞胎，選填，只用在個人盤、只影響紫微）：`1`＝先出生，用原盤；`2`＝後出生，以原盤兄弟宮立太極為命宮——十二宮宮名、大限起點、命主星從新命宮起，星曜位置、五行局、身宮地支照原盤；盤面事實多一條 `ziwei.twin`。八字不受影響。
 - 錯誤格式：`{"error": "<code>", "message": "<中文說明>", ...}`
   - `422 needs_birth_time`：紫微缺時辰，附 `candidates`（十二時辰的命宮主星，給使用者對照）
-  - `400 system_removed`：`system` 是已刪除的 `xingming`（姓名學）或 `astrology`（西洋占星），在扣用量之前擋
+  - `400 system_removed`：`system` 是已刪除的 `xingming`（姓名學）、`astrology`（西洋占星）或 `hecan`（八字＋紫微合參，2026-12-17 刪除），在扣用量之前擋
   - `422 needs_birth_time` 且 `system: "meihua"`：梅花易數缺時辰（下卦與動爻都要加時辰數），不附 `candidates`；解讀類端點在扣用量之前就擋
   - `422 liuren_needs_time`：大六壬沒有時辰（占時）起不了課；`/api/reading` 在扣用量之前就回
   - `429 rate_limited`：超過每人每日次數或全站上限
@@ -134,7 +134,7 @@
 小六壬的 key 也相同，第二段標題是「三宮走勢」（占事不論性格，看月上→日上→時上）、第六段是「時機宜忌」（一課只管眼前這件事，不推流年）。
 大六壬的 key 也相同，標題換成占事的讀法：`overview 總論`、`personality 課體`、`career 人我`、`love 發端`、`wealth 經過`、`year 結果`（規則見 `fortune/reading/sections.py` 的 `_liuren_directions`）。
 `direction` 由程式先依規則判定（吉／平／凶），AI 只負責措辭；這是一致性的來源（6-5）。
-**目前設定不判吉凶（使用者 2026-12-11）**：八字、紫微、合參、指定時段、對話的 `direction` 一律是空字串、合參 `agreement` 也是空字串，`direction_reason` 改成程式整理的中性重點（不含分數與門檻），AI 不下吉凶結論；問事（梅花、小六壬、大六壬）照舊判。計分規則保留，設定 `JUDGE_DIRECTIONS=true` 就恢復。
+**目前設定不判吉凶（使用者 2026-12-11）**：八字、紫微、指定時段、對話的 `direction` 一律是空字串，`direction_reason` 改成程式整理的中性重點（不含分數與門檻），AI 不下吉凶結論；問事（梅花、小六壬、大六壬）照舊判。計分規則保留，設定 `JUDGE_DIRECTIONS=true` 就恢復。
 `evidence` 是事實 id、`cards` 是知識卡 id，畫面要能點開顯示原文。
 
 ## 端點
@@ -186,16 +186,6 @@
 - `health`：問題和健康、流年、整體運勢有關時，附上紫微健康提醒（形狀同解讀的 `health`）。
 - `checks`：每則回覆由程式跑「盤面核對」（對話裡的每張盤）與「越界檢查」，規則與解讀相同，不多問 AI。形狀 `{passed, summary, chart_check: {ok, issues: [{system, system_zh, rule, sentence}]}, boundary_check: {ok, issues}, dropped}`；`dropped` 是 AI 引用了但不存在、已略過的 id。婉拒（refuse）與離線的名詞解釋（lookup）沒有 `checks`。
 
-### 八字＋紫微合參（`system: "hecan"`）
-
-`/api/reading` 與 `/api/reading/stream` 的 `system` 填 `hecan`：同時排八字與紫微，只呼叫 AI 一次（token 上限是單一系統的 1.5 倍，預設 24000）。回傳的 `Reading` 是 `system: "hecan"`、`system_zh: "八字＋紫微合參"`，六段標題與八字相同（公司盤用公司的六段）。每段另帶：
-
-- `directions: {bazi, ziwei}`：兩邊各自由程式依原本規則判定的吉／平／凶；
-- `agreement`：程式判定的合參結論，兩邊相同＝`一致`、一吉一凶＝`分歧`、其中一邊是平＝`部分一致`（段落的 `direction` 在一致時就是那個方向，否則是平）；
-- `parts: [{key: bazi|ziwei|hecan, title: 八字看法|紫微看法|合參, text, evidence}]`：八字看法只可引用 `bazi.*`、紫微看法只可引用 `ziwei.*`、合參兩邊都可；`text` 是三小段串起來的全文。
-
-查核（`checks`）分小段：八字看法對八字盤、紫微看法對紫微盤、合參兩張都對（講紫微的句子不拿八字規則查）；另查跨系統用語（八字看法寫了紫微的宮位、星曜、四化，或紫微看法寫了十神、大運、日主）、合參裡沒寫明系統的「七殺」（要寫「十神七殺」或「七殺星」）、引用了另一系統的依據。紫微的健康提醒照常附上（公司盤沒有）。沒有出生時辰回 `422 hecan_needs_time`（退回額度，請改用單獨解八字）；`/api/consistency` 暫不支援，回 `422 hecan_unsupported`。
-
 ### 指定時段（`period`，國曆某月或某天）
 
 `/api/reading`、`/api/reading/stream`、`/api/chat` 可帶 `situation`（現況背景，選填，命主自己寫的目前狀況，最多取 400 字）：只附在給 AI 的使用者訊息尾端（系統提示不變），規則是先照盤面推論、再拿現況對照，現況不可當依據、不可倒推盤面；解讀回傳 `situation`（實際用到的文字），沒帶就是空字串。對話只附在那一句，不存進對話紀錄。畫面預設不勾，每人的文字只存在瀏覽器（`bof.situation`）。驗證日誌（大事紀）不送 AI。
@@ -219,11 +209,10 @@
 - 可以和 `period` 一起用（整體、`year:`、月、日、期間、`daxian:`）；盤面照一般解讀或指定時段的排法。
 - 段落：`base` 天生底子、`decade` 這十年的大環境（指定大限時是「這個大限的大環境」）、`timing`（今年／這一年／這個月／這一天／這段期間的變化，指定大限時是「十年裡的關鍵年份」）、`advice` 具體建議。紫微問流月、流日（沒有本命層）時沒有 `base`，`decade` 改叫「這段時間的大背景」。
 - 不判吉凶（`direction` 都是空字串）；程式先挑出這個主題的必寫重點（`keypoints.topic_points`）；查核照一般解讀。`topic=health` 附 `health` 提醒。
-- `brief: true`（只看時段變化）：只寫 `timing`（800–1200 字）與 `advice`，不寫天生底子與大環境；盤面、給 AI 的事實不變，「原因從哪裡來」的重點（飛忌入、宮干飛忌、比劫分財、日支合沖）移到 `timing`。`period_text` 結尾加「・只看變化」。合參也適用。
+- `brief: true`（只看時段變化）：只寫 `timing`（800–1200 字）與 `advice`，不寫天生底子與大環境；盤面、給 AI 的事實不變，「原因從哪裡來」的重點（飛忌入、宮干飛忌、比劫分財、日支合沖）移到 `timing`。`period_text` 結尾加「・只看變化」。
 - `Reading` 另帶 `topic`；`system_zh` 是「紫微斗數・感情專題」，`period_text` 是「感情・2027 年流年（…）」。
 - 公司盤（`kind=company`）只有三題：`career` 營運管理、`wealth` 財務、`people` 合作與團隊（宮位、十神照公司的意思）；第一段叫「公司的底子」，最後一段叫「經營建議」。
-- 八字＋紫微合參（`system=hecan`）也可以帶 `topic`（沒有 `health`），`period` 只能不帶或 `year:YYYY`：前三段各分八字看法、紫微看法、合參三小段，建議段只有一小段「綜合建議」；查核照合參（`hecan_checks`）。合參不帶 `topic` 時仍不接受 `period`。
-- 其他系統、問事、公司盤選個人主題、八字或合參配 `health`、合參配年份以外的時段，回 `422 topic_unsupported`（扣次數之前擋）。
+- 其他系統、問事、公司盤選個人主題、八字配 `health`，回 `422 topic_unsupported`（扣次數之前擋）。
 
 ### 問題模式（`question_mode`，2026-12-17，先只做紫微）
 
@@ -238,7 +227,7 @@
 - 事件對照（`fortune/ziwei/events.py`，2026-12-17 第一批使用者審定：化忌入、化忌沖十二宮共 24 列、86 句，個人與公司同表）：主因是化忌入主看宮位（含別宮飛忌入、自化忌）或化忌沖主看宮位時，主因那條事實附「可能的樣子」（依事項挑那一句，同一句只寫一次）；另一條 `ziwei.question.月份事件` 給要避開月份的兩種情境（化忌入、化忌沖）。「可能發生的事」只能從這些情境挑，可依星改寫，不可換事件類型。化祿入十二宮（第二批，12 列 43 句）已審定：推力是化祿入或飛祿入主看宮位時附「可能的樣子」，月份事件另給有利月份的化祿那句；化權入、化科入十二宮（第三批，24 列 86 句）已審定：推力是化權、化科入主看宮位時附「可能的樣子」，月份事件另給有利月份的化權、化科那句。事件表共 60 列 215 句，全部使用者審定。
 - 給 AI 的盤面多一條 `ziwei.question.主因`（主因、推力、各自強弱與分數，備註列其他因素）；起因段沒引用它時 `warnings` 加提醒。`Reading.question` 另帶 `cause`、`push`（各為 `{text, source}` 清單）、`level`、`score`、`year`。
 - `Reading.question`：`{matter, name, main, related, when, cause, push, level, score, year}`；`period_text` 是「銀行與文書（父母宮）・2027 年 3 月」這類；`timing` 照時機挑選；問健康時附 `health`。
-- 八字、合參、主題解讀、對話不受影響；`question_mode` 沒帶或為 `false` 時完全照舊。
+- 八字、主題解讀、對話不受影響；`question_mode` 沒帶或為 `false` 時完全照舊。
 
 ### 月份輕重與時機看哪一宮（`fortune/ziwei/shiji.py`，2026-12-17 使用者同意）
 
@@ -253,7 +242,7 @@
 | 問到 | 三層 | 用在 |
 |---|---|---|
 | 大限（十年） | 本命、大限、小限 | `period="daxian:YYYY"`、對話工具 `recast_daxian({year})` |
-| 流年 | 本命、大限、流年 | 一般解讀、合參、對話的初始盤面、`recast_year`、`period="year:YYYY"`（紫微不再帶流月） |
+| 流年 | 本命、大限、流年 | 一般解讀、對話的初始盤面、`recast_year`、`period="year:YYYY"`（紫微不再帶流月） |
 | 流月 | 大限、流年、流月 | `period="YYYY-MM"`、`recast_date` |
 | 流日 | 流年、流月、流日 | `period="YYYY-MM-DD"`、`recast_date` |
 

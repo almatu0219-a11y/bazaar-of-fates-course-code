@@ -51,12 +51,8 @@ def test_check_topic():
     for t in ("love", "health", "study"):
         with pytest.raises(ValueError):
             check_topic("ziwei", t, "company")
-    # 合參：沒有健康；時段只能整體或指定年份
-    assert check_topic("hecan", "love") == "感情" and check_topic("hecan", "study", "person", "year:2027") == "學業"
-    with pytest.raises(ValueError):
-        check_topic("hecan", "health")
-    with pytest.raises(ValueError):
-        check_topic("hecan", "career", "person", "2027-03")
+    with pytest.raises(ValueError):                 # 合參 2026-12-17 刪除
+        check_topic("hecan", "love")
 
 
 def test_topic_points():
@@ -107,10 +103,7 @@ def test_api_topic(client):
     assert client.post("/api/reading", json={"system": "ziwei", "birth": co, "topic": "love"}).json()["error"] == "topic_unsupported"
     r = client.post("/api/reading", json={"system": "ziwei", "birth": co, "topic": "wealth"}).json()
     assert r["system_zh"].endswith("財務專題") and r["sections"][-1]["title"] == "經營建議"
-    r = client.post("/api/reading", json={"system": "hecan", "birth": b, "topic": "love", "period": "year:2027"}).json()
-    assert r["system"] == "hecan" and r["topic"] == "love" and r["checks"]["passed"]
-    assert client.post("/api/reading", json={"system": "hecan", "birth": b, "topic": "love", "period": "2027-03"}).json()["error"] == "topic_unsupported"
-    assert client.post("/api/reading", json={"system": "hecan", "birth": b, "period": "year:2027"}).json()["error"] == "period_unsupported"
+    assert client.post("/api/reading", json={"system": "hecan", "birth": b, "topic": "love", "period": "year:2027"}).json()["error"] == "system_removed"
     with client.stream("POST", "/api/reading/stream", json={"system": "bazi", "birth": b, "topic": "love"}) as resp:
         body = "".join(resp.iter_text())
     assert "event: done" in body and "感情專題" in body
@@ -131,14 +124,6 @@ def test_company_topics():
     assert topic_points(zw, "people")["base"][0].startswith("夫妻宮：")             # 公司的合作看夫妻宮
 
 
-def test_hecan_topics():
-    for birth, topic, period in ((B, "love", None), (B, "study", "year:2027"), (C, "wealth", None), (C, "people", "year:2027")):
-        r, _ = make_reading("hecan", birth, topic=topic, period=period, today=TODAY)
-        assert r.system == "hecan" and r.topic == topic and r.checks["passed"], (topic, period, r.checks)
-        assert [len(s.parts) for s in r.sections] == [3, 3, 3, 1]                  # 前三段八字、紫微、合參；建議段只有合參
-        assert all(s.direction == "" for s in r.sections)
-
-
 def test_brief_only_timing():
     """使用者 2026-12-13：「只看時段變化」只寫變化與建議；原因從哪裡來的重點移到變化段；盤面不變。"""
     from fortune.reading.keypoints import topic_block
@@ -149,7 +134,7 @@ def test_brief_only_timing():
     assert "天生底子" not in kp and "飛忌" in kp and ("起因與動力" in kp or "牽到" in kp)   # 破財的前因後果還在（書中說明優先，2026-12-16）
     sp = system_prompt(load_persona(), "ziwei", "wealth", None, "person", True)
     assert "只看時段變化" in sp and "800–1200" in sp and "## 天生底子" not in sp
-    for system, period in (("ziwei", "2027-03"), ("bazi", "2027-03-15"), ("hecan", None)):
+    for system, period in (("ziwei", "2027-03"), ("bazi", "2027-03-15"), ("bazi", None)):
         r, chart = make_reading(system, B, topic="wealth", period=period, today=TODAY, brief=True)
         assert [s.key for s in r.sections] == ["timing", "advice"] and r.checks["passed"], (system, period)
         assert r.period_text.endswith("・只看變化")

@@ -106,7 +106,9 @@ def test_period_reading_company_has_no_health(client):
 
 
 def test_period_reading_guards(client):
-    assert client.post("/api/reading", json={"system": "hecan", "birth": B, "period": "2027-03"}).json()["error"] == "period_unsupported"
+    assert client.post("/api/reading", json={"system": "meihua", "birth": B, "period": "2027-03"}).json()["error"] == "period_unsupported"
+    assert client.post("/api/reading", json={"system": "hecan", "birth": B}).json()["error"] == "system_removed"      # 合參 2026-12-17 刪除
+    assert client.post("/api/reading", json={"system": "hecan", "birth": B, "topic": "love"}).json()["error"] == "system_removed"
     assert client.post("/api/reading", json={"system": "bazi", "birth": B, "period": "2027-13"}).json()["error"] == "bad_period"
     r = client.post("/api/reading/stream", json={"system": "meihua", "birth": B, "period": "2027-03"})
     assert r.status_code == 422

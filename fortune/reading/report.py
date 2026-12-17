@@ -31,10 +31,6 @@ class Section(BaseModel):
     text: str = ""
     evidence: list[str] = Field(default_factory=list)
     cards: list[str] = Field(default_factory=list)
-    # 八字＋紫微合參才有：三小段（bazi／ziwei／hecan，各帶 title、text、evidence）、兩邊的方向、程式判定的合參結論
-    parts: list[dict[str, Any]] = Field(default_factory=list)
-    directions: dict[str, str] = Field(default_factory=dict)
-    agreement: str = ""
 
 
 class Reading(BaseModel):
@@ -64,9 +60,9 @@ class Reading(BaseModel):
 
 
 def attach_evidence(r: "Reading", *charts: ChartData) -> "Reading":
-    """把各段（含合參三小段）引用的事實 id 對到盤上的內容，存進 r.evidence_facts；找不到的 id 不列（查核另外會標）。"""
+    """把各段引用的事實 id 對到盤上的內容，存進 r.evidence_facts；找不到的 id 不列（查核另外會標）。"""
     by_id = {f.id: f for c in charts if c for f in c.facts}
-    ids = [e for s in r.sections for e in s.evidence + [x for p in s.parts for x in (p.get("evidence") or [])]]
+    ids = [e for s in r.sections for e in s.evidence]
     r.evidence_facts = [{"id": i, "label": by_id[i].label, "value": by_id[i].value, "note": by_id[i].note or "", "how": by_id[i].how or ""}
                         for i in dict.fromkeys(ids) if i in by_id]
     return r
@@ -479,9 +475,6 @@ def make_reading(system: str, birth: BirthInput, *, focus: str | None = None, to
     if period:                                                # 指定時段（國曆某月或某天）：另一條流程（fortune/reading/period_reading.py）
         from fortune.reading.period_reading import make_period_reading
         return make_period_reading(system, birth, period, focus=focus, school=school, situation=situation)
-    if system == "hecan":                                     # 八字＋紫微合參：另一條流程（fortune/reading/hecan.py）
-        from fortune.reading.hecan import make_hecan
-        return make_hecan(birth, focus=focus, today=today, school=school, situation=situation)
     from fortune.reading.prompt import situation_block
     chart, cards, dirs, persona, sp, up = _prepare(system, birth, focus, today, school)
     res = llm.complete(sp, up + situation_block(situation), fallback=lambda: mock_reading(chart, cards, dirs, persona, focus))
@@ -510,10 +503,6 @@ def stream_reading(system: str, birth: BirthInput, *, focus: str | None = None, 
     if period:
         from fortune.reading.period_reading import stream_period_reading
         yield from stream_period_reading(system, birth, period, focus=focus, school=school, provider=provider, situation=situation)
-        return
-    if system == "hecan":
-        from fortune.reading.hecan import stream_hecan
-        yield from stream_hecan(birth, focus=focus, today=today, school=school, provider=provider, situation=situation)
         return
     from fortune.reading.prompt import situation_block
     chart, cards, dirs, persona, sp, up = _prepare(system, birth, focus, today, school)

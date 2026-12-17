@@ -6,7 +6,6 @@ import pytest
 
 from fortune.birth import BirthInput
 from fortune.chart import cast
-from fortune.reading import hecan
 from fortune.reading.keypoints import KEYPOINT_RULE, block, points
 from fortune.reading.persona import load_persona
 from fortune.reading.prompt import system_prompt, user_prompt
@@ -62,10 +61,6 @@ def test_prompts_include_points(zw, bz):
     assert "=== 各段必寫重點" in up and "忌疊大限忌" in up
     assert KEYPOINT_RULE in system_prompt(load_persona(), "ziwei") and KEYPOINT_RULE in system_prompt(load_persona(), "bazi")
     assert KEYPOINT_RULE not in system_prompt(load_persona(), "meihua")
-    hp = hecan.user_prompt(bz, zw, [], directions(bz), directions(zw), None)
-    assert "・八字看法" in hp and "・紫微看法" in hp
-    sp = hecan.system_prompt(load_persona(), "person")
-    assert "（250–400 字）" in sp and "生活情境" in sp and KEYPOINT_RULE in sp
 
 
 def test_company_and_question_have_no_points():

@@ -85,4 +85,4 @@ def test_question_keeps_judgement():
     """問事（梅花、小六壬、大六壬）照舊判吉凶。"""
     from fortune.reading.sections import judging
     assert judging("meihua") and judging("xiaoliuren") and judging("bazi", "question")
-    assert not judging("bazi") and not judging("ziwei") and not judging("hecan")
+    assert not judging("bazi") and not judging("ziwei")
