@@ -158,10 +158,10 @@ FORBIDDEN = ("外遇", "出軌", "小三", "正宮", "牢籠", "冷血", "外貌
 
 def test_event_table_first_batch_coverage_and_wording():
     from fortune.ziwei import events as EV, engine as Z
-    assert len(EV.EVENTS) == 24 and {k[:2] for k in EV.EVENTS} == {("化忌", "入"), ("化忌", "沖")}
+    assert len(EV.EVENTS) == 36 and {k[:2] for k in EV.EVENTS} == {("化忌", "入"), ("化忌", "沖"), ("化祿", "入")}   # 第一批 24＋第二批 12
     for p in Z.PALACE_NAMES:
-        for mode in ("入", "沖"):
-            row = EV.EVENTS[("化忌", mode, p)]
+        for hua, mode in (("化忌", "入"), ("化忌", "沖"), ("化祿", "入")):
+            row = EV.EVENTS[(hua, mode, p)]
             assert row["其他"] and row["公司"]
             for kind in ("person", "company"):                      # 主看宮位是這一宮的事項，每一件都要有情境
                 for m in Q.matters(kind):
@@ -170,14 +170,15 @@ def test_event_table_first_batch_coverage_and_wording():
             for text in row.values():
                 assert not [w for w in FORBIDDEN if w in text], (mode, p, text)
     assert "就醫檢查" in EV.EVENTS[("化忌", "入", "疾厄宮")]["health"]
-    assert EV.lookup("化忌", "入", "父母宮", "bank", True).startswith("銀行") and EV.lookup("化祿", "入", "父母宮", "bank") is None
+    assert EV.lookup("化忌", "入", "父母宮", "bank", True).startswith("銀行") and EV.lookup("化權", "入", "父母宮", "bank") is None
+    assert "醫師評估" in EV.EVENTS[("化祿", "入", "子女宮")]["kids"]
     assert EV.lookup("化忌", "沖", "命宮", None, True) == EV.EVENTS[("化忌", "沖", "命宮")]["公司"]
 
 
 def test_question_reading_gets_event_scenarios():
     r, c = make_reading("ziwei", CO, focus="2027年銀行哪個月撥款？", question_mode=True, today=TODAY)
     month = next(f for f in c.facts if f.id == Q.EVENT_ID)
-    assert "補件" in month.value and "沖父母宮" in month.value
+    assert "補件" in month.value and "沖父母宮" in month.value and "有利・化祿入流年父母宮" in month.value
     cause = next(f for f in c.facts if f.id == Q.CAUSE_ID)
     assert "可能的樣子" in cause.value
     sp = Q.system_prompt(Q.load_persona(), "company", Q.classify("銀行", "company"))

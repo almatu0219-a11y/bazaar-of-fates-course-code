@@ -212,7 +212,7 @@ QUESTION_MODE_RULE = (
     "壓力、推力各自的強弱照寫，不可自己改；壓力和推力同時存在，兩邊都要讓命主知道，不互相抵銷。"
     "標「天生傾向」的是本來的個性或底子，不是這段時間的起因。\n"
     "- 「可能發生的事」要從「可能的樣子」（在 ziwei.question.主因、ziwei.question.月份事件 兩條事實裡）挑情境來寫，"
-    "可以依盤上的星改寫得更貼切，但不可換成那裡沒有的事件類型；寫到要避開的月份時，依那個月是化忌入還是沖主宮，用對應那一句。\n"
+    "可以依盤上的星改寫得更貼切，但不可換成那裡沒有的事件類型；寫到要避開的月份時，依那個月是化忌入還是沖主宮用對應那一句；有利的月份是化祿入主宮時用化祿那一句。\n"
     "- 強弱的說法：強的可以說「最可能」「很明顯」，中的說「容易」，弱的說「有機會」「影響不大」；仍不可說保證、百分之百或一定會。\n")
 
 
@@ -326,13 +326,13 @@ def cause_fact(birth: BirthInput, period, today: date, m: Matter, school):
     seen: set[str] = set()
 
     def look(i):
-        e = EV.lookup("化忌", i.ev, m.main, m.key, company) if i.ev else None
+        e = EV.lookup("化忌" if i.side == "壓力" else "化祿", i.ev, m.main, m.key, company) if i.ev else None
         if not e or e in seen:
             return "；可能的樣子同上" if e else ""
         seen.add(e)
         return f"；可能的樣子：{e}"
     main = "；".join(f"{i.text}（從哪裡來：{i.source}{look(i)}）" for i in r["causes"]) or "沒有明顯的壓力來源"
-    push = "；".join(f"{i.text}（從哪裡來：{i.source}）" for i in r["push"]) or "沒有明顯的推力"
+    push = "；".join(f"{i.text}（從哪裡來：{i.source}{look(i)}）" for i in r["push"]) or "沒有明顯的推力"
     others = [i for i in r["items"] if i not in r["causes"] and i not in r["push"]][:6]
     note = ("其他因素（分數由高到低）：" + "；".join(f"{i.side}・{i.text}" + ("（天生傾向）" if i.born else "") for i in others)
             if others else "沒有其他因素")
@@ -354,11 +354,14 @@ def EV_month(m: Matter, company: bool):
     from fortune.chart import Fact
     from fortune.ziwei import events as EV
     into, chong = (EV.lookup("化忌", x, m.main, m.key, company) for x in ("入", "沖"))
-    if not (into or chong):
+    lu = EV.lookup("化祿", "入", m.main, m.key, company)
+    if not (into or chong or lu):
         return None
-    return Fact(id=EVENT_ID, group="問題主因", label=f"要避開的月份可能的樣子（{m.name}）",
-                value=f"化忌入流年{m.main}的月份：{into}｜化忌入流年{EV.OPPOSITE[m.main]}、沖{m.main}的月份：{chong}",
-                note="對照時機挑選（問題模式）那條事實裡「要避開」各月的原因寫；有利的月份不套這兩句", how=EV.HOW)
+    return Fact(id=EVENT_ID, group="問題主因", label=f"各月可能的樣子（{m.name}）",
+                value=(f"要避開・化忌入流年{m.main}的月份：{into}｜要避開・化忌入流年{EV.OPPOSITE[m.main]}、沖{m.main}的月份：{chong}"
+                       + (f"｜有利・化祿入流年{m.main}的月份：{lu}" if lu else "")),
+                note="對照時機挑選（問題模式）那條事實裡各月的原因寫：要避開的月份看是化忌入還是沖；有利的月份只有化祿入才套化祿那句，"
+                     "只有化權、化科的月份照星與宮位自己寫，不套這幾句", how=EV.HOW)
 
 
 # ---------------------------------------------------------------- 流程
