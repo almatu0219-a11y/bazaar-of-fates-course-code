@@ -191,8 +191,9 @@ LENGTH = {"answer": "80–150", "events": "200–400", "cause": "150–250", "wa
 JOB = {
     "answer": "一兩句直接回答問的事（例如「今年換工作的條件比去年好，但年中以前先別動」），再用一句說最主要的理由",
     "events": "最多三件最可能發生的事，每件一行開頭寫「1.」「2.」，用「宮位＋星＋四化」講出具體情境（例如「主管交付新任務，壓力變大但有表現機會」），"
-              "每件都寫大概的月份（照月份定位；沒有集中的月份就寫「整年都有影響」）和強度（強、中、弱）",
-    "cause": "這件事主要是怎麼引起的：從列出的飛入來源（哪一宮飛祿或飛忌進主宮）、疊宮、化忌位置裡挑一個主因（最多兩個），講清楚是哪個人事或哪個領域引起的",
+              "每件都寫大概的月份（照月份定位；沒有集中的月份就寫「整年都有影響」）和強弱（照程式判斷的主因那條事實）",
+    "cause": "這件事主要是怎麼引起的：只寫「程式判斷的主因」那條事實裡的主因（一條或兩條），講清楚是哪個人事或哪個領域引起的、怎麼牽動到這件事；"
+             "推力也在那條事實裡，可以一句帶過；依據一定要列 ziwei.question.主因",
     "watch": "只講一件最該注意的事，要具體到做什麼、什麼時候（例如「3 月和 8 月簽約前把條件寫清楚」），不可列一串注意事項",
 }
 
@@ -207,9 +208,10 @@ QUESTION_MODE_RULE = (
     "- 程式已經判斷好這件事看哪一宮（主宮）、一起看哪幾宮、看哪段時間，照它看，不要換宮；問今年時，主宮看的是流年的同名宮（照疊宮事實），本命同名宮是底子。\n"
     "- 精準優先：每件事都要講出具體會遇到的情境，不可只寫「留意變化」「注意人際」這種範圍很廣的話；"
     "月份照「時機挑選（問題模式）」那條事實的有利、要避開月份寫，它沒列的月份不可自己推。\n"
-    "- 起因只挑一個主因（最多兩個）：優先順序是化忌先於化祿，流年、大限先於本命，有疊宮或煞星同宮的先於沒有的；不要把所有飛入來源並列。\n"
-    "- 強度：化忌直接入主宮或沖主宮、又有煞星同宮或煞忌分級 3 個以上＝強；只有其中一項＝中；只有化祿權科或只有一顆煞星＝弱。"
-    "強的可以直接說「最可能」，弱的要說「有機會」；仍不可說保證、百分之百或一定會。\n")
+    "- 主因和強弱由程式算好，在「程式判斷的主因」那條事實（ziwei.question.主因）：起因段只寫它列的主因，不可換成別的、也不可把其他飛入來源並列；"
+    "壓力、推力各自的強弱照寫，不可自己改；壓力和推力同時存在，兩邊都要讓命主知道，不互相抵銷。"
+    "標「天生傾向」的是本來的個性或底子，不是這段時間的起因。\n"
+    "- 強弱的說法：強的可以說「最可能」「很明顯」，中的說「容易」，弱的說「有機會」「影響不大」；仍不可說保證、百分之百或一定會。\n")
 
 
 def system_prompt(persona: Persona, kind: str | None, m: Matter) -> str:
@@ -278,7 +280,7 @@ def mock_text(chart: ChartData, m: Matter, persona: Persona) -> str:
     parts = {
         "answer": (f"（離線示範・{persona.name}）{m.name}這件事看{m.main}。", pick(f"ziwei.palace.{m.main}", f"ziwei.sanfang.{m.main}")),
         "events": ((have[timing].value if timing else "照月份定位整理。"), pick(*(x for x in [timing] if x))),
-        "cause": ((have[feiru].value if feiru in have else "照飛入來源整理主因。"), pick(feiru)),
+        "cause": ((have[CAUSE_ID].value if CAUSE_ID in have else "照飛入來源整理主因。"), pick(CAUSE_ID, feiru)),
         "watch": ("挑要避開的月份裡最近的一個，事先準備。", pick(*(x for x in [timing] if x))),
     }
     out = []
@@ -287,6 +289,47 @@ def mock_text(chart: ChartData, m: Matter, persona: Persona) -> str:
         ids = ids or [chart.facts[0].id]
         out.append(f"## {t}\n{text}\n依據：{', '.join(ids)}\n知識卡：無\n")
     return "\n".join(out)
+
+
+# ---------------------------------------------------------------- 主因（程式排序，使用者 2026-12-17 同意）
+CAUSE_ID = "ziwei.question.主因"
+
+
+def _ref(period, today: date) -> tuple[int, date]:
+    """這次看的流年（農曆年）與算大限用的日期。"""
+    from fortune.chart import _lunar_year_of
+    if period.year:
+        y = period.label_year
+        return y, date(y, 7, 1)
+    if period.span and period.days > 31 and period.start <= today <= period.end:   # 沒寫時間：今年
+        return _lunar_year_of(today), today
+    mid = period.start + (period.end - period.start) / 2
+    return _lunar_year_of(mid), mid
+
+
+def cause_fact(birth: BirthInput, period, today: date, m: Matter, school):
+    from fortune.chart import Fact, daxian_age
+    from fortune.ziwei import cause as CZ, engine as Z
+    try:
+        year, ref = _ref(period, today)
+        c = Z.cast(birth, school=school, today=ref)
+        cur = c.current_daxian(daxian_age(birth.birth_date, ref, school)) if "gender" not in c.missing else None
+        r = CZ.score(c, cur, year, m.main, school.ziwei.sihua_variant)
+    except Exception:                                    # 主因算不出來時照舊（AI 照規則自己整理），不讓整篇失敗
+        return None, None
+    lv = r["level"]
+    main = "；".join(f"{i.text}（從哪裡來：{i.source}）" for i in r["causes"]) or "沒有明顯的壓力來源"
+    push = "；".join(f"{i.text}（從哪裡來：{i.source}）" for i in r["push"]) or "沒有明顯的推力"
+    others = [i for i in r["items"] if i not in r["causes"] and i not in r["push"]][:6]
+    note = ("其他因素（分數由高到低）：" + "；".join(f"{i.side}・{i.text}" + ("（天生傾向）" if i.born else "") for i in others)
+            if others else "沒有其他因素")
+    fact = Fact(id=CAUSE_ID, group="問題主因", label=f"程式判斷的主因（{m.name}，看 {year} 流年{m.main}）",
+                value=f"主因：{main}；壓力{lv['壓力']}（{r['total']['壓力']:g} 分）。推力：{push}；推力{lv['推力']}（{r['total']['推力']:g} 分）",
+                note=note, how=CZ.HOW)
+    info = {"cause": [{"text": i.text, "source": i.source} for i in r["causes"]],
+            "push": [{"text": i.text, "source": i.source} for i in r["push"]],
+            "level": lv, "score": r["total"], "year": year}
+    return fact, info
 
 
 # ---------------------------------------------------------------- 流程
@@ -311,13 +354,16 @@ def _prepare(birth: BirthInput, focus: str, m: Matter, period_s: str | None, tod
         period_key = period.key
     chart = chart.model_copy(update={"facts": chart.facts + _timing(birth, chart, period, m, school)})
     chart = slim(chart, m)
+    cf, info = cause_fact(birth, period, today, m, school)
+    if cf is not None:
+        chart = chart.model_copy(update={"facts": chart.facts + [cf]})
     S = palace_set(m)
     cards = [c for c in select_cards(chart, limit=12) if not c.id.startswith(("gong.", "qiye.gong.")) or any(p in (c.name + " ".join(c.keywords)) for p in S)]
     persona = load_persona()
     period = period if period_key else None
     sp = system_prompt(persona, chart_kind(chart), m)
     up = user_prompt(chart, cards, focus, m, when_text)
-    return chart, (period, period_key), cards, persona, sp, up, when_text
+    return chart, (period, period_key, info), cards, persona, sp, up, when_text
 
 
 def _finish(chart: ChartData, per, m: Matter, persona: Persona, res: llm.LLMResult, when_text: str, focus: str):
@@ -330,10 +376,13 @@ def _finish(chart: ChartData, per, m: Matter, persona: Persona, res: llm.LLMResu
                 cost_usd=res.cost_usd, backend=res.backend, model=res.model, byok=res.byok,
                 usage={"input_tokens": res.input_tokens, "output_tokens": res.output_tokens, "cache_read_tokens": res.cache_read_tokens},
                 warnings=list(chart.warnings), period=per[1], period_text=f"{m.name}（{m.main}）・{when_text}")
-    r.question = {"matter": m.key, "name": m.name, "main": m.main, "related": list(m.related), "when": when_text}
+    r.question = {"matter": m.key, "name": m.name, "main": m.main, "related": list(m.related), "when": when_text, **(per[2] or {})}
     if res.truncated:
         r.warnings = r.warnings + ["模型輸出達 token 上限被截斷（已重試一次）"]
     r.checks = run_checks(r, chart)
+    cause = next((x for x in r.sections if x.key == "cause"), None)
+    if per[2] and cause and CAUSE_ID not in cause.evidence and "本段缺漏" not in cause.text:
+        r.warnings = r.warnings + ["起因段沒有引用程式判斷的主因（ziwei.question.主因），內容可能是 AI 自己挑的原因，請以上方的程式判斷為準"]
     if m.key == "health" and chart_kind(chart) != "company":
         r.health = reminders(chart.facts)
     r.timing = block(chart.facts)

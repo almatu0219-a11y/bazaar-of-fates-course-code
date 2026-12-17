@@ -1489,6 +1489,10 @@ function renderReading(reading) {
     readingWarnings(reading),
     reading.question && reading.question.name && el('p', { class: 'hint question-judged',
       text: `程式判斷：你問的是「${reading.question.name}」，主要看${reading.question.main}（一起看${(reading.question.related || []).join('、')}）；時間：${reading.question.when}。判斷錯了可以在「問題類型」手動選，再問一次。` }),
+    reading.question && reading.question.level && el('p', { class: 'hint question-judged',
+      text: `主要原因：${(reading.question.cause || []).map((x) => x.source).join('、') || '沒有明顯的壓力來源'}（壓力${reading.question.level['壓力']}）；`
+        + `推力：${(reading.question.push || []).map((x) => x.source).join('、') || '沒有明顯的推力'}（推力${reading.question.level['推力']}）。`
+        + '壓力和推力是分開算的，不會互相抵銷；詳細依據見起因段的「程式判斷的主因」標籤。' }),
     timingBlock(reading.timing),
     sectionCards(reading.sections, charts, deepenFor(reading)),
     healthBlock(reading.health),

@@ -261,7 +261,7 @@ def mock_reading(chart: ChartData, cards: list[Card], dirs: list[Direction], per
         d = next(x for x in dirs if x.key == "year")
         parts.append(sec("year",
             f"{ln.label}：{ln.value}，{rel['liunian']['text']}。{tone[d.direction]}。"
-            "這一段是課程延伸：比照梅花看體卦得不得時令的「卦氣」，把今年地支的五行對體卦論生剋，不是《梅花易數》原文的流年法。",
+            "今年的看法是比照體卦得不得時令，把今年的五行對照自己這一卦，看是幫助還是消耗。",
             ["meihua.liunian", "meihua.ti"], [ty(rel["liunian"]), bagua(ti)]))
         if chart_kind(chart) == "question":
             for a, b in (("性格看體卦", "自己看體卦"), ("事業看互卦，也就是事情的中段與經營過程", "過程看互卦，也就是事情的中段"),
@@ -308,7 +308,7 @@ def mock_reading(chart: ChartData, cards: list[Card], dirs: list[Direction], per
             ["ziwei.palace.命宮", "ziwei.five_class", "ziwei.soul_star"], card_for(*life.value.split("、"), "命宮")))
         body = f["ziwei.body_palace"]
         parts.append(sec("personality",
-            (f"公司的經營體質以命宮主星{life.value}為主軸，身宮{body.value}是公司一直在意、站穩之後更會用力的地方（{body.note}）。宮位在公司盤的意思見公司對照卡（課程示範）。"
+            (f"公司的經營體質以命宮主星{life.value}為主軸，身宮{body.value}是公司一直在意、站穩之後更會用力的地方（{body.note}）。宮位在公司盤的意思見公司對照卡。"
              if company else
              f"性格以命宮主星{life.value}為主軸，身宮{body.value}則是一輩子在意的地方，自己獨立以後開始起作用（{body.note}）。主星的正面與負面特質見知識卡。"),
             ["ziwei.palace.命宮", "ziwei.body_palace", "ziwei.soul_star"], card_for(*life.value.split("、"), *(["命宮"] if company else []))))
@@ -376,7 +376,7 @@ def _mock_xiaoliuren(chart: ChartData, cmap: dict[str, Card], dirs: list[Directi
                    ["xiaoliuren.moment", "xiaoliuren.lunar", "xiaoliuren.step.month", "xiaoliuren.step.day", "xiaoliuren.candidates"], cards),
                sec("personality",
                    f"目前看得到的是月上{month['palace']}（{month['luck']}）、日上{day['palace']}（{day['luck']}），時上待定。"
-                   "課程的讀法是月上看起頭、日上看經過、時上看結果，結果要等時辰確定才知道。",
+                   "讀法是月上看起頭、日上看經過、時上看結果，結果要等時辰確定才知道。",
                    ["xiaoliuren.path", "xiaoliuren.step.month", "xiaoliuren.step.day"], cards)]
         for key in ("career", "love", "wealth", "year"):
             out.append(sec(key, f"{why}；各類事情都要等時上落宮才能查六宮表。", ["xiaoliuren.result", "xiaoliuren.candidates"], []))
@@ -395,7 +395,7 @@ def _mock_xiaoliuren(chart: ChartData, cmap: dict[str, Card], dirs: list[Directi
                f"{res}在六宮表屬{luck}（{result.note}）。{tone[d['overview'].direction]}。這一段的方向來自：{d['overview'].reason}。",
                ["xiaoliuren.moment", "xiaoliuren.lunar", "xiaoliuren.hour", "xiaoliuren.step.hour", "xiaoliuren.result"], [rcard]),
            sec("personality",
-               f"三宮走勢是{f['xiaoliuren.path'].value}。課程的讀法是月上看起頭、日上看經過、時上看結果："
+               f"三宮走勢是{f['xiaoliuren.path'].value}。讀法是月上看起頭、日上看經過、時上看結果："
                f"起頭{month['palace']}（{month['luck']}），經過{day['palace']}（{day['luck']}），結果{hour['palace']}（{hour['luck']}）。"
                f"{tone[d['personality'].direction]}；判定規則：三宮皆吉為吉、三宮皆凶為凶、吉凶互見為平。各宮的意思見知識卡。",
                ["xiaoliuren.path", "xiaoliuren.step.month", "xiaoliuren.step.day", "xiaoliuren.step.hour"], cards)]

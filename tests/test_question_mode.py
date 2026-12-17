@@ -89,3 +89,62 @@ def test_api_question_mode():
     assert res.status_code == 200
     d = res.json()
     assert d["question"]["matter"] == "love" and d["sections"][0]["title"] == "結論"
+
+
+# ---------------------------------------------------------------- 主因與強弱（程式排序，使用者 2026-12-17 定版）
+def test_cause_levels_and_weights():
+    from fortune.ziwei import cause as CZ
+    assert CZ.WEIGHT == {"本命": 1, "大限": 2, "流年": 3}
+    assert [CZ.level("壓力", x) for x in (32, 31.5, 19, 18.5, 0)] == ["強", "中", "中", "弱", "無"]
+    assert [CZ.level("推力", x) for x in (30, 16.5, 16)] == ["強", "中", "弱"]
+    assert not set(CZ.MINOR_BAD) & set(CZ.MINOR_GOOD)
+    assert not {"華蓋", "咸池", "天姚"} & (set(CZ.MINOR_BAD) | set(CZ.MINOR_GOOD))   # 中性，不計分
+
+
+def test_cause_score_rules():
+    from fortune.chart import daxian_age
+    from fortune.school import resolve
+    from fortune.ziwei import cause as CZ, engine as Z
+    s = resolve()
+    ref = date(2027, 7, 1)
+    for b in (MEI, CO, BirthInput(name="測", birth_date="1989-12-24", birth_time="02:00", gender="female", place="台北")):
+        c = Z.cast(b, school=s, today=ref)
+        cur = c.current_daxian(daxian_age(b.birth_date, ref, s))
+        for main in ("官祿宮", "父母宮", "財帛宮"):
+            r = CZ.score(c, cur, 2027, main, s.ziwei.sihua_variant)
+            assert 1 <= len(r["causes"]) <= 2 and all(i.side == "壓力" and not i.born for i in r["causes"])
+            if len(r["causes"]) == 2:
+                assert r["causes"][1].score >= 0.8 * r["causes"][0].score
+            assert r["items"] == sorted(r["items"], key=lambda i: -i.score)
+            assert all(i.born == (i.layer == "本命" and "生年" in i.text and "入" in i.text and "流年" not in i.text and "大限" not in i.text)
+                       for i in r["items"] if i.born)
+            assert r["total"]["壓力"] == sum(i.score for i in r["items"] if i.side == "壓力")
+
+
+def test_question_reading_carries_program_cause():
+    r, c = make_reading("ziwei", MEI, focus="今年換工作好嗎？", question_mode=True, today=TODAY)
+    f = next(x for x in c.facts if x.id == Q.CAUSE_ID)
+    assert f.value.startswith("主因：") and "壓力" in f.value and "推力" in f.value
+    assert r.question["level"]["壓力"] in ("強", "中", "弱", "無") and r.question["cause"]
+    assert Q.CAUSE_ID in next(s for s in r.sections if s.key == "cause").evidence
+    assert not any("沒有引用程式判斷的主因" in w for w in r.warnings)
+    sp = Q.system_prompt(Q.load_persona(), "person", Q.classify("今年換工作好嗎？"))
+    assert "ziwei.question.主因" in sp and "不可自己改" in sp and "化忌先於化祿" not in sp
+
+
+def test_warns_when_ai_ignores_program_cause():
+    from fortune.reading import llm
+    m = Q.classify("今年換工作好嗎？")
+    chart, per, cards, persona, sp, up, when_text = Q._prepare(MEI, "今年換工作好嗎？", m, None, TODAY, None)
+    other = next(f.id for f in chart.facts if f.id != Q.CAUSE_ID)
+    text = "\n".join(f"## {t}\n內容\n依據：{other}\n知識卡：無\n" for _, t in Q.SECTIONS)
+    r = Q._finish(chart, per, m, persona, llm.LLMResult(text=text, backend="mock"), when_text, "今年換工作好嗎？")
+    assert any("沒有引用程式判斷的主因" in w for w in r.warnings)
+
+
+def test_no_course_wording_in_reading():
+    from fortune.reading import prompt as P
+    assert "課程範例" in P.PLAIN_RULE and "不要寫出這些字" in P.PLAIN_RULE
+    assert "課程示範的對照" not in P.company_rule("ziwei")
+    r, _ = make_reading("ziwei", CO, focus="", today=TODAY)
+    assert "課程" not in "".join(s.text for s in r.sections)
