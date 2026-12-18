@@ -153,7 +153,13 @@ class ApiError extends Error {
 }
 
 /** JSON 請求；非 2xx 丟 ApiError（body 依契約為 {error, message, ...}） */
-async function request(path, { method = 'GET', body, signal } = {}) {
+async function request(path, opts = {}) {
+  const out = await requestRaw(path, opts);
+  if (!MOCK && opts.body && opts.body.llm) recordSpend(opts.body.llm, out);   // 自帶金鑰：這次的費用記進瀏覽器的花費加總
+  return out;
+}
+
+async function requestRaw(path, { method = 'GET', body, signal } = {}) {
   if (MOCK) return mockRequest(path, body);
   let res;
   try {
@@ -327,6 +333,7 @@ async function streamReading(body, onDelta, signal) {
   });
   if (streamError) throw streamError;
   if (!result) throw new Error('串流未收到 done');
+  if (body && body.llm) recordSpend(body.llm, result);
   return result;
 }
 
@@ -708,7 +715,7 @@ function exportProfiles() {
   const list = loadProfiles();
   if (!list.length) { notice('名單是空的，沒有東西可以匯出。', 'error'); return; }
   const journal = loadJournal();
-  const data = { type: 'bof-profiles', version: 3, exported_at: new Date().toISOString(), profiles: list, journal };
+  const data = { type: 'bof-profiles', version: 3, exported_at: new Date().toISOString(), profiles: list, journal, byok_spend: loadSpend() };
   const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
   const a = el('a', { href: url, download: `命盤名單-${new Date().toISOString().slice(0, 10)}.json` });
   document.body.append(a);
@@ -741,6 +748,7 @@ function importProfiles(text) {
   for (const p of incoming) { const i = list.findIndex((x) => x.id === p.id); if (i >= 0) list[i] = p; else list.push(p); }
   if (saveProfiles(list)) {
     if (logs.length) { const cur = loadJournal(); for (const e of logs) { const i = cur.findIndex((x) => x.id === e.id); if (i >= 0) cur[i] = e; else cur.push(e); } saveJournal(cur); }
+    if (raw && raw.byok_spend) mergeSpend(raw.byok_spend);   // 自帶金鑰花費：同一天同模型取較大的，不會重複加
     renderProfileSelects(); renderJournal();
     notice(`已匯入 ${incoming.length} 筆命盤${logs.length ? `、${logs.length} 筆驗證日誌` : ''}。`, 'ok');
   }
@@ -1058,14 +1066,109 @@ function llmBriefText() {
   if (!llmActive()) return '站台預設';
   const entry = llmBackendEntry() || {};
   const model = state.llm.model || entry.default_model || '';
-  return `自帶：${llmShortLabel(state.llm.label || entry.label || state.llm.backend)}${model ? '・' + model : ''}${llmReady() ? '' : '（未填金鑰）'}`;
+  const month = spendTotals().month;
+  return `自帶：${llmShortLabel(state.llm.label || entry.label || state.llm.backend)}${model ? '・' + model : ''}${llmReady() ? '' : '（未填金鑰）'}${month > 0 ? `・本月約 ${fmtUsd(month)}` : ''}`;
+}
+
+// ------------------------------------------------------------------ 自帶金鑰花費（使用者 2026-12-18）
+// 每次用自己的金鑰拿到回覆，就把那次的估計費用記在這個瀏覽器（不上傳），依日期與模型加總；
+// 金額是程式用官方單價估的，實際以供應商的帳單為準。中途按停止的那次拿不到金額，不會記到。
+const SPEND_KEY = 'bof.byokSpend';
+const localDay = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+function cleanSpend(raw) {
+  const out = { since: '', days: {} };
+  if (!raw || typeof raw !== 'object') return out;
+  if (typeof raw.since === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(raw.since)) out.since = raw.since;
+  for (const [day, models] of Object.entries(raw.days && typeof raw.days === 'object' ? raw.days : {})) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || !models || typeof models !== 'object') continue;
+    for (const [model, v] of Object.entries(models)) {
+      const usd = Number(v && v.usd); const n = Number(v && v.n);
+      if (!Number.isFinite(usd) || usd <= 0) continue;
+      (out.days[day] ||= {})[String(model).slice(0, 80)] = { usd, n: Number.isFinite(n) && n > 0 ? Math.round(n) : 1 };
+    }
+  }
+  if (!out.since) { const first = Object.keys(out.days).sort()[0]; if (first) out.since = first; }
+  return out;
+}
+function loadSpend() {
+  try { return cleanSpend(JSON.parse(localStorage.getItem(SPEND_KEY) || 'null')); } catch { return cleanSpend(null); }
+}
+function saveSpend(s) {
+  try { localStorage.setItem(SPEND_KEY, JSON.stringify(s)); return true; } catch { return false; }
+}
+/** 記一筆：llm 是請求帶的自帶金鑰設定，r 是回覆（有 cost_usd 才記） */
+function recordSpend(llm, r) {
+  if (!llm || !r || typeof r !== 'object' || r.backend === 'mock') return;
+  const usd = Number(r.cost_usd);
+  if (!Number.isFinite(usd) || usd <= 0) return;
+  const s = loadSpend();
+  const day = localDay();
+  if (!s.since) s.since = day;
+  const model = String(r.model || llm.model || llm.backend || '未知').slice(0, 80);
+  const slot = ((s.days[day] ||= {})[model] ||= { usd: 0, n: 0 });
+  slot.usd = Math.round((slot.usd + usd) * 1e6) / 1e6;
+  slot.n += 1;
+  saveSpend(s);
+  refreshSpend();
+}
+/** 今天、本月、全部的合計，以及各模型（全部期間）的次數與金額 */
+function spendTotals(s = loadSpend()) {
+  const today = localDay(); const month = today.slice(0, 7);
+  const t = { today: 0, month: 0, all: 0, count: 0, since: s.since, byModel: {} };
+  for (const [day, models] of Object.entries(s.days)) {
+    for (const [model, v] of Object.entries(models)) {
+      t.all += v.usd; t.count += v.n;
+      if (day === today) t.today += v.usd;
+      if (day.slice(0, 7) === month) t.month += v.usd;
+      const m = (t.byModel[model] ||= { usd: 0, n: 0 }); m.usd += v.usd; m.n += v.n;
+    }
+  }
+  return t;
+}
+/** 匯入備份：同一天同一個模型取較大的那筆（同一台電腦重複匯入不會加倍） */
+function mergeSpend(raw) {
+  const inc = cleanSpend(raw); const cur = loadSpend();
+  let changed = 0;
+  for (const [day, models] of Object.entries(inc.days)) {
+    for (const [model, v] of Object.entries(models)) {
+      const old = (cur.days[day] || {})[model];
+      if (!old || v.usd > old.usd) { (cur.days[day] ||= {})[model] = v; changed += 1; }
+    }
+  }
+  if (inc.since && (!cur.since || inc.since < cur.since)) cur.since = inc.since;
+  if (changed) { saveSpend(cur); refreshSpend(); }
+  return changed;
+}
+/** 更新 AI 設定面板的摘要與花費區 */
+function refreshSpend() {
+  const brief = $('#llm-brief'); if (brief) brief.textContent = llmBriefText();
+  const box = $('#llm-spend');
+  if (!box) return;
+  const t = spendTotals();
+  const kv = (label, value) => el('div', {}, el('b', { text: label }), el('span', { text: value }));
+  const models = Object.entries(t.byModel).sort((a, b) => b[1].usd - a[1].usd);
+  append(clear(box),
+    el('h4', { class: 'dtitle', text: '自帶金鑰已花費（估計）' }),
+    t.count === 0 ? el('p', { class: 'hint', text: '還沒有用自己的金鑰花過錢；之後每次解讀、對話、問事的費用都會加總在這裡。' })
+      : el('div', { class: 'kv usage-kv' },
+        kv('今天', fmtUsd(t.today)), kv('本月', fmtUsd(t.month)),
+        kv('累計', `${fmtUsd(t.all)}（${t.count} 次${t.since ? `，${t.since} 起` : ''}）`)),
+    models.length > 0 && el('div', { class: 'tscroll' }, el('table', { class: 'dtable usage-table' },
+      el('thead', {}, el('tr', {}, ['模型', '次數', '合計'].map((x) => el('th', { text: x })))),
+      el('tbody', {}, models.map(([name, m]) => el('tr', {},
+        el('td', { class: 'name', text: name }), el('td', { class: 'num', text: String(m.n) }), el('td', { class: 'num', text: fmtUsd(m.usd) })))))),
+    el('div', { class: 'llm-actions' },
+      t.count > 0 && el('button', { type: 'button', class: 'btn small', id: 'llm-spend-reset', text: '歸零',
+        onclick: () => { if (confirm('要把自帶金鑰的花費紀錄歸零嗎？（不會影響金鑰與其他設定）')) { saveSpend({ since: '', days: {} }); refreshSpend(); notice('花費紀錄已歸零。', 'ok'); } } }),
+      el('small', { class: 'hint', text: '只記在這個瀏覽器，用官方單價估算（思考的字數一併計入）；中途停止的那次不會記到。實際金額以供應商的帳單為準（Gemini 在 Google AI Studio 的「帳單」頁）。' })),
+  );
 }
 
 /** 設定變了（模式／供應商／模型…）：對話 session 作廢、存檔、更新摘要與頁首狀態列 */
 function llmChanged({ resetSession = true } = {}) {
   if (resetSession) state.chat.sessionId = null;
   saveLlmPrefs();
-  const brief = $('#llm-brief'); if (brief) brief.textContent = llmBriefText();
+  refreshSpend();
   const panel = $('#llm-panel'); if (panel) panel.classList.toggle('customised', llmActive());
   renderAiStatus();
 }
@@ -1165,6 +1268,8 @@ function setupLlmPanel() {
   if (!panel || !backendSel) return;
   const list = state.llm.backends;
   clear(backendSel).append(...list.map((b) => el('option', { value: b.name, text: b.label || b.name })));
+  // 花費加總：一頁式報告分頁記的帳，回到主頁也看得到
+  window.addEventListener('storage', (e) => { if (e.key === SPEND_KEY) refreshSpend(); });
   const saved = loadLlmPrefs();
   if (!llmBackendEntry()) { state.llm.backend = list[0].name; state.llm.model = ''; state.llm.models = []; state.llm.verified = false; state.llm.served = ''; }
   const newDefault = followSiteDefault(saved);

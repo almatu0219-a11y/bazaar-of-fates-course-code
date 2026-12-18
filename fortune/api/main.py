@@ -546,9 +546,8 @@ def _chat_work(req: ChatRequest, request: Request, cancel):
     if out.get("action") == "refuse":
         return JSONResponse(status_code=400, content={"error": "refused", "message": f"此類問題（{out.get('topic', '越界')}）不在服務範圍", **out})
     if out.get("usage") and out.get("backend"):
-        from fortune.reading.providers import MODEL_PRICES, resolve
-        pin, pout = MODEL_PRICES.get(out.get("model", ""), resolve().price())
-        usd = round(out["usage"]["input_tokens"] * pin / 1e6 + out["usage"]["output_tokens"] * pout / 1e6, 6)
+        from fortune.reading.providers import cost_of
+        usd = cost_of(out.get("model", ""), out["usage"]["input_tokens"], out["usage"]["output_tokens"])
         out["cost_usd"] = usd
         out["byok"] = bool(req.llm)
         limits.add_cost(usd, kind="chat", backend=out["backend"], model=out.get("model", ""), byok=bool(req.llm),

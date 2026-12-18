@@ -249,3 +249,28 @@ def test_thinking_param_mapping(monkeypatch, fake):
     make_reading("bazi", BirthInput(**MEI))
     body = [q["body"] for q in fake.requests if q["body"].get("messages")][-1]
     assert "thinking" not in body and "reasoning_effort" not in body     # 非推理模型不送
+
+
+# ---- 單價與費用（使用者 2026-12-18：自帶金鑰花費加總要準，先核對官方單價）
+def test_gemini_36_flash_price_follows_official_dates():
+    assert providers.model_price("gemini-3.6-flash", today="2026-12-31") == (0.75, 3.75)
+    assert providers.model_price("gemini-3.6-flash", today="2027-01-01") == (1.50, 7.50)
+    assert providers.PRESETS["gemini"]["price"] == (0.75, 3.75)
+
+
+def test_unknown_model_uses_fallback_price():
+    assert providers.model_price("some-new-model", (1.0, 2.0)) == (1.0, 2.0)
+
+
+def test_cost_of_counts_cache_at_one_tenth():
+    usd = providers.cost_of("gpt-4o-mini", 1_000_000, 1_000_000, cache_read_tokens=500_000)
+    assert usd == pytest.approx(0.5 * 0.15 + 0.5 * 0.15 * 0.1 + 0.60)
+
+
+def test_usage_counts_thinking_tokens_hidden_from_completion():
+    # Gemini 相容端點：思考的字數可能不在 completion_tokens，但 total_tokens 含
+    assert providers.OpenAICompatible._usage({"prompt_tokens": 100, "completion_tokens": 50, "total_tokens": 450}) == (100, 350, 0)
+    # OpenAI：completion 已含推理，total = prompt + completion，不會重算
+    assert providers.OpenAICompatible._usage({"prompt_tokens": 100, "completion_tokens": 50, "total_tokens": 150,
+                                             "completion_tokens_details": {"reasoning_tokens": 30}}) == (100, 50, 0)
+    assert providers.OpenAICompatible._usage({"prompt_tokens": 10, "completion_tokens": 5}) == (10, 5, 0)

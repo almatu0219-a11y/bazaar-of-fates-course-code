@@ -661,6 +661,8 @@ input:focus, select:focus { outline: none; border-color: var(--gold); box-shadow
 .llm-remember { display: inline-flex; align-items: center; gap: 6px; font-size: 0.85rem; color: var(--ink-soft); cursor: pointer; }
 .llm-remember input { width: auto; margin: 0; accent-color: var(--gold); }
 .llm-privacy { flex-basis: 100%; }
+.llm-spend { margin-top: .8rem; padding-top: .6rem; border-top: 1px dashed var(--line, rgba(127,127,127,.35)); }
+.llm-spend .hint { flex-basis: 100%; }
 .llm-error { margin: 0; padding: 8px 12px; border-left: 3px solid var(--cinnabar); background: var(--cinnabar-soft); color: var(--ink); font-size: 0.85rem; border-radius: 0 6px 6px 0; }
 .ai-status.byok { color: var(--gold); }
 .ai-status.byok .dot { background: var(--gold); box-shadow: 0 0 8px rgba(217,184,90,0.7); }

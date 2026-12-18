@@ -34,9 +34,7 @@ class LLMResult:
     def cost_usd(self) -> float:
         if self.backend == "mock":
             return 0.0
-        pin, pout = providers.MODEL_PRICES.get(self.model, providers.resolve().price())
-        return round((self.input_tokens - self.cache_read_tokens) * pin / 1e6 + self.cache_read_tokens * pin * 0.1 / 1e6
-                     + self.output_tokens * pout / 1e6, 5)
+        return round(providers.cost_of(self.model, self.input_tokens, self.output_tokens, self.cache_read_tokens), 5)
 
 
 # 模型太忙（503／529）或次數暫時到上限（429）：自動重試，分別等這麼多秒；只在還沒開始吐字前重試

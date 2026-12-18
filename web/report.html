@@ -143,7 +143,24 @@
         let json = null;
         try { json = text ? JSON.parse(text) : null; } catch { json = { error: 'bad_json', message: text.slice(0, 200) }; }
         if (!res.ok) throw new ApiError(res.status, json);
+        if (body && body.llm) recordSpend(body.llm, json);
         return json;
+      }
+      /** 自帶金鑰花費：和主頁共用 bof.byokSpend（依日期與模型加總，只存在這個瀏覽器） */
+      function recordSpend(llm, r) {
+        const usd = Number(r && r.cost_usd);
+        if (!Number.isFinite(usd) || usd <= 0 || r.backend === 'mock') return;
+        try {
+          const s = JSON.parse(localStorage.getItem('bof.byokSpend') || 'null') || {};
+          const d = new Date();
+          const day = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+          const days = (s.days && typeof s.days === 'object') ? s.days : {};
+          const model = String(r.model || llm.model || llm.backend || '未知').slice(0, 80);
+          const slot = ((days[day] ||= {})[model] ||= { usd: 0, n: 0 });
+          slot.usd = Math.round((Number(slot.usd || 0) + usd) * 1e6) / 1e6;
+          slot.n = Number(slot.n || 0) + 1;
+          localStorage.setItem('bof.byokSpend', JSON.stringify({ since: s.since || day, days }));
+        } catch { /* 瀏覽器不給存就不記 */ }
       }
       async function mockRequest(path, body) {
         const M = window.MOCK_DATA;

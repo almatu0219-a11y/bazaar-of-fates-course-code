@@ -118,9 +118,8 @@ def handle(uid: int, text: str) -> str:
     out = chat(u["session_id"], text, b)
     u["session_id"] = out["session_id"]
     if out.get("usage") and out.get("backend"):            # 追問照網站 /api/chat 的單價算進每日預算
-        from fortune.reading.providers import MODEL_PRICES, resolve
-        pin, pout = MODEL_PRICES.get(out.get("model", ""), resolve().price())
-        usd = round(out["usage"]["input_tokens"] * pin / 1e6 + out["usage"]["output_tokens"] * pout / 1e6, 6)
+        from fortune.reading.providers import cost_of
+        usd = cost_of(out.get("model", ""), out["usage"]["input_tokens"], out["usage"]["output_tokens"])
         limits.add_cost(usd, kind="tg_chat", backend=out["backend"], model=out.get("model", ""),
                         input_tokens=out["usage"]["input_tokens"], output_tokens=out["usage"]["output_tokens"])
     tail = f"\n依據：{', '.join(out['evidence'])}" if out.get("evidence") else ""

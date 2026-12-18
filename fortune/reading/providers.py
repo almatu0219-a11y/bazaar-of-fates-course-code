@@ -27,7 +27,7 @@ PRESETS: dict[str, dict[str, Any]] = {
     "openai": {"base_url": "https://api.openai.com/v1", "model": "gpt-4o-mini", "price": (0.15, 0.60), "label": "OpenAI"},
     "deepseek": {"base_url": "https://api.deepseek.com/v1", "model": "deepseek-flash", "price": (0.27, 1.10), "label": "DeepSeek"},   # deepseek-chat 仍可用（別名）
     "gemini": {"base_url": "https://generativelanguage.googleapis.com/v1beta/openai", "model": "gemini-3.6-flash",
-               "price": (0.30, 2.50), "label": "Gemini（Google）"},   # 2.5 Flash 已淘汰、新帳號呼叫回 404；3.8／3.7 Flash 實測常逾時或 503（需求過高），改用 3.6（官方列的替代品）；單價未實測，暫用 2.5 的估計值，正式數字看官方頁
+               "price": (0.75, 3.75), "label": "Gemini（Google）"},   # 2.5 Flash 已淘汰、新帳號呼叫回 404；3.8／3.7 Flash 實測常逾時或 503（需求過高），改用 3.6（官方列的替代品）；沒列在 MODEL_PRICES 的 Gemini 模型暫用 3.6 Flash 的單價
     "openai_compatible": {"base_url": "http://localhost:11434/v1", "model": "qwen2.5:7b", "price": (0.0, 0.0),
                           "label": "OpenAI 相容端點（Ollama／LM Studio／Groq…）"},
 }
@@ -36,7 +36,34 @@ MODEL_PRICES: dict[str, tuple[float, float]] = {
     "gpt-4o-mini": (0.15, 0.60), "gpt-4o": (2.50, 10.0), "gpt-4.1-mini": (0.40, 1.60),
     "deepseek-chat": (0.27, 1.10), "deepseek-reasoner": (0.55, 2.19), "deepseek-flash": (0.27, 1.10), "deepseek-v4-pro": (0.55, 2.19),   # DeepSeek V4 單價請對官方頁
     "gemini-2.5-flash": (0.30, 2.50), "gemini-2.5-pro": (1.25, 10.0),
+    # Gemini 官方定價頁（2026-12-18 核對，付費層標準價；輸出含思考的字數）
+    "gemini-3.6-flash": (0.75, 3.75), "gemini-3.5-flash-lite": (0.30, 2.50),
 }
+# 官方已公告的調價：模型 → [(生效日, (輸入, 輸出))]，生效日（含）以後用新價
+PRICE_CHANGES: dict[str, list[tuple[str, tuple[float, float]]]] = {
+    "gemini-3.6-flash": [("2027-01-01", (1.50, 7.50))],
+}
+
+
+def model_price(model: str, fallback: tuple[float, float] | None = None, today: str | None = None) -> tuple[float, float]:
+    """某模型今天的單價（美元／百萬 token：輸入, 輸出）；沒列的模型用 fallback（預設看目前請求的設定）。"""
+    from datetime import date
+    day = today or date.today().isoformat()
+    price = MODEL_PRICES.get(model)
+    if price is None:
+        return fallback if fallback is not None else resolve().price()
+    for since, p in sorted(PRICE_CHANGES.get(model, [])):
+        if day >= since:
+            price = p
+    return price
+
+
+def cost_of(model: str, input_tokens: int, output_tokens: int, cache_read_tokens: int = 0,
+            fallback: tuple[float, float] | None = None) -> float:
+    """一次呼叫的估計費用（快取讀取以輸入價的一成計）。"""
+    pin, pout = model_price(model, fallback)
+    return round((input_tokens - cache_read_tokens) * pin / 1e6 + cache_read_tokens * pin * 0.1 / 1e6
+                 + output_tokens * pout / 1e6, 6)
 
 
 from contextvars import ContextVar
@@ -65,7 +92,7 @@ class Provider:
         return bool(self.api_key)
 
     def price(self) -> tuple[float, float]:
-        return MODEL_PRICES.get(self.model, PRESETS.get(self.backend, {}).get("price", (0.0, 0.0)))
+        return model_price(self.model, PRESETS.get(self.backend, {}).get("price", (0.0, 0.0)))
 
 
 def from_override(o: dict[str, Any]) -> Provider:
@@ -179,7 +206,11 @@ class OpenAICompatible:
         u = u or {}
         cached = ((u.get("prompt_tokens_details") or {}).get("cached_tokens")
                   or u.get("prompt_cache_hit_tokens") or 0)           # OpenAI / DeepSeek 兩種欄位
-        return int(u.get("prompt_tokens") or 0), int(u.get("completion_tokens") or 0), int(cached)
+        prompt, completion = int(u.get("prompt_tokens") or 0), int(u.get("completion_tokens") or 0)
+        # 思考的字數照輸出價收費；有的服務（Gemini 相容端點）不一定算進 completion_tokens，
+        # 但 total_tokens 一定含，所以輸出取 completion 與 total－prompt 較大的一個（OpenAI 兩者相同，不會重算）
+        total = int(u.get("total_tokens") or 0)
+        return prompt, max(completion, total - prompt), int(cached)
 
     def complete(self, system: str, messages: list[dict[str, Any]], *, max_tokens: int = 2500, tools=None) -> ChatResult:
         r = self.client.post("/chat/completions", json=self._body(system, messages, max_tokens=max_tokens, tools=tools))
