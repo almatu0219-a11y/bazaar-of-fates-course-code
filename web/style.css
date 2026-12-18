@@ -944,8 +944,6 @@ input:focus, select:focus { outline: none; border-color: var(--gold); box-shadow
 .ask-item { border-top: 1px dashed var(--line-soft); padding: 10px 0; display: flex; flex-direction: column; gap: 6px; }
 .ask-item-head { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: baseline; }
 .ask-outcome { width: 100%; resize: vertical; font: inherit; font-size: 0.85rem; }
-.natal-note { margin: 0 0 8px; }
-.natal-note .linkish { background: none; border: 0; padding: 0; color: var(--gold); text-decoration: underline; cursor: pointer; font: inherit; }
 
 /* 對話回覆的查核（命盤對照＋邊界查核） */
 .chat-checks { margin-top: 6px; font-size: 12px; line-height: 1.5; }

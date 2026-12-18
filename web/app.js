@@ -508,9 +508,7 @@ function openReport(form) {
   try { birth = readBirth(form); } catch (e) { notice(e.message, 'error'); $('#birth-panel').open = true; return; }
   // 出生資料（含姓名）放在這台電腦的 localStorage 交給報告頁，網址不帶任何個資
   const sp = schoolPayload();
-  const handoff = { birth, school: sp.school || '', overrides: sp.overrides || null,
-    // 小六壬（12-2 加映）：盤一定印；AI 解讀多花一次，只在正看著小六壬（排盤或解讀分頁選了小六壬）時才加
-    xiaoliuren: state.chartSystem === 'xiaoliuren' || state.readingSystem === 'xiaoliuren', at: Date.now() };
+  const handoff = { birth, school: sp.school || '', overrides: sp.overrides || null, at: Date.now() };
   try { localStorage.setItem('bof.report', JSON.stringify(handoff)); } catch { notice('無法把資料交給報告頁（瀏覽器可能關閉了網站資料儲存）。', 'error'); return; }
   window.open(`report.html${MOCK ? '?mock=1' : ''}`, '_blank', 'noopener');
 }
@@ -1382,34 +1380,16 @@ function pickCandidate(c) {
 }
 
 // ------------------------------------------------------------------ 排盤：流程
-/** 梅花、小六壬、六壬在排盤分頁是用出生時間起的「本命卦」；問一件事要到問事分頁 */
-const natalDivinationNote = () => el('p', { class: 'hint natal-note' }, '這是用出生時間起的本命卦（命課）。想針對一件事起卦，請到「',
-  el('button', { type: 'button', class: 'linkish', text: '問事', onclick: () => switchTab('ask') }), '」分頁。');
-
 function renderChartArea() {
   const area = clear($('#chart-area'));
   const sys = state.chartSystem;
   const chart = state.charts[sys];
-  if (chart && ['meihua', 'xiaoliuren', 'liuren'].includes(sys)) area.append(natalDivinationNote());
   if (state.companyOnly && !['bazi', 'ziwei'].includes(sys)) {   // 公司盤：八字、紫微照常顯示
     area.append(el('p', { class: 'empty', text: state.companyOnly }));
     $('#export-png').disabled = true; $('#print-chart').disabled = true;
     return;
   }
-  if (sys === 'meihua') {                       // 梅花易數：有時辰才有盤；沒有就說明原因
-    area.append(chart ? renderMeihua(chart) : el('p', { class: 'empty', text: state.charts.bazi
-      ? `梅花易數排不出來：${state.meihuaError || '需要出生時辰'}。在出生資料填「出生時間」，再按「排盤」。` : '填好出生資料後按「排盤」。' }));
-    $('#export-png').disabled = !chart;
-    $('#print-chart').disabled = !chart;
-    return;
-  }
-  if (sys === 'liuren') {                         // 大六壬（12-7）：有時辰才有課
-    area.append(chart ? renderLiuren(chart) : el('p', { class: 'empty', text: state.charts.bazi ? (state.liurenError ? `大六壬起不了課：${state.liurenError}` : '尚無此系統的命盤。') : '填好出生資料後按「排盤」。' }));
-    $('#export-png').disabled = !chart;
-    $('#print-chart').disabled = !chart;
-    return;
-  }
-  if (chart) area.append(sys === 'bazi' ? renderBazi(chart, { order: state.pillarOrder, onOrder: setPillarOrder }) : { ziwei: renderZiwei, xiaoliuren: renderXiaoliuren }[sys](chart));
+  if (chart) area.append(sys === 'bazi' ? renderBazi(chart, { order: state.pillarOrder, onOrder: setPillarOrder }) : renderZiwei(chart));
   else if (sys === 'ziwei' && state.candidates) area.append(renderCandidates(state.candidates));
   else area.append(el('p', { class: 'empty', text: state.charts.bazi ? '尚無此系統的命盤。' : '填好出生資料後按「排盤」。' }));
   const has = Boolean(chart);

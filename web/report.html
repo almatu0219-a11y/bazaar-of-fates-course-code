@@ -172,17 +172,10 @@
           if (info && info.error) throw new ApiError(400, { error: 'bad_school', message: info.error });
           return info ? { ...chart, school: info } : chart;
         };
-        if (path === API.castAll) return { bazi: withSchool(M.bazi), ziwei: hasTime ? withSchool(M.ziwei) : null, ziwei_candidates: hasTime ? null : M.ziwei_candidates,
-          meihua: hasTime && M.meihua ? withSchool(M.meihua) : null, meihua_error: hasTime ? null : '梅花易數需要出生時辰：下卦與動爻都要加上時辰數，沒有時辰不硬猜', xiaoliuren: M.xiaoliuren ? withSchool(M.xiaoliuren) : null, liuren: hasTime ? withSchool(M.liuren) : null, liuren_error: null };
-        if (path === API.reading && body.system === 'meihua') {
-          if (!hasTime) throw new ApiError(422, { error: 'needs_birth_time', system: 'meihua', message: '梅花易數需要出生時辰' });
-          const r = M.reading_meihua;
-          return body.llm ? { ...r, byok: true, backend: body.llm.backend, model: body.llm.model || r.model } : r;
-        }
+        if (path === API.castAll) return { bazi: withSchool(M.bazi), ziwei: hasTime ? withSchool(M.ziwei) : null, ziwei_candidates: hasTime ? null : M.ziwei_candidates };
         if (path === API.reading) {
-          if (body.system === 'liuren') { if (!hasTime) throw new ApiError(422, { error: 'liuren_needs_time', message: '大六壬要用時辰起課' }); return M.reading_liuren; }   // 大六壬（12-7）
           if (body.system === 'ziwei' && !hasTime) throw new ApiError(422, { error: 'needs_birth_time', message: '紫微斗數需要出生時辰' });
-          const r = { ziwei: M.reading_ziwei, xiaoliuren: M.reading_xiaoliuren }[body.system] || M.reading_bazi;
+          const r = body.system === 'ziwei' ? M.reading_ziwei : M.reading_bazi;
           return body.llm ? { ...r, byok: true, backend: body.llm.backend, model: body.llm.model || r.model } : r;
         }
         throw new ApiError(404, { error: 'not_found', message: `mock 沒有 ${path}` });
@@ -192,7 +185,6 @@
         if (e.status === 429) return '今日次數已達上限，明天再來吧。';
         if (e.status === 503) return '命理師暫時休息中，請稍後再試。';
         if (e.status === 400 && e.code === 'refused') return e.data.reply || e.message;
-        if (e.status === 422 && e.code === 'needs_birth_time' && e.data && e.data.system === 'meihua') return e.message || '梅花易數需要出生時辰。';
         if (e.status === 422 && e.code === 'needs_birth_time') return '紫微斗數需要出生時辰。';
         return e.message;
       };
@@ -266,24 +258,6 @@
         ];
       }
 
-      /** 梅花易數：有時辰才有盤；沒有就印原因 */
-      function renderMeihuaSection(chart, error) {
-        if (!chart) return [h2('梅花易數'), el('p', { class: 'err', text: `梅花易數排不出來：${error || '沒有梅花易數盤面。'}` })];
-        return [h2('梅花易數', chart.subject), renderMeihua(chart, { bare: true })];
-      }
-
-      /** 小六壬（12-2 加映）：以出生資料的日期時間起課；沒時辰也有一節（列十二時辰候選） */
-      function renderXiaoliurenSection(chart) {
-        if (!chart) return [];
-        return [h2('小六壬', chart.subject), renderXiaoliuren(chart, { bare: true })];
-      }
-
-      /** 大六壬（12-7）：有時辰才起課；沒時辰整節不出（時辰不明時八字、紫微那兩節已經說明了） */
-      function renderLiurenSection(chart) {
-        if (!chart) return [];
-        return [h2('大六壬', chart.subject), renderLiuren(chart, { bare: true })];
-      }
-
       function renderReadingSection(reading, charts, zh) {
         const list = [charts[reading.system], charts.bazi, charts.ziwei];
         return [
@@ -323,7 +297,7 @@
         let data;
         try {
           data = await request(API.castAll, { birth: serverBirth(birth), ...schoolPayload() });
-          for (const k of ['bazi', 'ziwei', 'meihua', 'xiaoliuren', 'liuren']) localize(data[k], birth);
+          for (const k of ['bazi', 'ziwei']) localize(data[k], birth);
         } catch (e) {
           root.append(renderHead(birth, {}), el('p', { class: 'err', text: `排盤失敗：${explain(e)}` }));
           setStatus('排盤失敗');
@@ -342,19 +316,11 @@
           return;
         }
         root.append(renderHead(birth, charts), ...renderBaziSection(charts.bazi), ...renderZiweiSection(charts.ziwei, data.ziwei_candidates));
-        charts.meihua = data.meihua || null;
-        root.append(...renderMeihuaSection(charts.meihua, data.meihua_error));
-        charts.xiaoliuren = data.xiaoliuren || null;
-        root.append(...renderXiaoliurenSection(charts.xiaoliuren));
-        charts.liuren = data.liuren || null;                 // 大六壬（12-7）
-        root.append(...renderLiurenSection(charts.liuren));
+        // 梅花、小六壬、大六壬是占事用的，不用出生時間起盤放進報告（使用者 2026-12-18）；要問事請到主頁「問事」分頁
         document.title = `${describe((charts.bazi || charts.ziwei || {}).birth || birth)}・命理報告`;
         setStatus('命理師解讀中…');
         const r1 = await readingBlock('bazi', '八字', birth, charts, extra);
         const r2 = await readingBlock('ziwei', '紫微', birth, charts, extra);
-        if (charts.meihua) await readingBlock('meihua', '梅花易數', birth, charts, extra);
-        if (charts.xiaoliuren && (handoff ? handoff.xiaoliuren : q.get('xiaoliuren') === '1')) await readingBlock('xiaoliuren', '小六壬', birth, charts, extra);   // 小六壬解讀要網址帶 xiaoliuren=1（多一次 AI 費用）
-        if (charts.liuren) await readingBlock('liuren', '大六壬', birth, charts, extra);   // 大六壬（12-7）
         const disclaimer = (r1 && r1.disclaimer) || (r2 && r2.disclaimer) || '本報告依命盤事實與程式規則產生，僅供參考，不構成醫療、投資、法律建議。';
         root.append(el('div', { class: 'report-foot' }, el('p', { class: 'disclaimer', text: disclaimer }), el('p', { class: 'hint', text: `我的命盤工作室・${new Date().toLocaleString('zh-TW', { hour12: false })} 產生${MOCK ? '・mock 模式（假資料）' : ''}` })));
         setStatus('完成，可按「列印／存 PDF」。');
