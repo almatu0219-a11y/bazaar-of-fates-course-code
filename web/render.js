@@ -665,16 +665,18 @@ function renderTwelveGods(ln) {
 }
 
 /** 一張流年卡；interactive 時點卡片展開歲前／將前 */
-function renderLiunianCard(ln, thisYear, { interactive = true, godsOpen = false, onPick = null } = {}) {
+function renderLiunianCard(ln, thisYear, { interactive = true, godsOpen = false, onPick = null, mode = 'liunian' } = {}) {
   const cur = ln.current === true || ln.year === thisYear;
   const gods = renderTwelveGods(ln);
   if (gods) gods.hidden = !godsOpen;
   const clickable = interactive && (gods || onPick);
   const card = el('div', { class: `ln${cur ? ' current' : ''}${clickable ? ' clickable' : ''}`, role: clickable ? 'button' : null, tabindex: clickable ? '0' : null,
-    title: onPick ? '點這一年，把流年疊到命盤上（再點一次取消）' : null, 'data-year': ln.year ?? null },
+    title: onPick ? (mode === 'xiaoxian' ? '點這一年，把這年的小限疊到命盤上（本命＋大限＋小限；再點一次取消）' : '點這一年，把流年疊到命盤上（再點一次取消）') : null, 'data-year': ln.year ?? null },
     el('div', { class: 'ln-head' }, el('span', { class: 'y', text: `${ln.year ?? ''}${cur ? '・今年' : ''}` }), ln.age != null && el('span', { class: 'age', text: `${ln.age} 歲` })),
     el('div', { class: 'gz', text: ln.gz || '' }),
     ln.taisui_palace && el('div', { class: 'tai', text: `太歲入${ln.taisui_palace}${ln.branch ? '（' + ln.branch + '）' : ''}` }),
+    onPick && (ln.xiaoxian ? el('div', { class: 'xx-line', text: `小限在${ln.xiaoxian.palace}（${ln.xiaoxian.branch}）`, title: `小限：虛歲 ${ln.xiaoxian.age}，四化依${ln.xiaoxian.stem}干` })
+      : el('div', { class: 'xx-line hint', text: '小限要填性別' })),
     sihuaTags(ln),
     nonEmpty(ln.flow_stars) && el('div', { class: 'flow' }, Object.entries(ln.flow_stars).map(([k, v]) => el('span', {}, el('i', { text: k.replace(/^流/, '') }), v))),
     gods);
@@ -711,21 +713,23 @@ const splitHua = (s) => { const m = String(s || '').match(/^(.+)化([祿權科�
 /** 流曜顯示名：流祿→年祿、流月擎羊→月羊、流日祿存→日祿 */
 function flowLabel(name) {
   const short = (t) => t.replace('祿存', '祿').replace('擎羊', '羊').replace('陀羅', '陀');
+  if (name.startsWith('大限')) return '大' + short(name.slice(2));
+  if (name.startsWith('小限')) return '小' + short(name.slice(2));
   if (name.startsWith('流月')) return '月' + short(name.slice(2));
   if (name.startsWith('流日')) return '日' + short(name.slice(2));
   return '年' + short(name.replace(/^流/, ''));
 }
-const LAYER_STYLE = { 大限: ['dx', '大'], 流年: ['ln', '年'], 流月: ['ly', '月'], 流日: ['lr', '日'] };
+const LAYER_STYLE = { 大限: ['dx', '大'], 小限: ['xx', '小'], 流年: ['ln', '年'], 流月: ['ly', '月'], 流日: ['lr', '日'] };
 
 /** 疊盤控制器：wrap 是 renderZiweiGrid 的外框。
- *  set({dx, ln})：大限／流年面板用（dx、ln 是 luck payload 的大限、流年）；
+ *  set({dx, ln})：大限／流年面板用（dx、ln 是 luck payload 的大限、流年）；set({dx, xx, xxYear})：大限組（本命＋大限＋小限）；
  *  set({ layers: [{name, life_branch, sihua, flow}], text })：流月、流日組（後端 /api/luck/date 給的層）；set(null) 回到本命 */
 function ziweiOverlay(wrap, chart) {
   const line = wrap.querySelector('.ov-line');
   const listeners = [];
   const clearAll = () => {
     wrap.querySelectorAll('.ov').forEach((n) => n.remove());
-    wrap.querySelectorAll('.palace').forEach((n) => n.classList.remove('ov-dx-life', 'ov-ln-life', 'ov-ly-life', 'ov-lr-life'));
+    wrap.querySelectorAll('.palace').forEach((n) => n.classList.remove('ov-dx-life', 'ov-ln-life', 'ov-ly-life', 'ov-lr-life', 'ov-xx-life'));
   };
   const set = (sel) => {
     clearAll();
@@ -733,10 +737,13 @@ function ziweiOverlay(wrap, chart) {
     if (sel && Array.isArray(sel.layers)) {
       layers = sel.layers.filter(Boolean).map((L) => ({ key: (LAYER_STYLE[L.name] || ['ln'])[0], tag: (LAYER_STYLE[L.name] || ['', ''])[1], name: L.name, life: L.life_branch, sihua: L.sihua, flow: L.flow }));
       text = sel.text || layers.map((L) => L.name).join('＋');
-    } else if (sel && (sel.dx || sel.ln)) {
-      const dx = sel.dx, ln = sel.ln;
-      layers = [dx && { key: 'dx', tag: '大', name: '大限', life: dx.branch, sihua: dx.sihua }, ln && { key: 'ln', tag: '年', name: '流年', life: ln.branch, sihua: ln.sihua, flow: ln.flow_stars }].filter(Boolean);
-      text = '本命＋' + [dx && `${dx.gz || ''}大限（${daxianAges(dx)}）`, ln && `${ln.year} ${ln.gz || ''}流年`].filter(Boolean).join('＋');
+    } else if (sel && (sel.dx || sel.ln || sel.xx)) {
+      const dx = sel.dx, ln = sel.ln, xx = sel.xx;
+      // 大限的祿存擎羊陀羅：大限組（只疊大限，或大限＋小限）才放，同給 AI 的大限組；流年組照舊只放流年流曜
+      layers = [dx && { key: 'dx', tag: '大', name: '大限', life: dx.branch, sihua: dx.sihua, flow: ln ? null : dx.flow },
+        xx && { key: 'xx', tag: '小', name: '小限', life: xx.branch, sihua: xx.sihua, flow: xx.flow },
+        ln && { key: 'ln', tag: '年', name: '流年', life: ln.branch, sihua: ln.sihua, flow: ln.flow_stars }].filter(Boolean);
+      text = '本命＋' + [dx && `${dx.gz || ''}大限（${daxianAges(dx)}）`, xx && `${sel.xxYear || ''} 小限（虛歲 ${xx.age}，${xx.palace}・${xx.branch}）`, ln && `${ln.year} ${ln.gz || ''}流年`].filter(Boolean).join('＋');
     }
     if (!layers.length) {
       line.hidden = true;
@@ -785,16 +792,33 @@ function renderLuckPanel(luck, { year = null, overlay = null } = {}) {
   const thisYear = year || new Date().getFullYear();
   const lnArea = el('div', { class: 'ln-area' });
   const row = el('div', { class: 'dx-row' });
-  let active = null, activeDx = null;
-  const pickYear = (ln, on) => { if (overlay) overlay.set(on ? { dx: activeDx, ln } : { dx: activeDx }); };
+  let active = null, activeDx = null, mode = 'liunian', pickedLn = null;
+  const pickYear = (ln, on) => {
+    if (!overlay) return;
+    pickedLn = on ? ln : null;
+    if (!on) { overlay.set({ dx: activeDx }); return; }
+    if (mode === 'xiaoxian') overlay.set(ln.xiaoxian ? { dx: activeDx, xx: ln.xiaoxian, xxYear: ln.year } : { dx: activeDx });
+    else overlay.set({ dx: activeDx, ln });
+  };
+  const modeBtns = {};
+  const setMode = (m) => {
+    mode = m;
+    Object.entries(modeBtns).forEach(([k, b]) => { b.classList.toggle('active', k === m); b.setAttribute('aria-pressed', String(k === m)); });
+    lnArea.querySelectorAll('.ln.clickable').forEach((c) => { c.title = m === 'xiaoxian' ? '點這一年，把這年的小限疊到命盤上（本命＋大限＋小限；再點一次取消）' : '點這一年，把流年疊到命盤上（再點一次取消）'; });
+    if (pickedLn) pickYear(pickedLn, true);
+  };
+  if (overlay) {
+    modeBtns.liunian = el('button', { type: 'button', class: 'seg-btn active', text: '流年', 'aria-pressed': 'true', title: '點流年卡：疊本命＋大限＋流年', onclick: () => setMode('liunian') });
+    modeBtns.xiaoxian = el('button', { type: 'button', class: 'seg-btn', text: '小限', 'aria-pressed': 'false', title: '點流年卡：疊本命＋大限＋那一年的小限（大限組）', onclick: () => setMode('xiaoxian') });
+  }
   const show = (dx, btn) => {
     if (active) { active.classList.remove('open'); active.setAttribute('aria-expanded', 'false'); }
-    active = btn; activeDx = dx; btn.classList.add('open'); btn.setAttribute('aria-expanded', 'true');
+    active = btn; activeDx = dx; pickedLn = null; btn.classList.add('open'); btn.setAttribute('aria-expanded', 'true');
     clear(lnArea).append(
       el('div', { class: 'dx-detail' },
         el('b', { text: `${dx.palace || ''}・${dx.gz || ''}大限` }), el('span', { class: 'hint', text: `${daxianAges(dx)}　${daxianYears(dx)}${dx.changsheng ? '　' + dx.changsheng : ''}` }),
         hasItems(dx.sihua) && el('span', { class: 'lbl', text: `大限四化（${dx.stem || ''}干）` }), sihuaTags(dx)),
-      el('div', { class: 'ln-grid' }, (dx.liunian || []).map((ln) => renderLiunianCard(ln, thisYear, { onPick: overlay ? pickYear : null }))),
+      el('div', { class: 'ln-grid' }, (dx.liunian || []).map((ln) => renderLiunianCard(ln, thisYear, { onPick: overlay ? pickYear : null, mode }))),
     );
   };
   let first = null, cur = null;
@@ -819,16 +843,18 @@ function renderLuckPanel(luck, { year = null, overlay = null } = {}) {
   if (overlay) overlay.onChange((sel) => {
     row.querySelectorAll('.dx').forEach((b) => b.classList.toggle('picked', Boolean(sel && sel.dx) && b === active));
     lnArea.querySelectorAll('.ln').forEach((c) => {
-      const on = Boolean(sel && sel.ln) && String(c.dataset.year) === String(sel.ln.year);
+      const y = sel && (sel.ln ? sel.ln.year : sel.xxYear);
+      const on = y != null && String(c.dataset.year) === String(y);
       c.classList.toggle('picked', on);
       if (!on) { c.classList.remove('open'); const g = c.querySelector('.ln-gods'); if (g) g.hidden = true; }
     });
   });
   const meta = [luck.forward === true ? '順行' : luck.forward === false ? '逆行' : null, luck.start_age != null ? `${luck.start_age} 歲起第一大限` : null, luck.age_now != null ? `今年虛歲 ${luck.age_now}` : null].filter(Boolean).join('・');
   return el('div', { class: 'luck' },
-    el('h4', { class: 'dtitle' }, '大限 → 流年', meta && el('small', { class: 'hint', text: meta })),
+    el('h4', { class: 'dtitle' }, '大限 → 流年', meta && el('small', { class: 'hint', text: meta }),
+      overlay && el('span', { class: 'seg xx-mode', role: 'group', 'aria-label': '點流年卡疊哪一層' }, el('small', { class: 'hint', text: '點流年卡疊：' }), modeBtns.liunian, modeBtns.xiaoxian)),
     row, lnArea,
-    el('p', { class: 'hint', text: overlay ? '點大限：把大限疊到命盤上，並列出十個流年；點流年卡：再疊上那一年（同時展開歲前／將前十二神）；再點一次或按「只看本命」取消。' : '點大限看十個流年；點流年卡看歲前／將前十二神。' }));
+    el('p', { class: 'hint', text: overlay ? '點大限：把大限疊到命盤上，並列出十個流年；點流年卡：再疊上那一年的流年（或切到「小限」疊那一年的小限，照大限組：本命＋大限＋小限），同時展開歲前／將前十二神；再點一次或按「只看本命」取消。' : '點大限看十個流年；點流年卡看歲前／將前十二神。' }));
 }
 
 /** 報告用：目前大限＋今年流年（不可互動、十二神直接展開） */
@@ -867,7 +893,7 @@ function renderZiweiGrid(chart, { compact = false } = {}) {
       laiyin && row(['來因宮', `${laiyin.name}（${laiyin.gz || laiyin.stem + laiyin.branch}）`, 'ziwei.laiyin_palace']),
       cur && row(['目前大限', cur.value, 'ziwei.daxian.current']),
       el('div', { class: 'hint' }, huaTag('祿'), ' ', huaTag('權'), ' ', huaTag('科'), ' ', huaTag('忌'), ' 生年四化', schoolMark(chart, ['ziwei.hua.化祿', 'ziwei.hua.化權', 'ziwei.hua.化科', 'ziwei.hua.化忌']), '・', el('span', { class: 'lucky', text: '吉星' }), '・', el('span', { class: 'unlucky', text: '煞星' })),
-      (p.palaces || []).some((x) => x.fly) && el('div', { class: 'hint fly-hint', text: '點任一宮，看它的宮干飛化（祿權科忌飛到哪、忌沖哪）' }),
+      el('div', { class: 'hint fly-hint', text: (p.palaces || []).some((x) => x.fly) ? '點任一宮：標出它的三方四正（本宮、對宮、三合），並看它的宮干飛化（祿權科忌飛到哪、忌沖哪）' : '點任一宮：標出它的三方四正（本宮、對宮、三合）' }),
       flyLine,
       el('div', { class: 'ov-line', hidden: true }),
       renderPatterns(p.enrich),
@@ -900,42 +926,61 @@ function jiChainText(byBranch, src, first) {
 
 /** 點宮看宮干飛化（使用者 2026-12-10）：在落點宮標祿權科忌、在忌沖的宮標「沖」；再點同一宮取消。資料是後端的 palaces[].fly。 */
 function bindFly(grid, palaces, line) {
+  // 點宮位（使用者 2026-12-18）：同時標三方四正（本宮、對宮、兩個三合宮）與這一宮的宮干飛化；再點一次取消
   const byBranch = Object.fromEntries(palaces.map((x) => [x.branch, x]));
   let current = null;
-  const clear = () => {
-    grid.querySelectorAll('.fly-badge').forEach((n) => n.remove());
-    grid.querySelectorAll('.fly-src, .fly-hit, .fly-clash').forEach((n) => n.classList.remove('fly-src', 'fly-hit', 'fly-clash'));
-    line.hidden = true; line.textContent = '';
+  const reset = () => {
+    grid.querySelectorAll('.fly-badge, .sf-badge').forEach((n) => n.remove());
+    grid.querySelectorAll('.fly-src, .fly-hit, .fly-clash, .sf-self, .sf-opp, .sf-he').forEach((n) => n.classList.remove('fly-src', 'fly-hit', 'fly-clash', 'sf-self', 'sf-opp', 'sf-he'));
+    line.hidden = true; line.replaceChildren();
   };
+  const at = (b, k) => BRANCHES12[(BRANCHES12.indexOf(b) + k) % 12];
   grid.addEventListener('click', (e) => {
-    const cell = e.target.closest('.palace.flyable');
+    if (e.target.closest('button')) return;
+    const cell = e.target.closest('.palace');
     if (!cell || !grid.contains(cell)) return;
     const b = cell.dataset.branch;
-    clear();
+    reset();
     if (current === b) { current = null; return; }
     current = b;
     const src = byBranch[b];
-    cell.classList.add('fly-src');
-    const parts = [];
-    for (const h of ['化祿', '化權', '化科', '化忌']) {
-      const f = (src.fly || {})[h];
-      if (!f) continue;
-      const k = h.slice(-1);
-      if (!f.to) { parts.push(`${k}：${f.star}（不在盤上）`); continue; }
-      const dest = grid.querySelector(`.palace[data-branch="${f.to}"]`);
-      const self = f.to === b;
-      if (dest) { dest.classList.add('fly-hit'); dest.append(el('span', { class: `fly-badge hua-${k}`, text: self ? `自${k}` : `${k}入`, title: `${src.name}（${src.stem}干）${f.star}${h}${self ? '：自化' : `入${byBranch[f.to].name}`}` })); }
-      let txt = `${k}→${self ? '本宮（自化）' : byBranch[f.to].name}（${f.star}）`;
-      if (k === '忌') {
-        const ob = BRANCHES12[(BRANCHES12.indexOf(f.to) + 6) % 12];
-        const od = grid.querySelector(`.palace[data-branch="${ob}"]`);
-        if (od) { od.classList.add('fly-clash'); od.append(el('span', { class: 'fly-badge clash', text: '沖', title: `${src.name}飛忌入${byBranch[f.to].name}，沖${byBranch[ob].name}` })); }
-        txt += `，沖${byBranch[ob].name}`;
-        if (!self) txt += jiChainText(byBranch, b, f.to);
-      }
-      parts.push(txt);
+    if (!src) return;
+    // 三方四正：本宮、對宮（+6）、三合（+4、+8）
+    const tri = [[b, 'sf-self', ''], [at(b, 6), 'sf-opp', '對宮'], [at(b, 4), 'sf-he', '三合'], [at(b, 8), 'sf-he', '三合']];
+    for (const [br, cls, label] of tri) {
+      const node = grid.querySelector(`.palace[data-branch="${br}"]`);
+      if (!node) continue;
+      node.classList.add(cls);
+      if (label) node.append(el('span', { class: 'sf-badge', text: label, title: `${src.name}的${label}` }));
     }
-    line.textContent = `${src.name}（${src.stem}干）飛化：${parts.join('；')}。再點一次取消。`;
+    const nm = (br) => (byBranch[br] || {}).name || br;
+    const triText = `三方四正：${src.name}（本宮）、${nm(at(b, 6))}（對宮）、${nm(at(b, 4))}、${nm(at(b, 8))}（三合）`;
+    const parts = [];
+    if (src.fly) {
+      cell.classList.add('fly-src');
+      for (const h of ['化祿', '化權', '化科', '化忌']) {
+        const f = (src.fly || {})[h];
+        if (!f) continue;
+        const k = h.slice(-1);
+        if (!f.to) { parts.push(`${k}：${f.star}（不在盤上）`); continue; }
+        const dest = grid.querySelector(`.palace[data-branch="${f.to}"]`);
+        const self = f.to === b;
+        if (dest) { dest.classList.add('fly-hit'); dest.append(el('span', { class: `fly-badge hua-${k}`, text: self ? `自${k}` : `${k}入`, title: `${src.name}（${src.stem}干）${f.star}${h}${self ? '：自化' : `入${byBranch[f.to].name}`}` })); }
+        let txt = `${k}→${self ? '本宮（自化）' : byBranch[f.to].name}（${f.star}）`;
+        if (k === '忌') {
+          const ob = at(f.to, 6);
+          const od = grid.querySelector(`.palace[data-branch="${ob}"]`);
+          if (od) { od.classList.add('fly-clash'); od.append(el('span', { class: 'fly-badge clash', text: '沖', title: `${src.name}飛忌入${byBranch[f.to].name}，沖${byBranch[ob].name}` })); }
+          txt += `，沖${byBranch[ob].name}`;
+          if (!self) txt += jiChainText(byBranch, b, f.to);
+        }
+        parts.push(txt);
+      }
+    }
+    append(clear(line),
+      el('div', { class: 'sf-text', text: triText }),
+      parts.length > 0 && el('div', { text: `${src.name}（${src.stem}干）飛化：${parts.join('；')}。` }),
+      el('div', { class: 'hint', text: '再點一次取消。' }));
     line.hidden = false;
   });
 }
@@ -960,8 +1005,10 @@ function renderZiweiLegend() {
       item(tag('zihua in zh-祿', '入祿'), '對宮化入：對宮宮干化本宮的星')),
     row('疊盤', 'overlay',
       item([tag('ov-name ov-dx life', '大命'), tag('ov-name ov-ln', '年財'), tag('ov-name ov-ly', '月官'), tag('ov-name ov-lr', '日父')], '這一宮是大限／流年／流月／流日的哪一宮（實心＝那一層的命宮）'),
-      item([tag('ov-hua ov-dx ovh-祿', '大祿'), tag('ov-hua ov-ln ovh-忌', '年忌'), tag('ov-hua ov-ly ovh-權', '月權'), tag('ov-hua ov-lr ovh-科', '日科')], '大限（藍）、流年（橙）、流月（青綠）、流日（桃紅）四化'),
+      item([tag('ov-hua ov-dx ovh-祿', '大祿'), tag('ov-hua ov-xx ovh-權', '小權'), tag('ov-hua ov-ln ovh-忌', '年忌'), tag('ov-hua ov-ly ovh-權', '月權'), tag('ov-hua ov-lr ovh-科', '日科')], '大限（藍）、小限（紫灰）、流年（橙）、流月（青綠）、流日（桃紅）四化'),
       item(el('span', { class: 'ov-flow zl-ov' }, el('span', { class: 'ov-ln', text: '年羊' }), el('span', { class: 'ov-ly', text: '月祿' })), '流曜（祿存、擎羊、陀羅等）')),
+    row('點宮位', 'sanfang',
+      item(tag('sf-badge', '對宮'), '對宮'), item(tag('sf-badge', '三合'), '三合宮（和本宮、對宮合稱三方四正）')),
     row('流派設定', 'school',
       item(tag('school-mark', '派'), '換一派這格會不同（滑過去看另一派）')),
     el('p', { class: 'zl-note', text: '紫色框＝飛星派才用的標示，三合派一般不論；四化的顏色（綠祿、黃權、藍科、紅忌）在哪一派都一樣。' }));

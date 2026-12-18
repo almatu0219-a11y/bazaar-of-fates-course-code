@@ -1140,3 +1140,18 @@ input:focus, select:focus { outline: none; border-color: var(--gold); box-shadow
 .ov-date .btn.active { background: var(--gold-soft); border-color: var(--gold); }
 .ov-date > .hint, .ov-date > p.hint { flex-basis: 100%; margin: 0; }
 .bz-date { margin-top: 0; }
+
+/* 點宮位看三方四正（使用者 2026-12-18）：本宮加粗框，對宮與三合淡金底＋角標 */
+.palace.sf-self { outline: 2px solid var(--gold); outline-offset: -2px; }
+.palace.sf-opp, .palace.sf-he { background-image: linear-gradient(rgba(212,170,80,.14), rgba(212,170,80,.14)); }
+.sf-badge { position: absolute; top: 3px; right: 40%; font-size: 0.6rem; padding: 0 4px; border-radius: 3px; color: var(--gold); border: 1px solid var(--gold); background: var(--panel-solid); }
+.zl-item .sf-badge { position: static; }
+.fly-line .sf-text { font-weight: 600; }
+/* 小限（紫灰） */
+.ov-name.ov-xx { color: #8a7fa8; } .ov-name.ov-xx.life { color: #fff; background: #8a7fa8; }
+.palace.ov-xx-life { box-shadow: inset 0 0 0 2px #8a7fa8; }
+.ov-hua.ov-xx { border-style: solid; border-width: 1px; border-radius: 6px; }
+.ov-flow span.ov-xx { color: #8a7fa8; }
+.ln .xx-line { font-size: 0.66rem; color: #8a7fa8; }
+.xx-mode { margin-left: 10px; display: inline-flex; align-items: center; gap: 2px; vertical-align: middle; }
+.xx-mode .seg-btn { font-size: 0.7rem; padding: 1px 8px; }

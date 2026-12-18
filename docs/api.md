@@ -265,6 +265,12 @@
 - 小限（通行起法）：生年地支三合定起點（寅午戌→辰、申子辰→戌、巳酉丑→未、亥卯未→丑），虛歲一歲一宮，男順女逆；`ziwei.xiaoxian.{年}` 列出該大限十年每年的小限；小限不起四化。性別未填不列小限。
 - 驗證日誌的依據多存三層的四化落點（`ziwei.layer.*.sihua.*`）。
 
+### 紫微 `payload.luck` 的小限與大限祿羊陀（2026-12-18 使用者同意）
+
+- 每個流年多 `xiaoxian: {branch, stem, palace, age, sihua, flow}`：那一年的小限命宮（生年三合定起點、虛歲一年一宮、男順女逆）、宮干、小限四化（依小限命宮宮干）、小限祿存擎羊陀羅；和給 AI 的大限組（`layers.daxian_layers` 的 `ziwei.xiaoxian.{年}`）同一套，`tests/test_luck_date.py` 逐年比對。
+- 每個大限多 `flow`：大限祿存、擎羊、陀羅（依大限宮干）。
+- 網頁：「大限 → 流年」面板可切「流年｜小限」，小限模式點流年卡疊本命＋大限＋小限（大限組，含大限與小限祿羊陀）；流年卡多一行「小限在X宮」。點任一宮標三方四正（本宮、對宮、三合）並列宮干飛化。
+
 ### 排盤疊流月、流日 `POST /api/luck/date`（2026-12-18 使用者同意）
 
 請求 `{birth, date: "YYYY-MM-DD", school?, overrides?}`，只排盤、不叫 AI、不扣次數。回 `{date, lunar, bazi: {year, month_gz, day_gz}, ziwei, ziwei_error}`：

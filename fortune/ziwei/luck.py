@@ -41,6 +41,20 @@ def build(z: ZiweiChart, male: bool | None, today: date, sihua_variant: str = "s
         p.boshi = BOSHI[(sign * (b - lucun)) % 12]               # type: ignore[attr-defined]
 
     age_now = xusui if xusui is not None else today.year - lunar_year + 1
+    from fortune.ziwei.layers import xiaoxian_branch        # 小限（排盤疊小限，使用者 2026-12-18）：和給 AI 的大限組同一個起法
+
+    def lyt(stem: str, prefix: str) -> dict[str, str]:      # 依某層天干起祿存、擎羊（順一格）、陀羅（逆一格），同 layers._lu_yang_tuo
+        lu = _LUCUN[STEMS.index(stem)]
+        return {f"{prefix}祿存": BRANCHES[lu], f"{prefix}擎羊": BRANCHES[(lu + 1) % 12], f"{prefix}陀羅": BRANCHES[(lu - 1) % 12]}
+
+    def xiaoxian(yr: int) -> dict:
+        a = yr - lunar_year + 1                              # 小限照虛歲（農曆年），同 layers.daxian_layers
+        b = xiaoxian_branch(BRANCHES[yb], a, male)
+        xp = by_branch[BRANCHES.index(b) if isinstance(b, str) else b]
+        xrow = sihua_for(xp.stem, sihua_variant)
+        return {"branch": xp.branch, "stem": xp.stem, "palace": xp.name, "age": a,
+                "sihua": [f"{xrow[i]}{HUA_NAMES[i]}" for i in range(4)], "flow": lyt(xp.stem, "小限")}
+
     start = z.ju
     daxian = []
     for k in range(12):
@@ -68,12 +82,14 @@ def build(z: ZiweiChart, male: bool | None, today: date, sihua_variant: str = "s
                 "suiqian": {BRANCHES[(lyb + i) % 12]: SUIQIAN[i] for i in range(12)},
                 "jiangqian": {BRANCHES[(_JIANGXING[jg] + i) % 12]: JIANGQIAN[i] for i in range(12)},
                 "current": yr == today.year,
+                "xiaoxian": xiaoxian(yr),
             })
         daxian.append({
             "index": k, "palace": pal.name, "branch": pal.branch, "stem": pal.stem, "gz": pal.stem + pal.branch,
             "ages": [a0, a0 + 9], "years": [y0, y0 + 9], "changsheng": pal.changsheng,   # type: ignore[attr-defined]
             "sihua": [f"{row[i]}{HUA_NAMES[i]}" for i in range(4)],
             "sihua_landing": {HUA_NAMES[i]: star_palace.get(row[i], "?") for i in range(4)},
+            "flow": lyt(pal.stem, "大限"),
             "current": a0 <= age_now <= a0 + 9,
             "liunian": liunian,
         })

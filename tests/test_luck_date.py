@@ -70,3 +70,35 @@ def test_api_luck_date_errors(client):
     assert j["ziwei"] is None and "時辰" in j["ziwei_error"] and j["bazi"]["day_gz"] == "丙寅"
     q = {**MEI, "kind": "question"}
     assert client.post("/api/luck/date", json={"birth": q, "date": "2026-12-18"}).status_code == 400
+
+
+# ---- 排盤疊小限（使用者 2026-12-18）：流年資料帶的小限要和給 AI 的大限組一模一樣
+@pytest.mark.parametrize("birth", [MEI, {"birth_date": "1983-02-15", "birth_time": "14:00", "gender": "male", "longitude": 121.5}])
+def test_payload_xiaoxian_matches_daxian_group(birth):
+    from fortune.chart import cast
+    b = BirthInput(**birth)
+    c = cast("ziwei", b)
+    checked = 0
+    for dx in c.payload["luck"]["daxian"]:
+        assert dx["flow"] == LY._lu_yang_tuo(dx["stem"], "大限")
+        y0, y1 = dx["years"]
+        if y0 < 1990 or y1 > 2080:
+            continue
+        facts, _, _ = LY.daxian_layers(b, date(y0, 7, 1), resolve())
+        by_id = {f.id: f for f in facts}
+        for ln in dx["liunian"]:
+            f = by_id.get(f"ziwei.xiaoxian.{ln['year']}")
+            if not f:
+                continue
+            xx = ln["xiaoxian"]
+            assert f.value.startswith(f"小限命宮在{xx['branch']}"), (ln["year"], f.value, xx)
+            assert f"小限四化（{xx['stem']}干）" in f.note
+            assert all(f"{k}在{v}" in f.note for k, v in xx["flow"].items())
+            checked += 1
+    assert checked >= 20
+
+
+def test_payload_without_gender_has_no_luck():
+    from fortune.chart import cast
+    c = cast("ziwei", BirthInput(**{**MEI, "gender": None}))
+    assert c.payload["luck"] is None                     # 性別未填：大限、小限方向都無法定
