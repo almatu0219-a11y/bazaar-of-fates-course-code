@@ -55,7 +55,7 @@ def test_qiyun_dayun_liunian_grid_and_liuyue():
     q = c.payload["qiyun"]
     assert q["forward"] and (q["years"], q["months"], q["days"]) == (10, 0, 9) and q["jiaoyun"].startswith("2036-10-18")
     d0 = c.payload["dayun"][0]
-    assert d0["gz"] == "己亥" and d0["changsheng"] == "死" and d0["liunian"][0] == {"year": 2036, "gz": "丙辰", "stem_god": "傷官", "branch_god": "正財"}
+    assert d0["gz"] == "己亥" and d0["changsheng"] == "死" and {k: v for k, v in d0["liunian"][0].items() if k != "taisui"} == {"year": 2036, "gz": "丙辰", "stem_god": "傷官", "branch_god": "正財"}
     assert len(d0["liunian"]) == 10
     months = c.payload["liuyue"]["months"]
     assert [m["gz"] for m in months[:3]] == ["庚寅", "辛卯", "壬辰"] and months[0]["term"] == "立春"

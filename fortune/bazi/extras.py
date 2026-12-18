@@ -199,6 +199,37 @@ _STEM_HE = {frozenset("甲己"): "土", frozenset("乙庚"): "金", frozenset("�
 _STEM_CHONG = {frozenset("甲庚"), frozenset("乙辛"), frozenset("壬丙"), frozenset("癸丁")}
 
 
+TAISUI_KINDS = ("值", "沖", "刑", "害", "破")
+
+
+def taisui(birth_branch: str, year_branch: str) -> list[str]:
+    """犯太歲（民俗）：出生年支（生肖，年柱以立春為界）對流年地支。
+    回傳 TAISUI_KINDS 的子集，依此順序；同支為值太歲，辰午酉亥同支另算自刑（刑太歲）。"""
+    if not birth_branch or not year_branch:
+        return []
+    out = []
+    key = frozenset((birth_branch, year_branch))
+    if birth_branch == year_branch:
+        out.append("值")
+        if birth_branch in _ZIXING:
+            out.append("刑")
+        return out
+    if key in _LIUCHONG:
+        out.append("沖")
+    if key in _XING_PAIRS:
+        out.append("刑")
+    if key in _LIUHAI:
+        out.append("害")
+    if key in _LIUPO:
+        out.append("破")
+    return out
+
+
+def taisui_text(birth_branch: str, year_branch: str) -> str:
+    """「沖太歲」「值太歲、刑太歲」；沒犯回空字串"""
+    return "、".join(f"{k}太歲" for k in taisui(birth_branch, year_branch))
+
+
 def relations(slots: list[tuple[str, str, str]]) -> list[dict]:
     """slots: [(標籤, 干, 支)]，例如 [("年", "丙", "午"), ("月", …), …, ("大運", …), ("流年", …)]。
     回傳 [{kind, text, pillars}]；kind ∈ 合 沖 刑 害 破 會。"""
@@ -365,7 +396,8 @@ def build(chart, birth, today: date | None = None) -> Extras:
         ln = []
         for y in range(dy["start_year"], dy["start_year"] + 10):
             s, b = STEMS[(y - 4) % 10], BRANCHES[(y - 4) % 12]
-            ln.append({"year": y, "gz": s + b, "stem_god": ten_god(ds, s), "branch_god": ten_god(ds, HIDDEN_STEMS[b][0])})
+            ln.append({"year": y, "gz": s + b, "stem_god": ten_god(ds, s), "branch_god": ten_god(ds, HIDDEN_STEMS[b][0]),
+                       "taisui": taisui(P["year"].branch, b)})
         dayun_extra.append({"changsheng": changsheng(ds, dy["branch"]), "shensha": shensha_for_branch(pil, dy["branch"]), "liunian": ln})
 
     ly = {"year": today.year, "months": liuyue(today.year, ds)}

@@ -160,6 +160,23 @@ const BZ_STEM_ELEM = ['木', '木', '火', '火', '土', '土', '金', '金', '�
 const BZ_BRANCH_ELEM = ['水', '土', '木', '木', '土', '火', '火', '土', '金', '金', '土', '水'];
 const BZ_ZODIAC = '鼠牛虎兔龍蛇馬羊猴雞狗豬';
 const BZ_HIDDEN = { 子: '癸', 丑: '己癸辛', 寅: '甲丙戊', 卯: '乙', 辰: '戊乙癸', 巳: '丙戊庚', 午: '丁己', 未: '己丁乙', 申: '庚壬戊', 酉: '辛', 戌: '戊辛丁', 亥: '壬甲' };
+// 犯太歲（使用者 2026-12-18）：照後端 fortune/bazi/extras.py 的 taisui（出生年支對流年地支；同支值、辰午酉亥同支另算自刑）
+const BZ_PAIRS = (list) => new Set(list.split(' ').flatMap((p) => [p, p[1] + p[0]]));
+const BZ_CHONG = BZ_PAIRS('子午 丑未 寅申 卯酉 辰戌 巳亥'), BZ_XING = BZ_PAIRS('寅巳 巳申 申寅 丑戌 戌未 未丑 子卯');
+const BZ_HAI = BZ_PAIRS('子未 丑午 寅巳 卯辰 申亥 酉戌'), BZ_PO = BZ_PAIRS('子酉 丑辰 寅亥 卯午 巳申 未戌');
+function taisuiOf(birthBranch, yearBranch) {
+  if (!birthBranch || !yearBranch) return [];
+  if (birthBranch === yearBranch) return '辰午酉亥'.includes(birthBranch) ? ['值', '刑'] : ['值'];
+  const k = birthBranch + yearBranch;
+  return [['沖', BZ_CHONG], ['刑', BZ_XING], ['害', BZ_HAI], ['破', BZ_PO]].filter(([, set]) => set.has(k)).map(([n]) => n);
+}
+const taisuiText = (kinds) => (kinds || []).map((k) => `${k}太歲`).join('、');
+/** 八字盤的出生年支（生肖）；公司盤不標犯太歲，回 null */
+function birthYearBranch(chart, payload) {
+  if (chart && chart.birth && chart.birth.kind === 'company') return null;
+  const y = ((payload && payload.pillars) || []).find((x) => x.name === '年柱');
+  return y ? y.branch : null;
+}
 const BZ_SHENG = { 木: '火', 火: '土', 土: '金', 金: '水', 水: '木' }, BZ_KE = { 木: '土', 土: '水', 水: '火', 火: '金', 金: '木' };
 function tenGod(day, other) {
   const d = BZ_STEMS.indexOf(day), o = BZ_STEMS.indexOf(other);
@@ -191,7 +208,8 @@ function renderPillars(payload, { mini = false, chart = null, order = 'ymdh', lu
       el('div', { class: 'glyphs' }, el('span', { class: 'glyph stem', text: p.stem }), el('span', { class: 'glyph branch', text: p.branch })),
       el('div', { class: 'elem', text: `${p.stem_elem || ''}${p.branch_elem || ''}${p.zodiac ? '・' + p.zodiac : ''}` }),
       el('div', { class: 'hidden' }, (p.hidden_stems || []).map((h, i) => el('span', { text: `${h}${p.hidden_gods && p.hidden_gods[i] ? ' ' + p.hidden_gods[i] : ''}` })))],
-    p.sub && el('div', { class: 'luck-sub', text: p.sub })));
+    p.sub && el('div', { class: 'luck-sub', text: p.sub }),
+    p.taisui && el('div', { class: 'ts-tag', text: p.taisui, title: '出生年的生肖對這一年的地支（民俗說法，當提醒就好）' })));
   const natal = pillarNames(order).map((name) => {
     const p = byName[name];
     if (!p) return el('div', { class: 'pillar missing' }, el('div', { class: 'pname', text: name }), el('div', { class: 'glyph', text: '資料不足' }), !mini && el('div', { class: 'elem', text: '時辰不明' }));
@@ -337,6 +355,7 @@ function renderBazi(chart, { order = 'ymdh', onOrder = null, luckDate = null } =
   // 大運柱＋流年柱（使用者 2026-12-18）：預設目前大運、今年流年（以立春為界）；點大運換大運柱，點年份換流年柱。
   // 有 luckDate（主頁排盤）時再加流月柱、流日柱：日期和紫微的流月／流日共用，大運、流年也跟著對到那一天。
   const dm = p.day_master;
+  const bb = birthYearBranch(chart, p);
   const thisYear = chart.cast_at ? Number(String(chart.cast_at).slice(0, 4)) : new Date().getFullYear();
   const curGz = (chart.facts.find((f) => f.id === 'bazi.liunian.current') || {}).value;
   const nowYear = [thisYear, thisYear - 1].find((y) => yearGz(y) === curGz) ?? thisYear;
@@ -352,7 +371,8 @@ function renderBazi(chart, { order = 'ymdh', onOrder = null, luckDate = null } =
     const luck = dm ? [
       d ? luckPillar('大運', d.gz, dm, `${Math.round(d.start_age)}–${Math.round(d.end_age)} 歲`)
         : { name: '大運', missing: (p.dayun && p.dayun.length) ? '未起運' : '資料不足', sub: (p.dayun && p.dayun.length) ? '' : '要填性別' },
-      luckPillar('流年', yearGz(sel.year), dm, `${sel.year}${sel.year === nowYear ? '・今年' : ''}`)] : null;
+      Object.assign(luckPillar('流年', yearGz(sel.year), dm, `${sel.year}${sel.year === nowYear ? '・今年' : ''}`),
+        { taisui: taisuiText(taisuiOf(bb, yearGz(sel.year)[1])) })] : null;
     if (luck && luckDate) {
       const md = sel.date ? sel.date.slice(5).replace('-', '/') : '';
       if (sel.dd) luck.push(luckPillar('流月', sel.dd.month_gz, dm, `${sel.date.slice(0, 7).replace('-', '/')}（節氣月）`), luckPillar('流日', sel.dd.day_gz, dm, md));
@@ -361,8 +381,12 @@ function renderBazi(chart, { order = 'ymdh', onOrder = null, luckDate = null } =
     clear(holder).append(renderPillars(p, { chart, order, luck }));
     const years = d ? (d.liunian || []).map((l) => l.year) : [];
     clear(yearRow).append(...(years.length ? [el('span', { class: 'hint', text: '流年柱：' }),
-      ...years.map((y) => el('button', { type: 'button', class: `ln-chip${y === sel.year ? ' active' : ''}${y === nowYear ? ' now' : ''}`, text: `${y} ${yearGz(y)}`,
-        'aria-pressed': String(y === sel.year), onclick: () => pickYear(y) }))] : []));
+      ...years.map((y) => {
+        const ts = taisuiOf(bb, yearGz(y)[1]);
+        return el('button', { type: 'button', class: `ln-chip${y === sel.year ? ' active' : ''}${y === nowYear ? ' now' : ''}`,
+          title: ts.length ? `犯太歲：${taisuiText(ts)}` : null, 'aria-pressed': String(y === sel.year), onclick: () => pickYear(y) },
+        `${y} ${yearGz(y)}`, ts.length > 0 && el('span', { class: 'ts', text: ts.join('') }));
+      })] : []));
     if (dayunRow) dayunRow.querySelectorAll('.dayun').forEach((n) => n.classList.toggle('picked', Boolean(d) && n.dataset.gz === d.gz));
     if (dateInput && dateInput.value !== sel.date) dateInput.value = sel.date || '';
     dateMsg.textContent = sel.err;
@@ -528,7 +552,8 @@ function renderBaziDetail(chart, currentDayunObj, pillarOrder = 'ymdh') {
         const cur = y.year === thisYear;
         return el('td', { class: `${isCur(d) ? 'cur-col' : ''}${cur ? ' cur-year' : ''}` },
           el('span', { class: 'y', text: y.year ?? '' }), el('span', { class: 'gz', text: y.gz || '' }),
-          el('span', { class: 'gods', text: godPair(y) }));
+          el('span', { class: 'gods', text: godPair(y) }),
+          hasItems(y.taisui) && birthYearBranch(chart, p) && el('span', { class: 'ts', title: '犯太歲（出生年的生肖對這一年的地支）', text: taisuiText(y.taisui) }));
       }))))),
     ), hasItems(dayun) && el('p', { class: 'scroll-hint', text: '← 表格可左右滑動 →' }));
   }

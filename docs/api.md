@@ -64,7 +64,7 @@
 
 `payload` 畫面用：
 
-- 八字：`pillars[]`（每柱 `name/stem/branch/gz/stem_elem/branch_elem/zodiac/hidden_stems/stem_god/hidden_gods` ＋ `nayin/kongwang/changsheng/shensha[]`）、`day_master`、`strength{score,label,favourable,notes}`、`dayun[]`（每運 `gz/start_age/end_age/start_year/stem_god/branch_god` ＋ `changsheng/shensha[]/liunian[10]{year,gz,stem_god,branch_god}`）、`age`、`true_solar_time`、`solar_correction_min`、`month_term`
+- 八字：`pillars[]`（每柱 `name/stem/branch/gz/stem_elem/branch_elem/zodiac/hidden_stems/stem_god/hidden_gods` ＋ `nayin/kongwang/changsheng/shensha[]`）、`day_master`、`strength{score,label,favourable,notes}`、`dayun[]`（每運 `gz/start_age/end_age/start_year/stem_god/branch_god` ＋ `changsheng/shensha[]/liunian[10]{year,gz,stem_god,branch_god,taisui[]}`）（`taisui`＝出生年支對流年地支的犯太歲，取 值／沖／刑／害／破，沒犯為空陣列；流年事實 `bazi.liunian.YYYY` 的 note 也寫「犯太歲：…」，公司盤不標）、`age`、`true_solar_time`、`solar_correction_min`、`month_term`
   - 旺衰 v2 事實：`bazi.strength`（note 含各類分數）、`bazi.favourable`、`bazi.yongshen`、`bazi.tiaohou`、`bazi.pattern`
   - 黃曆（可選，裝 oracles 才有；文字已轉繁體台灣用語）：`almanac{xiu,xiu_luck,zhixing,pengzu[],day_yi[],day_ji[],jishen[],xiongsha[],positions{},taixi,shengong,mingong,source}|null`
   - 詳細盤面：`lunar{year_gz,zodiac,month,day,is_leap,text}`、`terms{prev{name,time},next{name,time}}`、`qiyun{forward,years,months,days,hours,start_age,jiaoyun,huanyun_digit,text}`、`taiyuan{gz,nayin}`、`minggong{gz,nayin}|null`、`relations[]{kind(合|沖|刑|害|破|會),text,pillars[]}`、`shensha[]{name,where,basis}`、`liuyue{year,months[12]{term,gz,stem_god,branch_god}}`、`chenggu{total_qian,text,parts{year,month,day,hour},verse,note}`

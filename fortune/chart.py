@@ -217,16 +217,22 @@ def bazi_chart(birth: BirthInput, *, today: date | None = None, years_ahead: int
                           value=f"尚未起運（{d0['start_date']} 交運，虛歲 {d0['xusui']}，第一步大運 {d0['gz']}）",
                           note="起運前傳統以小運或月令論，本課程不另算"))
 
+    from fortune.bazi.extras import taisui_text as X_taisui
     fav = set(s["favourable"])
     for y in range(this_year, this_year + years_ahead + 1):
         ln = E.liunian(y, dm)
         se = E.STEM_ELEM[E.STEMS.index(ln["stem"])]
         be = E.BRANCH_ELEM[E.BRANCHES.index(ln["branch"])]
         tone = "喜用到位" if se in fav and be in fav else ("部分喜用" if se in fav or be in fav else "非喜用")
+        # 犯太歲（使用者 2026-12-18）：出生年支（生肖）對流年地支；公司盤不標
+        yb = c.pillars["year"].branch
+        ts = "" if birth.is_company else X_taisui(yb, ln["branch"])
         facts.append(Fact(
             id=f"bazi.liunian.{y}", group="流年", label=f"{y} 流年", value=f"{ln['gz']}・{ln['stem_god']}/{ln['branch_god']}",
-            note=f"流年五行 {se}{be}，對喜用 {'、'.join(s['favourable'])} 而言：{tone}" + ("・今年" if y == this_year else ""),
-            how="流年干支＝(年−4) mod 10、mod 12（立春後算該年）；十神以流年天干與地支本氣對日主。",
+            note=f"流年五行 {se}{be}，對喜用 {'、'.join(s['favourable'])} 而言：{tone}"
+                 + (f"・犯太歲：{ts}（生肖屬{E.ZODIAC[E.BRANCHES.index(yb)]}）" if ts else "") + ("・今年" if y == this_year else ""),
+            how="流年干支＝(年−4) mod 10、mod 12（立春後算該年）；十神以流年天干與地支本氣對日主。"
+                "犯太歲：出生年支（年柱，以立春為界）對流年地支，同支為值、六沖為沖、三刑與自刑為刑、六害為害、六破為破。",
         ))
     facts += _bazi_liuyue_facts(c, birth, this_year, s["favourable"], today)
     facts.append(Fact(id="bazi.liunian.current", group="流年", label="今年流年", value=E.liunian(this_year, dm)["gz"],
