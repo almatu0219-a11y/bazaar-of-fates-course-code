@@ -925,35 +925,27 @@ function jiChainText(byBranch, src, first) {
 }
 
 /** 點宮看宮干飛化（使用者 2026-12-10）：在落點宮標祿權科忌、在忌沖的宮標「沖」；再點同一宮取消。資料是後端的 palaces[].fly。 */
-/** 三方四正連線（使用者 2026-12-18）：本宮與兩個三合宮連成虛線三角形，本宮再連一條虛線到對宮。
- *  每一宮取「朝向盤中央的邊或角」當端點，線只畫在中央區，不壓到宮內星曜。grid 大小改變時重畫。 */
+/** 三方四正連線（使用者 2026-12-18，參考一般紫微排盤軟體的畫法）：
+ *  每一宮固定一個端點——四邊中間的宮取朝盤中央那條邊的中點，四個角落宮取朝內的那個角；
+ *  本宮與兩個三合宮連成虛線三角形，本宮再連一條點狀虛線到對宮。線只畫在中央區，不擋點擊；盤面大小改變時重畫。 */
 function drawSanfang(grid, branches) {
   grid.querySelectorAll('.sf-svg').forEach((n) => n.remove());
   if (!branches) return;
   const g = grid.getBoundingClientRect();
   if (!g.width || !g.height) return;
-  const cx = g.width / 2, cy = g.height / 2;
-  const pt = (br) => {
+  const anchor = (br) => {
     const node = grid.querySelector(`.palace[data-branch="${br}"]`);
-    if (!node) return null;
+    const pos = ZIWEI_POS[br];
+    if (!node || !pos) return null;
     const r = node.getBoundingClientRect();
-    const x0 = r.left - g.left, y0 = r.top - g.top;
-    return [Math.min(Math.max(cx, x0), x0 + r.width), Math.min(Math.max(cy, y0), y0 + r.height)];   // 宮格上離盤中央最近的點
+    const L = r.left - g.left, T = r.top - g.top, R = L + r.width, B = T + r.height;
+    const [row, col] = pos;
+    const x = col === 1 ? R : col === 4 ? L : (L + R) / 2;   // 左欄取右緣、右欄取左緣、中間兩欄取中點
+    const y = row === 1 ? B : row === 4 ? T : (T + B) / 2;   // 上排取下緣、下排取上緣、中間兩排取中點
+    return [x, y];
   };
-  const [self, opp, he1, he2] = branches.map(pt);
+  const [self, opp, he1, he2] = branches.map(anchor);
   if (!self || !opp || !he1 || !he2) return;
-  // 對宮線（使用者 2026-12-18）：沿兩宮中心的連線，從格子邊的中段穿出、接到對宮的邊，不從角落出發
-  const box = (br) => {
-    const r = grid.querySelector(`.palace[data-branch="${br}"]`).getBoundingClientRect();
-    return { x: r.left - g.left + r.width / 2, y: r.top - g.top + r.height / 2, hw: r.width / 2, hh: r.height / 2 };
-  };
-  const exitPoint = (a, b) => {          // 從 a 中心往 b 中心走，離開 a 格子的那一點
-    const dx = b.x - a.x, dy = b.y - a.y;
-    const t = Math.min(dx ? a.hw / Math.abs(dx) : Infinity, dy ? a.hh / Math.abs(dy) : Infinity);
-    return [a.x + dx * t, a.y + dy * t];
-  };
-  const A = box(branches[0]), B = box(branches[1]);
-  const oppFrom = exitPoint(A, B), oppTo = exitPoint(B, A);
   const NS = 'http://www.w3.org/2000/svg';
   const svg = document.createElementNS(NS, 'svg');
   svg.setAttribute('class', 'sf-svg');
@@ -967,7 +959,7 @@ function drawSanfang(grid, branches) {
     svg.append(l);
   };
   seg(self, he1, 'sf-tri'); seg(he1, he2, 'sf-tri'); seg(he2, self, 'sf-tri');   // 三方（三合）
-  seg(oppFrom, oppTo, 'sf-opp-line');                                             // 四正：本宮連對宮
+  seg(self, opp, 'sf-opp-line');                                                  // 四正：本宮連對宮
   grid.append(svg);
 }
 
