@@ -925,6 +925,40 @@ function jiChainText(byBranch, src, first) {
 }
 
 /** 點宮看宮干飛化（使用者 2026-12-10）：在落點宮標祿權科忌、在忌沖的宮標「沖」；再點同一宮取消。資料是後端的 palaces[].fly。 */
+/** 三方四正連線（使用者 2026-12-18）：本宮與兩個三合宮連成虛線三角形，本宮再連一條虛線到對宮。
+ *  每一宮取「朝向盤中央的邊或角」當端點，線只畫在中央區，不壓到宮內星曜。grid 大小改變時重畫。 */
+function drawSanfang(grid, branches) {
+  grid.querySelectorAll('.sf-svg').forEach((n) => n.remove());
+  if (!branches) return;
+  const g = grid.getBoundingClientRect();
+  if (!g.width || !g.height) return;
+  const cx = g.width / 2, cy = g.height / 2;
+  const pt = (br) => {
+    const node = grid.querySelector(`.palace[data-branch="${br}"]`);
+    if (!node) return null;
+    const r = node.getBoundingClientRect();
+    const x0 = r.left - g.left, y0 = r.top - g.top;
+    return [Math.min(Math.max(cx, x0), x0 + r.width), Math.min(Math.max(cy, y0), y0 + r.height)];   // 宮格上離盤中央最近的點
+  };
+  const [self, opp, he1, he2] = branches.map(pt);
+  if (!self || !opp || !he1 || !he2) return;
+  const NS = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(NS, 'svg');
+  svg.setAttribute('class', 'sf-svg');
+  svg.setAttribute('width', g.width); svg.setAttribute('height', g.height);
+  svg.setAttribute('viewBox', `0 0 ${g.width} ${g.height}`);
+  svg.setAttribute('aria-hidden', 'true');
+  const seg = (a, b, cls) => {
+    const l = document.createElementNS(NS, 'line');
+    l.setAttribute('x1', a[0]); l.setAttribute('y1', a[1]); l.setAttribute('x2', b[0]); l.setAttribute('y2', b[1]);
+    l.setAttribute('class', cls);
+    svg.append(l);
+  };
+  seg(self, he1, 'sf-tri'); seg(he1, he2, 'sf-tri'); seg(he2, self, 'sf-tri');   // 三方（三合）
+  seg(self, opp, 'sf-opp-line');                                                  // 四正：本宮連對宮
+  grid.append(svg);
+}
+
 function bindFly(grid, palaces, line) {
   // 點宮位（使用者 2026-12-18）：同時標三方四正（本宮、對宮、兩個三合宮）與這一宮的宮干飛化；再點一次取消
   const byBranch = Object.fromEntries(palaces.map((x) => [x.branch, x]));
@@ -933,7 +967,10 @@ function bindFly(grid, palaces, line) {
     grid.querySelectorAll('.fly-badge, .sf-badge').forEach((n) => n.remove());
     grid.querySelectorAll('.fly-src, .fly-hit, .fly-clash, .sf-self, .sf-opp, .sf-he').forEach((n) => n.classList.remove('fly-src', 'fly-hit', 'fly-clash', 'sf-self', 'sf-opp', 'sf-he'));
     line.hidden = true; line.replaceChildren();
+    sfBranches = null; drawSanfang(grid, null);
   };
+  let sfBranches = null;
+  if (typeof ResizeObserver === 'function') new ResizeObserver(() => { if (sfBranches) drawSanfang(grid, sfBranches); }).observe(grid);
   const at = (b, k) => BRANCHES12[(BRANCHES12.indexOf(b) + k) % 12];
   grid.addEventListener('click', (e) => {
     if (e.target.closest('button')) return;
@@ -953,6 +990,8 @@ function bindFly(grid, palaces, line) {
       node.classList.add(cls);
       if (label) node.append(el('span', { class: 'sf-badge', text: label, title: `${src.name}的${label}` }));
     }
+    sfBranches = [b, at(b, 6), at(b, 4), at(b, 8)];
+    drawSanfang(grid, sfBranches);
     const nm = (br) => (byBranch[br] || {}).name || br;
     const triText = `三方四正：${src.name}（本宮）、${nm(at(b, 6))}（對宮）、${nm(at(b, 4))}、${nm(at(b, 8))}（三合）`;
     const parts = [];

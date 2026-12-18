@@ -1155,3 +1155,8 @@ input:focus, select:focus { outline: none; border-color: var(--gold); box-shadow
 .ln .xx-line { font-size: 0.66rem; color: #8a7fa8; }
 .xx-mode { margin-left: 10px; display: inline-flex; align-items: center; gap: 2px; vertical-align: middle; }
 .xx-mode .seg-btn { font-size: 0.7rem; padding: 1px 8px; }
+/* 三方四正連線：虛線三角形（三合）＋本宮到對宮的虛線，畫在盤上、不擋點擊 */
+.ziwei-grid { position: relative; }
+.sf-svg { position: absolute; left: 0; top: 0; pointer-events: none; z-index: 2; overflow: visible; }
+.sf-svg line { stroke: var(--gold); stroke-width: 1.6; stroke-dasharray: 6 5; opacity: .85; }
+.sf-svg line.sf-opp-line { stroke-dasharray: 2 4; stroke-width: 1.8; }
