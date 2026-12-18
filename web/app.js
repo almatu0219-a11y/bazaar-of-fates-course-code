@@ -121,7 +121,10 @@ function setBusy(btn, busy, label) {
 }
 
 /** 費用／token 顯示（9-1）：$0.0060、$0；5,190 */
-const fmtUsd = (n) => { const v = Number(n); if (!Number.isFinite(v) || v <= 0) return '$0'; return v < 0.01 ? `$${v.toFixed(4)}` : `$${v.toFixed(v < 1 ? 3 : 2)}`; };
+// 台幣換算（使用者 2026-12-18）：固定 1 美元＝32 台幣，不隨匯率更新
+const TWD_PER_USD = 32;
+const fmtTwd = (v) => { const t = v * TWD_PER_USD; return t < 0.1 ? '不到 NT$0.1' : `約 NT$${t < 10 ? t.toFixed(1) : Math.round(t).toLocaleString('en-US')}`; };
+const fmtUsd = (n) => { const v = Number(n); if (!Number.isFinite(v) || v <= 0) return '$0'; return `${v < 0.01 ? `$${v.toFixed(4)}` : `$${v.toFixed(v < 1 ? 3 : 2)}`}（${fmtTwd(v)}）`; };
 const fmtTok = (n) => Number(n || 0).toLocaleString('en-US');
 /** 解讀的費用列：離線示範・$0 ／ deepseek-flash・$0.0060・in 5,190 / out 1,820 tok */
 function costLine(r) {
@@ -1067,7 +1070,7 @@ function llmBriefText() {
   const entry = llmBackendEntry() || {};
   const model = state.llm.model || entry.default_model || '';
   const month = spendTotals().month;
-  return `自帶：${llmShortLabel(state.llm.label || entry.label || state.llm.backend)}${model ? '・' + model : ''}${llmReady() ? '' : '（未填金鑰）'}${month > 0 ? `・本月約 ${fmtUsd(month)}` : ''}`;
+  return `自帶：${llmShortLabel(state.llm.label || entry.label || state.llm.backend)}${model ? '・' + model : ''}${llmReady() ? '' : '（未填金鑰）'}${month > 0 ? `・本月 ${fmtUsd(month)}` : ''}`;
 }
 
 // ------------------------------------------------------------------ 自帶金鑰花費（使用者 2026-12-18）
@@ -1160,7 +1163,7 @@ function refreshSpend() {
     el('div', { class: 'llm-actions' },
       t.count > 0 && el('button', { type: 'button', class: 'btn small', id: 'llm-spend-reset', text: '歸零',
         onclick: () => { if (confirm('要把自帶金鑰的花費紀錄歸零嗎？（不會影響金鑰與其他設定）')) { saveSpend({ since: '', days: {} }); refreshSpend(); notice('花費紀錄已歸零。', 'ok'); } } }),
-      el('small', { class: 'hint', text: '只記在這個瀏覽器，用官方單價估算（思考的字數一併計入）；中途停止的那次不會記到。實際金額以供應商的帳單為準（Gemini 在 Google AI Studio 的「帳單」頁）。' })),
+      el('small', { class: 'hint', text: '只記在這個瀏覽器，用官方單價估算（思考的字數一併計入），台幣以 1 美元＝32 元固定換算；中途停止的那次不會記到。實際金額以供應商的帳單為準（Gemini 在 Google AI Studio 的「帳單」頁）。' })),
   );
 }
 

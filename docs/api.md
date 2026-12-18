@@ -48,7 +48,7 @@
 - `POST /api/llm/models` `{backend, api_key, base_url?}` → `{ok, label, models[], served, error}`（驗證金鑰、列模型、探一次實際服務的模型）
 - 設定不合法 → `400 bad_llm`
 - 費用估算（2026-12-18 核對 Gemini 官方定價頁）：`providers.model_price(model)` 依 `MODEL_PRICES` 與 `PRICE_CHANGES`（已公告的調價，生效日起用新價）；Gemini 3.6 Flash 輸入 $0.75／輸出 $3.75（每百萬 token），2027-01-01 起 $1.50／$7.50；沒列的 Gemini 模型暫用 3.6 Flash 的價。快取讀取以輸入價一成計。OpenAI 相容端點的輸出 token 取 `completion_tokens` 與 `total_tokens − prompt_tokens` 較大者（思考的字數照輸出價收費，Gemini 不一定算進 completion）。
-- 自帶金鑰花費加總（前端，使用者 2026-12-18）：回覆帶 `cost_usd` 且請求帶了 `llm` 時，網頁把金額記在瀏覽器 `localStorage`（`bof.byokSpend`：`{since, days: {YYYY-MM-DD: {模型: {usd, n}}}}`），主頁與一頁式報告共用；「AI 設定」摘要顯示本月，展開看今天、本月、累計與各模型，可歸零；名單匯出備份帶 `byok_spend`，匯入時同一天同模型取較大的一筆。伺服器不保存。中途停止的那次拿不到金額，不記。
+- 自帶金鑰花費加總（前端，使用者 2026-12-18）：回覆帶 `cost_usd` 且請求帶了 `llm` 時，網頁把金額記在瀏覽器 `localStorage`（`bof.byokSpend`：`{since, days: {YYYY-MM-DD: {模型: {usd, n}}}}`），主頁與一頁式報告共用；「AI 設定」摘要顯示本月，所有金額後面附台幣（固定 1 美元＝32 元，使用者 2026-12-18），展開看今天、本月、累計與各模型，可歸零；名單匯出備份帶 `byok_spend`，匯入時同一天同模型取較大的一筆。伺服器不保存。中途停止的那次拿不到金額，不記。
 
 ## 命盤 `ChartData`
 
