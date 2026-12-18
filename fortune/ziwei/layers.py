@@ -160,20 +160,51 @@ def month_layers(birth, year: int, n: int, when: date, school, seg: tuple | None
                        {**_flow_stars(year), **_lu_yang_tuo(m.stem, "流月")}), notes
 
 
-def day_layers(birth, day: date, school) -> tuple[list[Fact], list[str]]:
-    """流日組（流年、流月、流日）。"""
+def _day_parts(birth, day: date, school):
+    """某一天的各層：(本命盤, 當時大限, 流年農曆年, 流月層, 流日層)。流日組與排盤疊盤共用，算法只有這一份。"""
     from lunardate import LunarDate
     from fortune.bazi import engine as E
-    from fortune.chart import ziwei_month_of
+    from fortune.chart import jie_month_pillar, ziwei_month_of
     c, age, cur = _setup(birth, day, school)
     ly, n = ziwei_month_of(day, school.ziwei.leap_month)
-    from fortune.chart import jie_month_pillar
     m = _liuyue(c, ly, n, school.ziwei, jie_month_pillar(day, birth.tz)[0] if school.ziwei.liuyue_stem == "jieqi" else None)
     lday = LunarDate.from_solar_date(day.year, day.month, day.day).day
     dp = E.day_pillar_of(datetime.combine(day, datetime.min.time()))
     d = Layer("流日", (m.life + lday - 1) % 12, dp.stem, f"{day:%Y/%m/%d}（{dp.gz}日）")
+    return c, cur, ly, m, d
+
+
+def day_layers(birth, day: date, school) -> tuple[list[Fact], list[str]]:
+    """流日組（流年、流月、流日）。"""
+    c, cur, ly, m, d = _day_parts(birth, day, school)
     return layer_facts(c, [d, m, _liunian(ly)], day.isoformat(), school.ziwei.sihua_variant,
-                       {**_flow_stars(ly), **_lu_yang_tuo(m.stem, "流月"), **_lu_yang_tuo(dp.stem, "流日")}), []
+                       {**_flow_stars(ly), **_lu_yang_tuo(m.stem, "流月"), **_lu_yang_tuo(d.stem, "流日")}), []
+
+
+def date_overlay(birth, day: date, school) -> dict:
+    """排盤疊流月／流日（網頁，使用者 2026-12-18）：某一天的大限、流年、流月、流日各層的命宮地支、天干、四化與祿羊陀。
+    和給 AI 的流月組、流日組同一套算法（_day_parts）；只排盤，不叫 AI。
+    流月組＝大限、流年、流月；流日組＝流年、流月、流日（照本站每次只疊三層的口徑，由網頁依 groups 疊）。"""
+    from fortune.ziwei import engine as Z
+    c, cur, ly, m, d = _day_parts(birth, day, school)
+    y = _liunian(ly)
+    dx = _daxian(cur)
+    variant = school.ziwei.sihua_variant
+
+    def pack(L: Layer | None, flow: dict[str, str] | None = None, **extra) -> dict | None:
+        if L is None:
+            return None
+        sihua = [f"{s}{h}" for s, h in zip(Z.sihua_for(L.stem, variant), Z.HUA_NAMES)] if L.stem else []
+        return {"name": L.name, "life_branch": Z.BRANCHES[L.life], "stem": L.stem, "sihua": sihua, "note": L.note, "flow": flow or {}, **extra}
+
+    return {
+        "daxian": pack(dx, gz=f"{cur.stem}{cur.branch}", ages=list(cur.daxian)) if dx else None,
+        "liunian": pack(y, _flow_stars(ly), year=ly),
+        "liuyue": pack(m, _lu_yang_tuo(m.stem, "流月")),
+        "liuri": pack(d, _lu_yang_tuo(d.stem, "流日")),
+        "groups": {"liuyue": list(GROUPS["liuyue"]), "liuri": list(GROUPS["liuri"])},
+        "notes": [] if dx else ["大限資料不足（可能還沒起大限或沒填性別），流月組只疊流年與流月"],
+    }
 
 
 def daxian_layers(birth, when: date, school) -> tuple[list[Fact], list[str], tuple[int, int] | None]:

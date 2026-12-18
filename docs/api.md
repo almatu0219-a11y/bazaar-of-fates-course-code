@@ -265,6 +265,14 @@
 - 小限（通行起法）：生年地支三合定起點（寅午戌→辰、申子辰→戌、巳酉丑→未、亥卯未→丑），虛歲一歲一宮，男順女逆；`ziwei.xiaoxian.{年}` 列出該大限十年每年的小限；小限不起四化。性別未填不列小限。
 - 驗證日誌的依據多存三層的四化落點（`ziwei.layer.*.sihua.*`）。
 
+### 排盤疊流月、流日 `POST /api/luck/date`（2026-12-18 使用者同意）
+
+請求 `{birth, date: "YYYY-MM-DD", school?, overrides?}`，只排盤、不叫 AI、不扣次數。回 `{date, lunar, bazi: {year, month_gz, day_gz}, ziwei, ziwei_error}`：
+- `bazi.year` 是那一天的八字年（以立春為界）、`month_gz` 照節氣月柱、`day_gz` 萬年曆日柱；網頁用 `render.js` 的 `luckPillar` 換算十神與藏干（和後端 `HIDDEN_STEMS`、`ten_god` 同表，`tests/test_luck_overlay_js.py` 比對）。
+- `ziwei`（沒有時辰為 null，`ziwei_error` 說明）＝`fortune/ziwei/layers.py` 的 `date_overlay`：`daxian`、`liunian`、`liuyue`、`liuri` 各為 `{name, life_branch, stem, sihua: ["天同化祿", …], note, flow}`（流年 flow 是流祿羊陀鸞喜；流月、流日 flow 是那一層的祿存擎羊陀羅），`groups` 照三層口徑：`liuyue`＝大限、流年、流月，`liuri`＝流年、流月、流日。算法和給 AI 的流日組（`day_layers`）共用 `_day_parts`，流月天干依流派 `liuyue_stem`。
+- 問事（`kind: "question"`）回 400；日期格式錯、早於出生或超過 2100 年回 `400 bad_date`。
+- 網頁：排盤分頁八字四柱旁並排大運、流年、流月、流日四柱（日期預設今天，換日期大運流年跟著對到那一天）；紫微有日期欄與「疊流月」「疊流日」，和八字共用日期。點大限／流年卡照舊疊本命＋大限＋流年。離線示範沒有這個功能。
+
 ### 驗證日誌 `POST /api/journal/basis`
 
 請求 `{birth, year, school?, overrides?}`，回 `{year, as_of, items: [{system, system_zh, id, label, value, note}], notes}`：以該年 7 月 1 日（出生或成立日在下半年就用那一天）為「當時」排八字與紫微，挑出那一年的流年（`bazi.liunian.{YYYY}`、`ziwei.liunian.{YYYY}`）、當時的大運與大限（標籤改成「{YYYY} 年當時…」）、紫微流年四化飛入（`ziwei.overlay.{YYYY}.sihua`）與那一年的健康提醒。只排盤、不呼叫 AI；沒有時辰時只有八字，`notes` 會說明。可再帶 `date`（`"2020-10"` 或 `"2020-10-15"`，年份要和 `year` 一樣）：加上那個月碰到的流月，填到日再加流日。年份早於出生年或不在 1900–2100 回 `400 bad_year`。

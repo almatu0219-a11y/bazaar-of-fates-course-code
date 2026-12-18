@@ -195,6 +195,11 @@ class JournalBasisRequest(SchoolMixin):
     matter: str | None = None                                    # 事項（問題模式的 key）：另回傳程式當時的判斷（回測用，2026-12-17）
 
 
+class LuckDateRequest(SchoolMixin):
+    birth: BirthInput
+    date: str                                                    # 國曆 YYYY-MM-DD：排盤疊這一天的流月、流日（使用者 2026-12-18）
+
+
 class ReadingRequest(SchoolMixin):
     system: str = "bazi"
     birth: BirthInput
@@ -344,6 +349,40 @@ def api_cast_all(req: AllRequest):
         out["liuren"], out["liuren_error"] = cast("liuren", req.birth, school=sch), None
     except LiurenNeedsHour as e:
         out["liuren"], out["liuren_error"] = None, str(e)
+    return out
+
+
+@app.post("/api/luck/date")
+def api_luck_date(req: LuckDateRequest):
+    """排盤疊流月、流日（使用者 2026-12-18）：某一天的紫微大限／流年／流月／流日各層（命宮、天干、四化、祿羊陀）
+    與八字流年／流月／流日干支。只排盤、不叫 AI、不扣次數；算法和給 AI 的流月組、流日組相同。"""
+    from datetime import date as _date, datetime as _dt
+
+    from fortune.bazi.engine import day_pillar_of
+    from fortune.chart import bazi_month_of, jie_month_pillar, lunar_text
+    from fortune.ziwei.layers import date_overlay
+    if req.birth.is_question:
+        return _err(400, "bad_request", "問事不看流月、流日")
+    try:
+        day = _date.fromisoformat(req.date)
+    except ValueError:
+        return _err(400, "bad_date", "日期格式要是 YYYY-MM-DD")
+    born = _date.fromisoformat(str(req.birth.birth_date))
+    if not (_date(1900, 1, 1) <= day <= _date(2100, 12, 31)) or day < born:
+        return _err(400, "bad_date", "日期要在出生（成立）之後、2100 年以前")
+    sch = _school(req)
+    by, _, _, _ = bazi_month_of(day, req.birth.tz)
+    ms, mb = jie_month_pillar(day, req.birth.tz)
+    out: dict[str, Any] = {"date": day.isoformat(), "lunar": lunar_text(day),
+                           "bazi": {"year": by, "month_gz": ms + mb, "day_gz": day_pillar_of(_dt.combine(day, _dt.min.time())).gz},
+                           "ziwei": None, "ziwei_error": None}
+    if not req.birth.birth_time:
+        out["ziwei_error"] = "紫微需要出生時辰"
+        return out
+    try:
+        out["ziwei"] = date_overlay(req.birth, day, sch)
+    except NeedsBirthTime:
+        out["ziwei_error"] = "紫微需要出生時辰"
     return out
 
 

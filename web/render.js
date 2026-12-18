@@ -330,19 +330,22 @@ function renderLiunianRow(chart, order = 'ymdh') {
 }
 
 /** 八字卡片；有 onOrder 就在標題旁放四柱排列切換鈕 */
-function renderBazi(chart, { order = 'ymdh', onOrder = null } = {}) {
+function renderBazi(chart, { order = 'ymdh', onOrder = null, luckDate = null } = {}) {
   const p = chart.payload || {};
   const current = currentDayun(chart);
   const strengthBlock = renderStrength(chart);
-  // 大運柱＋流年柱（使用者 2026-12-18）：預設目前大運、今年流年（以立春為界）；點大運換大運柱，點年份換流年柱
+  // 大運柱＋流年柱（使用者 2026-12-18）：預設目前大運、今年流年（以立春為界）；點大運換大運柱，點年份換流年柱。
+  // 有 luckDate（主頁排盤）時再加流月柱、流日柱：日期和紫微的流月／流日共用，大運、流年也跟著對到那一天。
   const dm = p.day_master;
   const thisYear = chart.cast_at ? Number(String(chart.cast_at).slice(0, 4)) : new Date().getFullYear();
   const curGz = (chart.facts.find((f) => f.id === 'bazi.liunian.current') || {}).value;
   const nowYear = [thisYear, thisYear - 1].find((y) => yearGz(y) === curGz) ?? thisYear;
   const dayunOf = (y) => (p.dayun || []).find((d) => (d.liunian || []).some((l) => l.year === y)) || null;
-  const sel = { dayun: dayunOf(nowYear) || current, year: nowYear };
+  const sel = { dayun: dayunOf(nowYear) || current, year: nowYear, date: luckDate ? luckDate.date : null, dd: null, err: '' };
   const holder = el('div', { class: 'pillars-holder' });
   const yearRow = el('div', { class: `ln-pick${order === 'hdmy' ? ' rtl' : ''}` });
+  const dateInput = luckDate && dm ? el('input', { type: 'date', value: sel.date || '', min: '1900-01-01', max: '2100-12-31', 'aria-label': '流月流日的日期' }) : null;
+  const dateMsg = el('span', { class: 'hint' });
   let dayunRow = null;
   const draw = () => {
     const d = sel.dayun;
@@ -350,26 +353,64 @@ function renderBazi(chart, { order = 'ymdh', onOrder = null } = {}) {
       d ? luckPillar('大運', d.gz, dm, `${Math.round(d.start_age)}–${Math.round(d.end_age)} 歲`)
         : { name: '大運', missing: (p.dayun && p.dayun.length) ? '未起運' : '資料不足', sub: (p.dayun && p.dayun.length) ? '' : '要填性別' },
       luckPillar('流年', yearGz(sel.year), dm, `${sel.year}${sel.year === nowYear ? '・今年' : ''}`)] : null;
+    if (luck && luckDate) {
+      const md = sel.date ? sel.date.slice(5).replace('-', '/') : '';
+      if (sel.dd) luck.push(luckPillar('流月', sel.dd.month_gz, dm, `${sel.date.slice(0, 7).replace('-', '/')}（節氣月）`), luckPillar('流日', sel.dd.day_gz, dm, md));
+      else luck.push({ name: '流月', missing: sel.err ? '—' : '…', sub: '' }, { name: '流日', missing: sel.err ? '—' : '…', sub: '' });
+    }
     clear(holder).append(renderPillars(p, { chart, order, luck }));
     const years = d ? (d.liunian || []).map((l) => l.year) : [];
     clear(yearRow).append(...(years.length ? [el('span', { class: 'hint', text: '流年柱：' }),
       ...years.map((y) => el('button', { type: 'button', class: `ln-chip${y === sel.year ? ' active' : ''}${y === nowYear ? ' now' : ''}`, text: `${y} ${yearGz(y)}`,
-        'aria-pressed': String(y === sel.year), onclick: () => { sel.year = y; draw(); } }))] : []));
+        'aria-pressed': String(y === sel.year), onclick: () => pickYear(y) }))] : []));
     if (dayunRow) dayunRow.querySelectorAll('.dayun').forEach((n) => n.classList.toggle('picked', Boolean(d) && n.dataset.gz === d.gz));
+    if (dateInput && dateInput.value !== sel.date) dateInput.value = sel.date || '';
+    dateMsg.textContent = sel.err;
   };
-  const pickDayun = (d) => {
-    sel.dayun = d;
-    const years = (d.liunian || []).map((l) => l.year);
-    sel.year = years.includes(nowYear) ? nowYear : (years[0] ?? sel.year);
+  /** 換日期：抓那一天的流月、流日，大運、流年跟著對到那一天（八字年以立春為界，由後端判定） */
+  const loadDate = async (day) => {
+    sel.date = day; sel.dd = null; sel.err = '';
+    draw();
+    if (luckDate.onDate) luckDate.onDate(day);
+    try {
+      const r = await luckDate.fetch(day);
+      if (sel.date !== day) return;
+      sel.dd = r.bazi;
+      sel.year = r.bazi.year;
+      sel.dayun = dayunOf(sel.year);
+    } catch (e) {
+      if (sel.date !== day) return;
+      sel.err = `流月、流日排不出來：${e.message || e}`;
+    }
     draw();
   };
+  /** 選某一年：保留月日，換成那一年（1 月到 2 月初屬前一個八字年，所以用下一個國曆年的同一天） */
+  const dateInYear = (y) => {
+    const md = (sel.date || `${nowYear}-06-15`).slice(5);
+    return `${md < '02-05' ? y + 1 : y}-${md}`;
+  };
+  const pickYear = (y) => {
+    if (luckDate) { loadDate(dateInYear(y)); return; }
+    sel.year = y; draw();
+  };
+  const pickDayun = (d) => {
+    const years = (d.liunian || []).map((l) => l.year);
+    const y = years.includes(nowYear) ? nowYear : (years[0] ?? sel.year);
+    if (luckDate) { sel.dayun = d; loadDate(dateInYear(y)); return; }
+    sel.dayun = d; sel.year = y; draw();
+  };
   dayunRow = renderDayunRow(p, current, order, dm ? pickDayun : null);
+  if (dateInput) dateInput.addEventListener('change', () => { if (dateInput.value) loadDate(dateInput.value); });
   draw();
+  if (luckDate && dm && sel.date) loadDate(sel.date);
+  const dateRow = dateInput && el('div', { class: 'ov-date bz-date' }, el('b', { text: '流月／流日' }), dateInput, dateMsg,
+    el('small', { class: 'hint', text: '換日期，四柱旁的流月柱、流日柱跟著換，大運、流年也對到那一天；日期和紫微共用。' }));
   return el('div', { class: 'card' },
     el('h3', { class: onOrder ? 'with-switch' : null }, '八字命盤', schoolTitle(chart.school), onOrder && pillarOrderSwitch(order, onOrder)),
     el('p', { class: 'subject', text: chart.subject }),
     holder,
     yearRow,
+    dateRow,
     warningsBlock(chart.warnings),
     renderBaziKv(chart, current, strengthBlock),
     strengthBlock,
@@ -667,55 +708,69 @@ function layerPalaceName(lifeBranch, branch) {
 /** 「天同化祿」→ { star: '天同', hua: '祿' } */
 const splitHua = (s) => { const m = String(s || '').match(/^(.+)化([祿權科忌])$/); return m ? { star: m[1], hua: m[2] } : null; };
 
-/** 疊盤控制器：wrap 是 renderZiweiGrid 的外框；set({dx, ln}) 疊上、set(null) 回到本命 */
+/** 流曜顯示名：流祿→年祿、流月擎羊→月羊、流日祿存→日祿 */
+function flowLabel(name) {
+  const short = (t) => t.replace('祿存', '祿').replace('擎羊', '羊').replace('陀羅', '陀');
+  if (name.startsWith('流月')) return '月' + short(name.slice(2));
+  if (name.startsWith('流日')) return '日' + short(name.slice(2));
+  return '年' + short(name.replace(/^流/, ''));
+}
+const LAYER_STYLE = { 大限: ['dx', '大'], 流年: ['ln', '年'], 流月: ['ly', '月'], 流日: ['lr', '日'] };
+
+/** 疊盤控制器：wrap 是 renderZiweiGrid 的外框。
+ *  set({dx, ln})：大限／流年面板用（dx、ln 是 luck payload 的大限、流年）；
+ *  set({ layers: [{name, life_branch, sihua, flow}], text })：流月、流日組（後端 /api/luck/date 給的層）；set(null) 回到本命 */
 function ziweiOverlay(wrap, chart) {
-  const p = chart.payload || {};
   const line = wrap.querySelector('.ov-line');
   const listeners = [];
   const clearAll = () => {
     wrap.querySelectorAll('.ov').forEach((n) => n.remove());
-    wrap.querySelectorAll('.palace').forEach((n) => n.classList.remove('ov-dx-life', 'ov-ln-life'));
+    wrap.querySelectorAll('.palace').forEach((n) => n.classList.remove('ov-dx-life', 'ov-ln-life', 'ov-ly-life', 'ov-lr-life'));
   };
   const set = (sel) => {
     clearAll();
-    const dx = sel && sel.dx, ln = sel && sel.ln;
-    if (!dx && !ln) {
+    let layers = [], text = '';
+    if (sel && Array.isArray(sel.layers)) {
+      layers = sel.layers.filter(Boolean).map((L) => ({ key: (LAYER_STYLE[L.name] || ['ln'])[0], tag: (LAYER_STYLE[L.name] || ['', ''])[1], name: L.name, life: L.life_branch, sihua: L.sihua, flow: L.flow }));
+      text = sel.text || layers.map((L) => L.name).join('＋');
+    } else if (sel && (sel.dx || sel.ln)) {
+      const dx = sel.dx, ln = sel.ln;
+      layers = [dx && { key: 'dx', tag: '大', name: '大限', life: dx.branch, sihua: dx.sihua }, ln && { key: 'ln', tag: '年', name: '流年', life: ln.branch, sihua: ln.sihua, flow: ln.flow_stars }].filter(Boolean);
+      text = '本命＋' + [dx && `${dx.gz || ''}大限（${daxianAges(dx)}）`, ln && `${ln.year} ${ln.gz || ''}流年`].filter(Boolean).join('＋');
+    }
+    if (!layers.length) {
       line.hidden = true;
       listeners.forEach((fn) => fn(null));
       return;
     }
-    const layers = [dx && { key: 'dx', tag: '大', life: dx.branch, sihua: dx.sihua }, ln && { key: 'ln', tag: '年', life: ln.branch, sihua: ln.sihua }].filter(Boolean);
     const missing = [];
     for (const pal of wrap.querySelectorAll('.palace')) {
       const br = pal.dataset.branch;
       const names = layers.map((L) => {
         const n = layerPalaceName(L.life, br);
-        return el('span', { class: `ov ov-name ov-${L.key}${n === '命宮' ? ' life' : ''}`, text: `${L.tag}${PALACE_SHORT[n] || ''}`, title: `${L.key === 'dx' ? '大限' : '流年'}${n}` });
+        return el('span', { class: `ov ov-name ov-${L.key}${n === '命宮' ? ' life' : ''}`, text: `${L.tag}${PALACE_SHORT[n] || ''}`, title: `${L.name}${n}` });
       });
       const head = pal.querySelector('.p-head');
       if (head) head.after(el('div', { class: 'ov ov-names' }, names));
-      for (const L of layers) if (L.life === br) pal.classList.add(L.key === 'dx' ? 'ov-dx-life' : 'ov-ln-life');
+      for (const L of layers) if (L.life === br) pal.classList.add(`ov-${L.key}-life`);
     }
     for (const L of layers) {
       for (const s of L.sihua || []) {
         const h = splitHua(s);
         if (!h) continue;
         const starEl = wrap.querySelector(`.palace [data-star="${CSS.escape(h.star)}"]`);
-        const badge = el('span', { class: `ov ov-hua ov-${L.key} ovh-${h.hua}`, text: `${L.tag}${h.hua}`, title: `${L.key === 'dx' ? '大限' : '流年'}四化：${s}` });
+        const badge = el('span', { class: `ov ov-hua ov-${L.key} ovh-${h.hua}`, text: `${L.tag}${h.hua}`, title: `${L.name}四化：${s}` });
         if (starEl) starEl.append(badge); else missing.push(`${L.tag}${h.hua}：${h.star}`);
       }
     }
-    if (ln && ln.flow_stars) {
-      const byBranch = {};
-      for (const [name, br] of Object.entries(ln.flow_stars)) (byBranch[br] ||= []).push(name.replace(/^流/, '年'));
-      for (const [br, list] of Object.entries(byBranch)) {
-        const pal = wrap.querySelector(`.palace[data-branch="${br}"]`);
-        if (pal) (pal.querySelector('.major') || pal).after(el('div', { class: 'ov ov-flow', title: '流年流曜' }, list.map((t) => el('span', { text: t }))));
-      }
+    const byBranch = {};
+    for (const L of layers) for (const [name, br] of Object.entries(L.flow || {})) (byBranch[br] ||= []).push([flowLabel(name), L.key]);
+    for (const [br, list] of Object.entries(byBranch)) {
+      const pal = wrap.querySelector(`.palace[data-branch="${br}"]`);
+      if (pal) (pal.querySelector('.major') || pal).after(el('div', { class: 'ov ov-flow', title: '流曜（流年、流月、流日的祿存擎羊陀羅等）' }, list.map(([t, k]) => el('span', { class: `ov-${k}`, text: t }))));
     }
-    const parts = [dx && `${dx.gz || ''}大限（${daxianAges(dx)}）`, ln && `${ln.year} ${ln.gz || ''}流年`].filter(Boolean);
     line.hidden = false;
-    append(clear(line), el('b', { text: '疊：' }), `本命＋${parts.join('＋')}`,
+    append(clear(line), el('b', { text: '疊：' }), text,
       missing.length > 0 && el('span', { class: 'hint', text: `（盤上沒有的星：${missing.join('、')}）` }),
       el('button', { type: 'button', class: 'btn small ov-reset', text: '只看本命', onclick: () => set(null) }));
     listeners.forEach((fn) => fn(sel));
@@ -904,15 +959,52 @@ function renderZiweiLegend() {
       item(tag('zihua zh-忌', '自忌'), '自化：本宮宮干化本宮的星'),
       item(tag('zihua in zh-祿', '入祿'), '對宮化入：對宮宮干化本宮的星')),
     row('疊盤', 'overlay',
-      item([tag('ov-name ov-dx life', '大命'), tag('ov-name ov-ln', '年財')], '這一宮是大限／流年的哪一宮（實心＝那一層的命宮）'),
-      item([tag('ov-hua ov-dx ovh-祿', '大祿'), tag('ov-hua ov-ln ovh-忌', '年忌')], '大限四化（實線框）、流年四化（虛線框）'),
-      item(el('span', { class: 'ov-flow zl-ov' }, el('span', { text: '年羊' })), '流年流曜')),
+      item([tag('ov-name ov-dx life', '大命'), tag('ov-name ov-ln', '年財'), tag('ov-name ov-ly', '月官'), tag('ov-name ov-lr', '日父')], '這一宮是大限／流年／流月／流日的哪一宮（實心＝那一層的命宮）'),
+      item([tag('ov-hua ov-dx ovh-祿', '大祿'), tag('ov-hua ov-ln ovh-忌', '年忌'), tag('ov-hua ov-ly ovh-權', '月權'), tag('ov-hua ov-lr ovh-科', '日科')], '大限（藍）、流年（橙）、流月（青綠）、流日（桃紅）四化'),
+      item(el('span', { class: 'ov-flow zl-ov' }, el('span', { class: 'ov-ln', text: '年羊' }), el('span', { class: 'ov-ly', text: '月祿' })), '流曜（祿存、擎羊、陀羅等）')),
     row('流派設定', 'school',
       item(tag('school-mark', '派'), '換一派這格會不同（滑過去看另一派）')),
     el('p', { class: 'zl-note', text: '紫色框＝飛星派才用的標示，三合派一般不論；四化的顏色（綠祿、黃權、藍科、紅忌）在哪一派都一樣。' }));
 }
 
-function renderZiwei(chart) {
+/** 流月／流日疊盤控制列（使用者 2026-12-18）：日期欄（和八字共用）＋「疊流月」「疊流日」。
+ *  luckDate：{ date, fetch(date) → /api/luck/date 的回應, onDate(date) }；照三層口徑：流月＝大限＋流年＋流月、流日＝流年＋流月＋流日 */
+function ziweiDateControl(overlay, luckDate) {
+  const input = el('input', { type: 'date', value: luckDate.date, min: '1900-01-01', max: '2100-12-31', 'aria-label': '流月流日的日期' });
+  const msg = el('span', { class: 'hint ov-date-msg' });
+  const btns = {};
+  let mode = null;
+  const run = async (m) => {
+    const day = input.value;
+    if (!day) { msg.textContent = '請先選日期。'; return; }
+    luckDate.onDate && luckDate.onDate(day);
+    msg.textContent = '計算中…';
+    try {
+      const r = await luckDate.fetch(day);
+      if (!r || !r.ziwei) { msg.textContent = (r && r.ziwei_error) || '這一天排不出流月、流日。'; return; }
+      const z = r.ziwei;
+      const names = (z.groups && z.groups[m]) || (m === 'liuri' ? ['流年', '流月', '流日'] : ['大限', '流年', '流月']);
+      const pick = { 大限: z.daxian, 流年: z.liunian, 流月: z.liuyue, 流日: z.liuri };
+      const layers = names.map((n) => pick[n]).filter(Boolean);
+      const when = `${day.replaceAll('-', '/')}・${r.lunar || ''}`;
+      overlay.set({ mode: m, layers, text: `${layers.map((L) => L.name).join('＋')}（${when}${m === 'liuri' ? `・${z.liuri.note.match(/（(.+日)）/)?.[1] || ''}` : ''}）` });
+      mode = m;
+      msg.textContent = (z.notes || []).join('；');
+      Object.entries(btns).forEach(([k, b]) => b.classList.toggle('active', k === m));
+    } catch (e) {
+      msg.textContent = `排不出來：${e.message || e}`;
+    }
+  };
+  btns.liuyue = el('button', { type: 'button', class: 'btn small', text: '疊流月', title: '大限＋流年＋流月（每次只疊三層）', onclick: () => run('liuyue') });
+  btns.liuri = el('button', { type: 'button', class: 'btn small', text: '疊流日', title: '流年＋流月＋流日（每次只疊三層）', onclick: () => run('liuri') });
+  input.addEventListener('change', () => { if (input.value) { luckDate.onDate && luckDate.onDate(input.value); if (mode) run(mode); } });
+  overlay.onChange((sel) => { if (!sel || !sel.mode) { mode = null; Object.values(btns).forEach((b) => b.classList.remove('active')); } });
+  return el('div', { class: 'ov-date' },
+    el('b', { text: '流月／流日' }), input, btns.liuyue, btns.liuri, msg,
+    el('p', { class: 'hint', text: '選一天，按「疊流月」看大限＋流年＋流月、按「疊流日」看流年＋流月＋流日（照每次只疊三層）；星曜位置仍是本命盤。日期和八字的流月、流日柱共用。' }));
+}
+
+function renderZiwei(chart, { luckDate = null } = {}) {
   const p = chart.payload || {};
   const thisYear = chart.cast_at ? Number(String(chart.cast_at).slice(0, 4)) : null;
   if (p.zizhan) {                     // 紫占（2026-12-17）：問事當下排的占盤，只有一層，沒有大限流年
@@ -934,6 +1026,7 @@ function renderZiwei(chart) {
     renderZiweiLegend(),
     el('p', { class: 'scroll-hint', text: '命盤可左右滑動' }),
     warningsBlock(chart.warnings),
+    luckDate && ziweiDateControl(overlay, luckDate),
     renderLuckPanel(p.luck, { year: thisYear, overlay }),
     ('luck' in p && p.luck == null) && el('p', { class: 'hint', text: '大限 → 流年：需要性別才能定大限方向，請在出生資料填性別。' }),
   );

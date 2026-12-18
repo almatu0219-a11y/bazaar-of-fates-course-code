@@ -20,6 +20,7 @@ const API = {
   usage: '/api/usage',
   journalBasis: '/api/journal/basis',
   journalJudge: '/api/journal/judge',
+  luckDate: '/api/luck/date',
   schools: '/api/schools',
   llmBackends: '/api/llm/backends',
   llmModels: '/api/llm/models',
@@ -1389,12 +1390,33 @@ function renderChartArea() {
     $('#export-png').disabled = true; $('#print-chart').disabled = true;
     return;
   }
-  if (chart) area.append(sys === 'bazi' ? renderBazi(chart, { order: state.pillarOrder, onOrder: setPillarOrder }) : renderZiwei(chart));
+  if (chart) area.append(sys === 'bazi' ? renderBazi(chart, { order: state.pillarOrder, onOrder: setPillarOrder, luckDate: luckDateCtx() }) : renderZiwei(chart, { luckDate: luckDateCtx() }));
   else if (sys === 'ziwei' && state.candidates) area.append(renderCandidates(state.candidates));
   else area.append(el('p', { class: 'empty', text: state.charts.bazi ? '尚無此系統的命盤。' : '填好出生資料後按「排盤」。' }));
   const has = Boolean(chart);
   $('#export-png').disabled = !has;
   $('#print-chart').disabled = !has;
+}
+
+// 流月／流日（使用者 2026-12-18）：日期預設今天，八字的流月柱流日柱與紫微的疊流月疊流日共用；
+// 向 /api/luck/date 要那一天的資料（只排盤、不叫 AI），同一次排盤同一天只問一次。離線示範沒有這個功能。
+const luckCache = new Map();
+function luckDateCtx() {
+  const birth = state.castBirth;
+  if (!birth || MOCK) return null;
+  state.luckDate ||= localDay();
+  return {
+    date: state.luckDate,
+    onDate: (d) => { state.luckDate = d; },
+    fetch: (d) => {
+      const k = `${state.castSeq}|${d}`;
+      if (!luckCache.has(k)) {
+        luckCache.set(k, request(API.luckDate, { method: 'POST', body: { birth: serverBirth(birth), date: d, ...schoolPayload() } })
+          .catch((e) => { luckCache.delete(k); throw new Error(explainError(e)); }));
+      }
+      return luckCache.get(k);
+    },
+  };
 }
 
 async function castAll(birth) {
@@ -1416,6 +1438,8 @@ async function castAll(birth) {
     state.candidates = data.ziwei ? null : (data.ziwei_candidates || null);
     // 重新排盤（換人、換流派、改資料都算）：解讀分頁全部清掉重來；還在寫的解讀回來也不顯示（使用者 2026-12-13）
     state.castSeq += 1;
+    state.castBirth = birth;                         // 流月／流日要用同一份出生資料去問
+    luckCache.clear();
     const prevCast = state.castKey;
     state.castKey = birthKey(birth);
     resetReadingFor(birth, prevCast);
