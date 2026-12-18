@@ -20,6 +20,7 @@ const API = {
   usage: '/api/usage',
   journalBasis: '/api/journal/basis',
   journalJudge: '/api/journal/judge',
+  journalRectify: '/api/journal/rectify',
   luckDate: '/api/luck/date',
   schools: '/api/schools',
   llmBackends: '/api/llm/backends',
@@ -3008,7 +3009,70 @@ function renderJournal() {
       missing.length > 0 && el('button', { type: 'button', class: 'btn small', text: `補算全部（${missing.length} 筆）`, onclick: (ev) => judgeAll(ev.currentTarget) }),
       `${missing.length ? ` 有 ${missing.length} 筆還沒算程式當時的判斷（依類別自動帶事項）。` : ''}${noNature ? ` 有 ${noNature} 筆大事紀還沒選性質，請在各筆下方選好再補算。` : ''}`),
     el('p', { class: 'hint', text: '日誌只存在這個瀏覽器；換電腦或清除瀏覽器資料前，請在出生資料按「匯出備份」（名單與日誌一起備份）。' }),
+    rectifyCard(mine),
     mine.length ? mine.map(journalEntryCard) : el('p', { class: 'empty', text: '還沒有記錄。可以按上面的按鈕新增，或在解讀、對話的回答下方按「＋加入驗證日誌追蹤」。' }));
+}
+
+// ------------------------------------------------------------------ 用大事紀比對出生時辰（使用者 2026-12-18：12 個時辰全比、件數少也給比但加警告、可試排不存）
+const RECTIFY_MIN = 20;
+/** 可以拿來比對的大事紀：有發生年月、性質、事項（事項沒選就照類別帶） */
+const rectifyEvents = (mine) => mine.filter((e) => e.type === 'event' && e.date && e.nature && entryMatter(e))
+  .map((e) => ({ year: Number(e.date.slice(0, 4)), when: e.date, matter: entryMatter(e), nature: e.nature }));
+
+function rectifyCard(mine) {
+  const evs = rectifyEvents(mine);
+  const out = el('div', { class: 'rectify-out' });
+  const trial = el('div', { class: 'rectify-trial' });
+  const btn = el('button', { type: 'button', class: 'btn small', text: `比對時辰（${evs.length} 件）`, disabled: evs.length ? null : '' });
+  const pct = (x) => (x == null ? '—' : `${Math.round(x * 100)}%`);
+  const tryCast = async (c, b) => {
+    clear(trial).append(el('p', { class: 'hint', text: `試排 ${c.label}…` }));
+    try {
+      const chart = await request(API.cast, { method: 'POST', body: { system: 'ziwei', birth: serverBirth({ ...b, shichen: c.shichen, birth_time: c.clock }), ...schoolPayload() } });
+      append(clear(trial),
+        el('div', { class: 'rectify-trial-bar' }, el('b', { text: `試排：${c.label}` }),
+          el('span', { class: 'hint', text: '只是試排給你看，不會存，也不會改上方的出生資料；要改時辰請自己到上方修改後儲存。' }),
+          el('button', { type: 'button', class: 'btn small', text: '關閉試排', onclick: () => clear(trial) })),
+        renderZiwei(chart, {}));
+      trial.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    } catch (e) { clear(trial).append(el('p', { class: 'notice error', text: `試排失敗：${e.message || e}` })); }
+  };
+  const show = (r, b) => {
+    const cur = r.candidates.find((c) => c.current);
+    const monthN = r.candidates.length ? r.candidates[0].month_n : 0;
+    const chance = r.candidates.find((c) => c.month_chance != null);
+    append(clear(out),
+      r.used < RECTIFY_MIN && el('p', { class: 'notice error', text: `只用了 ${r.used} 件大事紀。件數少時，排名很容易是巧合，只供參考；建議累積到 ${RECTIFY_MIN} 件以上再看。` }),
+      el('p', { class: 'hint', text: `比了 ${r.used} 件大事紀（${monthN} 件填到月份）${r.skipped ? `，${r.skipped} 件排不出判斷略過` : ''}${r.dropped ? `，超過上限的 ${r.dropped} 件沒比` : ''}。`
+        + `12 個時辰平均 ${r.mean} 分。${cur ? `你目前填的${cur.label}排第 ${cur.rank}。` : '你目前沒填時間。'}` }),
+      el('div', { class: 'tscroll' }, el('table', { class: 'stat-table rectify-table' },
+        el('thead', {}, el('tr', {}, ['排名', '時辰', '命宮', '吻合分', '當年對上', `當月對上${chance ? `（隨機約 ${pct(chance.month_chance)}）` : ''}`, ''].map((t) => el('th', { text: t })))),
+        el('tbody', {}, r.candidates.map((c) => el('tr', { class: c.current ? 'current' : '' },
+          el('td', { text: c.rank }),
+          el('td', {}, c.label, c.current && el('span', { class: 'tag-now', text: '目前' })),
+          el('td', { text: `${c.life_branch}宮` }),
+          el('td', { text: `${c.score} / ${c.max}（${pct(c.rate)}）` }),
+          el('td', { text: `${c.year_hit} / ${c.year_n}` }),
+          el('td', { text: c.month_n ? `${c.month_hit} / ${c.month_n}` : '—' }),
+          el('td', {}, el('button', { type: 'button', class: 'btn small', text: '試排', title: '用這個時辰排一張紫微盤看看（不存）', onclick: () => tryCast(c, b) }))))))),
+      el('p', { class: 'hint', text: '吻合分：壓力事件那一年程式判斷壓力「強」得 2 分、「中」得 1 分，好事看推力；「兩者都有」兩邊平均；填到月份的，那個月被列為最該注意（或最有利）的月份再加 1 分。'
+        + '當年對上＝強或中的件數。分數差距小代表分不出來；只看紫微，程式只列結果，不會自動改你的時辰。' }));
+  };
+  btn.addEventListener('click', async () => {
+    let b;
+    try { b = readBirth($('#birth-form')); } catch (e) { notice(e.message, 'error'); return; }
+    if (MOCK) { clear(out).append(el('p', { class: 'hint', text: '離線示範沒有後端，不能比對時辰。' })); return; }
+    btn.disabled = true; clear(trial);
+    clear(out).append(el('p', { class: 'hint', text: `比對中：12 個時辰 × ${evs.length} 件…` }));
+    try { show(await request(API.journalRectify, { method: 'POST', body: { birth: serverBirth(b), events: evs.slice(0, 100), ...schoolPayload() } }), b); }
+    catch (e) { clear(out).append(el('p', { class: 'notice error', text: `比對失敗：${e.message || e}` })); }
+    finally { btn.disabled = false; }
+  });
+  return el('details', { class: 'card rectify' },
+    el('summary', {}, el('b', { text: '🕰 用大事紀比對出生時辰（紫微）' }), el('span', { class: 'hint', text: `可比對 ${evs.length} 件` })),
+    el('p', { class: 'hint', text: '出生時間不確定時用：把這個人填了年月、性質和事項的大事紀，用 12 個時辰各排一張紫微盤，看哪個時辰的程式判斷最對得上。只排盤、不叫 AI、不扣次數，也不存在伺服器。' }),
+    evs.length < mine.filter((e) => e.type === 'event').length && el('p', { class: 'hint', text: '沒選性質、或看不出事項的大事紀不會拿來比。' }),
+    el('div', {}, btn), out, trial);
 }
 
 // ------------------------------------------------------------------ 驗證日誌・統計（所有個案）

@@ -195,6 +195,19 @@ class JournalBasisRequest(SchoolMixin):
     matter: str | None = None                                    # 事項（問題模式的 key）：另回傳程式當時的判斷（回測用，2026-12-17）
 
 
+class RectifyEvent(BaseModel):
+    year: int = Field(..., ge=1900, le=2100)
+    when: str | None = Field(default=None, pattern=r"^(\d{4}-\d{2}(-\d{2})?)?$")   # 大事紀的年月或年月日
+    matter: str = Field(..., max_length=20)                      # 事項 key
+    nature: Literal["好事", "壓力事件", "兩者都有"]
+
+
+class RectifyRequest(SchoolMixin):
+    """用大事紀比對出生時辰（使用者 2026-12-18）：只送年月、事項、性質，不送標題與姓名"""
+    birth: BirthInput
+    events: list[RectifyEvent] = Field(..., min_length=1, max_length=100)
+
+
 class LuckDateRequest(SchoolMixin):
     birth: BirthInput
     date: str                                                    # 國曆 YYYY-MM-DD：排盤疊這一天的流月、流日（使用者 2026-12-18）
@@ -409,6 +422,20 @@ def api_journal_judge(req: JournalBasisRequest):
         return {"judge": judge(req.birth, req.year, req.date, req.matter, school=_school(req))}
     except ValueError as e:
         return _err(400, "bad_year", str(e))
+
+
+@app.post("/api/journal/rectify")
+def api_journal_rectify(req: RectifyRequest):
+    """用大事紀比對出生時辰：12 個時辰各排紫微盤，逐件看程式判斷對不對得上（不呼叫 AI、不扣次數、不保存、不改時辰）。"""
+    if req.birth.is_question:
+        return _err(400, "not_birth", "問事的起盤時間不能比對時辰")
+    from fortune.rectify import rectify
+    try:
+        return rectify(req.birth, [e.model_dump() for e in req.events], school=_school(req))
+    except NeedsBirthTime:
+        return _err(400, "needs_time", "紫微排不出來")
+    except ValueError as e:
+        return _err(400, "bad_event", str(e))
 
 
 @app.post("/api/reading")

@@ -287,6 +287,8 @@
 
 **程式判斷回測（2026-12-17，只看紫微）**：`/api/journal/basis` 可再帶 `matter`（問題模式的事項 key），回應多 `judge`；`POST /api/journal/judge`（同樣的請求）只回 `{judge}`，給舊記錄補算。`judge`＝`{system, matter, name, main, lunar_year, year: {level, score, cause, push}, month}`：`year` 是那件事那一年的主因與壓力、推力強弱（第 2 項計分）；有 `date` 時 `month` 是事件那個月（同干相鄰段合併後約十二段）的壓力分、推力分、全年排名、`is_bad_top`／`is_good_top`（列為最該注意或最有利，同分沒列出的也算）、`chance_bad`／`chance_good`（被列為重點的日數 ÷ 全年日數＝隨機猜中的比例）。事項和個人／公司不符、沒有時辰時 `judge` 為 `null`。日誌記錄多三欄：`matter`、`nature`（大事紀必填：好事、壓力事件、兩者都有）、`judge`；類別「文書法律」（舊名自動轉換）；類別會自動帶出預設事項（「家庭」要自己選）。統計頁多「程式判斷回測」：壓力事件對那一年壓力強弱、好事對推力強弱，月份命中率對照隨機，問事追蹤依壓力強弱看準確率；同一種比對累積 20 件以上才考慮修改規則，不自動改。「日誌」分頁標籤顯示所有個案待回填的追蹤數；大事紀可勾「存了繼續記下一筆」。
 
+**用大事紀比對出生時辰（2026-12-18，只看紫微）**：`POST /api/journal/rectify`，body `{birth, events[1–100]{year, when(YYYY-MM 或 YYYY-MM-DD，可空), matter, nature(好事|壓力事件|兩者都有)}, school?, overrides?}`（不送標題與姓名）。12 個時辰（子時照目前填的時間取早子或晚子）各排紫微盤，每件大事紀用回測同一套 `judge` 計分：那一年對應那一邊（壓力事件看壓力、好事看推力、兩者都有兩邊平均）強 2 分、中 1 分；有月份時那個月被列為重點再加 1 分。回應 `{current, candidates[12]{shichen, label, clock, life_branch, score, max, rate, year_hit, year_n, month_hit, month_n, month_chance, rank, current, events[]}, used, skipped, dropped, mean}`，`candidates` 依分數由高到低（同分同名次）；一次最多算 60 件。只排盤、不呼叫 AI、不扣次數、不保存，也不改出生時間；問事資料回 400。網頁在「日誌」分頁每個個案上方有一張「用大事紀比對出生時辰」卡：未滿 20 件也給比，但標示只供參考；每個時辰可按「試排」看那張紫微盤（不存、不改上方資料）。
+
 ### SSE 範例
 
 ```
