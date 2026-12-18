@@ -942,6 +942,18 @@ function drawSanfang(grid, branches) {
   };
   const [self, opp, he1, he2] = branches.map(pt);
   if (!self || !opp || !he1 || !he2) return;
+  // 對宮線（使用者 2026-12-18）：沿兩宮中心的連線，從格子邊的中段穿出、接到對宮的邊，不從角落出發
+  const box = (br) => {
+    const r = grid.querySelector(`.palace[data-branch="${br}"]`).getBoundingClientRect();
+    return { x: r.left - g.left + r.width / 2, y: r.top - g.top + r.height / 2, hw: r.width / 2, hh: r.height / 2 };
+  };
+  const exitPoint = (a, b) => {          // 從 a 中心往 b 中心走，離開 a 格子的那一點
+    const dx = b.x - a.x, dy = b.y - a.y;
+    const t = Math.min(dx ? a.hw / Math.abs(dx) : Infinity, dy ? a.hh / Math.abs(dy) : Infinity);
+    return [a.x + dx * t, a.y + dy * t];
+  };
+  const A = box(branches[0]), B = box(branches[1]);
+  const oppFrom = exitPoint(A, B), oppTo = exitPoint(B, A);
   const NS = 'http://www.w3.org/2000/svg';
   const svg = document.createElementNS(NS, 'svg');
   svg.setAttribute('class', 'sf-svg');
@@ -955,7 +967,7 @@ function drawSanfang(grid, branches) {
     svg.append(l);
   };
   seg(self, he1, 'sf-tri'); seg(he1, he2, 'sf-tri'); seg(he2, self, 'sf-tri');   // 三方（三合）
-  seg(self, opp, 'sf-opp-line');                                                  // 四正：本宮連對宮
+  seg(oppFrom, oppTo, 'sf-opp-line');                                             // 四正：本宮連對宮
   grid.append(svg);
 }
 
