@@ -69,7 +69,7 @@ def test_geju_rules():
         inside = all(p in ("命宮", "財帛宮", "官祿宮", "遷移宮") for p in pals)
         assert ("ziwei.geju.日月並明" in f) == (inside and all(x in "廟旺" for x in lv))
         assert ("ziwei.geju.日月反背" in f) == (inside and all(x == "陷" for x in lv))
-        seen |= {i for i in f if i.startswith("ziwei.geju.日月")}
+        seen |= {i for i in f if i in ("ziwei.geju.日月並明", "ziwei.geju.日月反背")}   # 日月夾命、日月照璧另由 geju.py 列
     assert seen == {"ziwei.geju.日月並明", "ziwei.geju.日月反背"}
 
 

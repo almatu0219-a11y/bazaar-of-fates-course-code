@@ -1,4 +1,4 @@
-"""紫微格局三層條件（使用者 2026-12-19 同意的計畫，第一組）：成格條件、加分條件、破格條件。
+"""紫微格局三層條件（使用者 2026-12-19 同意的計畫，第一組 17 個＋第二組 14 個）：成格條件、加分條件、破格條件。
 
 - 只列條件：成格條件符合才列出這個格局，再逐條寫加分條件、破格條件哪些有、哪些沒有；不判吉凶、不分上下格（使用者決定整個系統不判吉凶）。
 - 本站流派：亮度只論太陽、太陰（brightness.py）；其他星的廟旺利陷條件一律不用。四化只用生年四化（盤上的 p.hua）。
@@ -19,7 +19,10 @@ HOW = ("格局三層條件：成格條件符合才列出，另逐條列加分條
 # 本站自己判斷的格局名（x-iztro 同名的不再列）；文星暗拱各派口徑不一，常見說法就是昌曲夾命，併入昌曲夾命不另列
 COVERED = {"紫府同宮", "陽梁昌祿", "火貪", "鈴貪", "殺破狼", "七殺朝斗", "機月同梁", "文星朝命", "祿馬交馳", "祿合鴛鴦",
            "明祿暗祿", "坐貴向貴", "左右同宮", "府相朝垣", "府相之會", "三奇加會", "三奇嘉會", "昌曲夾命", "魁鉞夾命",
-           "左右夾命", "羊陀夾命", "劫空夾命", "文星暗拱"}
+           "左右夾命", "羊陀夾命", "劫空夾命", "文星暗拱",
+           # 第二組（2026-12-19）：名稱照 x-iztro 的寫法（日照雷門＝日出扶桑、機巨居卯＝巨機同臨、武貪同行＝武貪格）；後三個是本站自己加的
+           "君臣慶會", "輔弼拱主", "石中隱玉", "明珠出海", "巨日同宮", "機巨居卯", "武貪同行", "日照雷門", "月生滄海",
+           "日月照璧", "日月夾命", "雙祿朝垣", "羊刃入廟", "財祿夾馬"}
 JIA = [("文昌", "文曲", "昌曲夾命", True), ("天魁", "天鉞", "魁鉞夾命", True), ("左輔", "右弼", "左右夾命", True),
        ("擎羊", "陀羅", "羊陀夾命", False), ("地空", "地劫", "劫空夾命", False)]
 LUCKY = ("左輔", "右弼", "文昌", "文曲", "天魁", "天鉞", "祿存")
@@ -76,7 +79,7 @@ def _item(name, palace, required, bonus, breaking):
 
 
 def scan(c, **_) -> list[dict]:
-    """本命格局（第一組 17 個）：成格條件符合的才回傳 [{name, palace, required, bonus_hit, bonus_miss, break_hit, break_miss}]。"""
+    """本命格局（第一組 17 個＋第二組 14 個）：成格條件符合的才回傳 [{name, palace, required, bonus_hit, bonus_miss, break_hit, break_miss}]。"""
     g = _Chart(c)
     L, S4 = g.life, g.s4
     out: list[dict] = []
@@ -204,6 +207,111 @@ def scan(c, **_) -> list[dict]:
             else:
                 extra = "；命宮有生年化忌（羊陀夾忌）" if nm == "羊陀夾命" and g.hua_at(L, "化忌") else ""
                 out.append(_item(nm, "命宮", req + extra, [], []))
+
+    out += _group2(g)
+    return out
+
+
+def _group2(g: "_Chart") -> list[dict]:
+    """第二組 14 個（2026-12-19）。"""
+    L, S4 = g.life, g.s4
+    lp = g.pal[L]
+    out: list[dict] = []
+    sha_s4 = g.count(S4, SHA4)
+    lb, rb = (L - 1) % 12, (L + 1) % 12
+    jia = lambda a, b: (a in g.stars(lb) and b in g.stars(rb)) or (b in g.stars(lb) and a in g.stars(rb))   # noqa: E731
+    both = lambda a, b: g.any_in(S4, [a]) and g.any_in(S4, [b])   # noqa: E731
+    lv = lambda star: B.level(star, g.pal[g.where(star)].branch) if g.where(star) is not None else ""   # noqa: E731
+
+    # 君臣慶會／輔弼拱主：紫微坐命，左輔右弼會照或夾命
+    if "紫微" in lp.major:
+        if both("左輔", "右弼"):
+            out.append(_item("君臣慶會", "命宮", "紫微坐命，左輔、右弼都在命宮三方",
+                             [("命宮三方見文昌或文曲", g.any_in(S4, ["文昌", "文曲"])),
+                              ("命宮三方見天魁或天鉞", g.any_in(S4, ["天魁", "天鉞"])),
+                              ("紫微生年化權", g.star_hua("紫微") == "化權")],
+                             [("命宮三方地空、地劫兩顆都在", both("地空", "地劫"))]))
+        if both("左輔", "右弼") or jia("左輔", "右弼"):
+            out.append(_item("輔弼拱主", "命宮", "紫微坐命，左輔、右弼" + ("分在命宮前後夾命" if jia("左輔", "右弼") else "都在命宮三方"),
+                             [], [("命宮有地空或地劫", bool(g.has(L, KONGJIE)))]))
+
+    # 石中隱玉：巨門坐命子午
+    if "巨門" in lp.major and lp.branch in ("子", "午"):
+        out.append(_item("石中隱玉", "命宮", f"巨門坐命在{lp.branch}",
+                         [("巨門生年化祿或化權", g.star_hua("巨門") in ("化祿", "化權")), ("命宮三方見文昌", g.any_in(S4, ["文昌"]))],
+                         [("巨門生年化忌", g.star_hua("巨門") == "化忌"), ("命宮有四煞", bool(g.has(L, SHA4)))]))
+
+    # 明珠出海：命在未、沒有主星，太陽在卯、太陰在亥（三合拱照）；這種盤遷移宮一定是天同巨門，和使用者流派「遷移天同巨門、命宮空宮」是同一張盤
+    sun, moon = g.where("太陽"), g.where("太陰")
+    if lp.branch == "未" and not lp.major and sun is not None and moon is not None \
+            and g.pal[sun].branch == "卯" and g.pal[moon].branch == "亥":
+        out.append(_item("明珠出海", "命宮", "命宮在未、沒有主星，太陽在卯、太陰在亥，從三合宮照命（遷移宮是天同巨門）",
+                         [("命宮三方有生年化祿或化權（使用者流派的條件）", any(g.hua_at(b, "化祿") or g.hua_at(b, "化權") for b in S4)),
+                          ("命宮三方見文昌或文曲", g.any_in(S4, ["文昌", "文曲"])), ("命宮三方見左輔或右弼", g.any_in(S4, ["左輔", "右弼"]))],
+                         [("命宮三方四煞兩顆以上", sha_s4 >= 2), ("命宮有地空或地劫", bool(g.has(L, KONGJIE)))]))
+
+    # 巨日同宮：巨門、太陽同守命宮（只會在寅申）
+    if "巨門" in lp.major and "太陽" in lp.major:
+        out.append(_item("巨日同宮", "命宮", f"巨門、太陽同守命宮（{lp.branch}）",
+                         [("在寅", lp.branch == "寅"), ("巨門生年化祿或化權", g.star_hua("巨門") in ("化祿", "化權"))],
+                         [("巨門生年化忌", g.star_hua("巨門") == "化忌"), ("太陽生年化忌", g.star_hua("太陽") == "化忌")]))
+
+    # 機巨居卯（又稱巨機同臨）
+    if lp.branch == "卯" and "天機" in lp.major and "巨門" in lp.major:
+        out.append(_item("機巨居卯", "命宮", "天機、巨門同守命宮在卯",
+                         [("天機或巨門生年化祿或化權", g.star_hua("天機") in ("化祿", "化權") or g.star_hua("巨門") in ("化祿", "化權"))],
+                         [("天機或巨門生年化忌", "化忌" in (g.star_hua("天機"), g.star_hua("巨門"))), ("命宮有四煞", bool(g.has(L, SHA4)))]))
+
+    # 武貪同行：武曲、貪狼同宮在丑未，或分在辰戌對拱；其中一顆坐命
+    wq, tl = g.where("武曲"), g.where("貪狼")
+    if wq is not None and tl is not None and L in (wq, tl) and (
+            (wq == tl and g.pal[wq].branch in ("丑", "未")) or (tl == (wq + 6) % 12 and g.pal[wq].branch in ("辰", "戌"))):
+        how = f"武曲、貪狼同守命宮（{lp.branch}）" if wq == tl else f"{'武曲' if wq == L else '貪狼'}坐命在{lp.branch}，{'貪狼' if wq == L else '武曲'}在對宮"
+        out.append(_item("武貪同行", "命宮", how,
+                         [("命宮三方見火星或鈴星", g.any_in(S4, ["火星", "鈴星"])), ("武曲生年化祿", g.star_hua("武曲") == "化祿")],
+                         [("武曲那一宮有擎羊、陀羅、地空或地劫", bool(g.has(wq, ("擎羊", "陀羅") + KONGJIE)))]))
+
+    # 雙祿朝垣：命宮三方同時見生年化祿與祿存
+    lc = g.where("祿存")
+    hl = [b for b in g.hua_where("化祿") if b in S4]
+    if lc is not None and lc in S4 and hl:
+        out.append(_item("雙祿朝垣", "命宮", f"祿存在{g.name(lc)}、生年化祿在{g.name(hl[0])}，都在命宮三方",
+                         [], [("命宮有地空或地劫", bool(g.has(L, KONGJIE)))]))
+
+    # 日照雷門（又稱日出扶桑）：太陽在卯，落在命宮或官祿宮
+    if sun is not None and g.pal[sun].branch == "卯" and g.name(sun) in ("命宮", "官祿宮"):
+        out.append(_item("日照雷門", g.name(sun), f"太陽在卯，落在{g.name(sun)}",
+                         [("太陽生年化祿或化權", g.star_hua("太陽") in ("化祿", "化權"))],
+                         [("太陽生年化忌", g.star_hua("太陽") == "化忌")]))
+
+    # 月生滄海：太陰在子，落在命宮或田宅宮
+    if moon is not None and g.pal[moon].branch == "子" and g.name(moon) in ("命宮", "田宅宮"):
+        out.append(_item("月生滄海", g.name(moon), f"太陰在子，落在{g.name(moon)}",
+                         [("太陰生年化祿、化權或化科", g.star_hua("太陰") in ("化祿", "化權", "化科"))],
+                         [("太陰生年化忌", g.star_hua("太陰") == "化忌")]))
+
+    # 日月照璧：太陽、太陰同在田宅宮（丑未）
+    if sun is not None and sun == moon and g.name(sun) == "田宅宮":
+        out.append(_item("日月照璧", "田宅宮", f"太陽、太陰同在田宅宮（{g.pal[sun].branch}）",
+                         [], [("田宅宮有地空或地劫", bool(g.has(sun, KONGJIE)))]))
+
+    # 日月夾命
+    if jia("太陽", "太陰"):
+        out.append(_item("日月夾命", "命宮", f"太陽、太陰分在命宮前後的{g.name(lb)}、{g.name(rb)}",
+                         [("太陽、太陰都廟旺（本站亮度表）", lv("太陽") in B.BRIGHT and lv("太陰") in B.BRIGHT)],
+                         [("太陽或太陰落陷（本站亮度表）", lv("太陽") in B.DARK or lv("太陰") in B.DARK)]))
+
+    # 羊刃入廟：命在辰戌丑未、擎羊坐命，命宮另有吉星或生年祿權科
+    if lp.branch in ("辰", "戌", "丑", "未") and "擎羊" in g.stars(L) and (
+            g.has(L, LUCKY) or any(g.hua_at(L, h) for h in ("化祿", "化權", "化科"))):
+        good = g.has(L, LUCKY) + [f"{s}{h}" for h in ("化祿", "化權", "化科") for s in g.hua_at(L, h)]
+        out.append(_item("羊刃入廟", "命宮", f"擎羊坐命在{lp.branch}，命宮另有{'、'.join(good)}",
+                         [], [("命宮有生年化忌", bool(g.hua_at(L, "化忌")))]))
+
+    # 財祿夾馬：天馬坐命，武曲、祿存分在前後
+    if "天馬" in g.stars(L) and jia("武曲", "祿存"):
+        out.append(_item("財祿夾馬", "命宮", f"天馬坐命，武曲、祿存分在命宮前後的{g.name(lb)}、{g.name(rb)}",
+                         [], [("命宮有地空或地劫", bool(g.has(L, KONGJIE)))]))
     return out
 
 

@@ -66,7 +66,7 @@ def _fake_enrich(monkeypatch, patterns):
 # ---------------------------------------------------------------- 卡片格式
 def test_addon_card_format_and_sources():
     cards = _addon_cards()
-    assert len(cards) == 37                                       # 調候 3＋月令格局 11＋紫微格局 23
+    assert len(cards) == 51                                       # 調候 3＋月令格局 11＋紫微格局 37（第二組 14 張 2026-12-19）
     cards_dir = get_settings().cards_dir
     for cid, c in cards.items():
         prefix = cid.split(".")[0]
@@ -79,6 +79,8 @@ def test_addon_card_format_and_sources():
             assert "《窮通寶鑑》" in ref and "課程編寫" in ref
         elif prefix == "geju":
             assert "《子平真詮》" in ref and "課程編寫" in ref
+        elif "geju.py" in ref:                                     # 第二組（本站程式判斷）：本站編寫
+            assert "本站編寫" in ref and "未逐字核對原書" in ref and "課程" not in c.body, cid
         else:
             assert "x-iztro" in ref and "iztro-docs" in ref and "課程編寫" in ref
             if "《紫微斗數全書》" in c.body:                          # 書名只來自 x-iztro 知識包的註記，要標明沒核對原書
@@ -108,9 +110,13 @@ def test_bazi_pattern_and_tiaohou_values_all_have_cards():
 def test_zwgeju_cards_use_xiztro_names():
     by_id = {"zwgeju." + k.replace("_", ""): v for k, v in XIZTRO_PATTERNS.items()}
     zw = {k: c for k, c in _addon_cards().items() if k.startswith("zwgeju.")}
+    from fortune.ziwei.geju import COVERED
+    native = {"zwgeju.shuangluchaoyuan": "雙祿朝垣", "zwgeju.yangrenrumiao": "羊刃入廟", "zwgeju.cailujiama": "財祿夾馬"}  # x-iztro 沒有的，本站自己判斷
+    assert set(native.values()) <= COVERED
     for cid, c in zw.items():
-        assert cid in by_id, cid                                  # id = zwgeju. + x-iztro PatternKey 去底線
-        assert c.name == by_id[cid] and c.keywords == [by_id[cid]], cid   # keyword = x-iztro 回傳的 zh-TW 格局名
+        assert cid in by_id or cid in native, cid                 # id = zwgeju. + x-iztro PatternKey 去底線
+        name = by_id.get(cid) or native[cid]
+        assert c.name == name and c.keywords == [name], cid       # keyword = x-iztro 回傳的 zh-TW 格局名
     assert {p["name"] for p in MEI_PATTERNS} <= {c.name for c in zw.values()}
     try:                                                          # 裝得起 x-iztro 時，順便核對枚舉沒變
         from x_iztro import PatternKey
@@ -243,8 +249,8 @@ def test_citation_check_validates_addon_cards(monkeypatch, mei):
     _fake_enrich(monkeypatch, None)
     zw = cast("ziwei", mei, today=TODAY, with_alternatives=False)
     assert citation_check(_reading(zw, ["ziwei.geju.祿馬交馳"], ["zwgeju.lumajiaochi"]), zw)["ok"]
-    res = citation_check(_reading(zw, ["ziwei.geju.祿馬交馳"], ["zwgeju.junchenqinghui"]), zw)   # 君臣慶會還沒寫卡
-    assert not res["ok"] and {i["item"] for i in res["issues"]} == {"zwgeju.junchenqinghui"}
+    res = citation_check(_reading(zw, ["ziwei.geju.祿馬交馳"], ["zwgeju.jinyufujia"]), zw)   # 金輿扶駕還沒寫卡
+    assert not res["ok"] and {i["item"] for i in res["issues"]} == {"zwgeju.jinyufujia"}
     res = citation_check(_reading(zw, ["ziwei.geju.七殺朝斗"], ["zwgeju.qishachaodou"]), zw)   # 盤上沒有的格局，引用會被抓
     assert not res["ok"] and res["issues"][0]["rule"] == "引用的事實 id 不存在"
     assert run_checks(_reading(zw, ["ziwei.geju.祿馬交馳"], ["zwgeju.lumajiaochi"]), zw)["citation_check"]["ok"]

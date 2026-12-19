@@ -1,4 +1,4 @@
-"""紫微格局三層條件（2026-12-19，第一組 17 個）：fortune/ziwei/geju.py。用假盤測每一格的成格、加分、破格條件。"""
+"""紫微格局三層條件（2026-12-19，第一組 17 個＋第二組 14 個）：fortune/ziwei/geju.py。用假盤測每一格的成格、加分、破格條件。"""
 from types import SimpleNamespace as NS
 
 from fortune.ziwei import brightness as B
@@ -84,3 +84,61 @@ def test_web_covered_list_matches_backend():
     js = (Path(__file__).resolve().parent.parent / "web" / "render.js").read_text(encoding="utf-8")
     body = js[js.index("const GEJU_COVERED"):js.index("]);", js.index("const GEJU_COVERED"))]
     assert set(re.findall(r"'([^']+)'", body)) == G.COVERED
+
+
+# ---------------------------------------------------------------- 第二組（命寅：三方 寅午戌申；丑兄弟、卯父母、巳田宅、午官祿）
+def test_junchen_and_fubi():
+    g = got(fake("寅", {"寅": ["紫微"], "午": ["左輔", "地空"], "戌": ["右弼", "地劫", "文昌"]}, hua={"寅": {"紫微": "化權"}}))
+    assert {"命宮三方見文昌或文曲", "紫微生年化權"} <= set(g["君臣慶會"]["bonus_hit"])
+    assert g["君臣慶會"]["break_hit"] == ["命宮三方地空、地劫兩顆都在"] and "輔弼拱主" in g
+    g = got(fake("寅", {"寅": ["紫微"], "丑": ["左輔"], "卯": ["右弼"]}))
+    assert "君臣慶會" not in g and "夾命" in g["輔弼拱主"]["required"]
+    assert "輔弼拱主" not in got(fake("寅", {"寅": ["天機"], "午": ["左輔"], "戌": ["右弼"]}))
+
+
+def test_shizhong_and_ju_patterns():
+    g = got(fake("子", {"子": ["巨門", "擎羊"]}, hua={"子": {"巨門": "化忌"}}))
+    assert g["石中隱玉"]["break_hit"] == ["巨門生年化忌", "命宮有四煞"]
+    assert "石中隱玉" not in got(fake("辰", {"辰": ["巨門"]}))
+    g = got(fake("寅", {"寅": ["巨門", "太陽"]}))
+    assert "在寅" in g["巨日同宮"]["bonus_hit"]
+    assert "機巨居卯" in got(fake("卯", {"卯": ["天機", "巨門"]}))
+    assert "機巨居卯" not in got(fake("酉", {"酉": ["天機", "巨門"]}))
+
+
+def test_mingzhu_chuhai():
+    assert "明珠出海" in got(fake("未", {"卯": ["太陽"], "亥": ["太陰"]}))
+    assert "明珠出海" not in got(fake("未", {"未": ["天同"], "卯": ["太陽"], "亥": ["太陰"]}))   # 命宮有主星
+    assert "明珠出海" not in got(fake("未", {"丑": ["太陽", "太陰"]}))
+
+
+def test_wutan_tongxing():
+    g = got(fake("丑", {"丑": ["武曲", "貪狼", "陀羅"], "巳": ["火星"]}))
+    assert g["武貪同行"]["bonus_hit"] == ["命宮三方見火星或鈴星"] and g["武貪同行"]["break_hit"]
+    assert "武貪同行" in got(fake("辰", {"辰": ["貪狼"], "戌": ["武曲"]}))
+    assert "武貪同行" not in got(fake("寅", {"辰": ["貪狼"], "戌": ["武曲"]}))   # 都不在命宮
+
+
+def test_shuanglu_and_sun_moon():
+    assert "雙祿朝垣" in got(fake("寅", {"午": ["祿存"], "戌": ["武曲"]}, hua={"戌": {"武曲": "化祿"}}))
+    assert "雙祿朝垣" not in got(fake("寅", {"午": ["祿存"], "卯": ["武曲"]}, hua={"卯": {"武曲": "化祿"}}))
+    g = got(fake("卯", {"卯": ["太陽"]}, hua={"卯": {"太陽": "化忌"}}))
+    assert g["日照雷門"]["break_hit"] == ["太陽生年化忌"]
+    assert "日照雷門" not in got(fake("寅", {"卯": ["太陽"]}))      # 卯是父母宮
+    assert got(fake("子", {"子": ["太陰"]}))["月生滄海"]["palace"] == "命宮"
+    assert got(fake("寅", {"丑": ["太陽", "太陰"]})).get("日月照璧") is None     # 丑是兄弟宮
+    assert "日月照璧" in got(fake("戌", {"丑": ["太陽", "太陰"]}))           # 命戌：丑是田宅宮
+
+
+def test_riyue_jiaming():
+    g = got(fake("寅", {"丑": ["太陽"], "卯": ["太陰"]}))
+    x = g["日月夾命"]
+    assert ("太陽或太陰落陷（本站亮度表）" in x["break_hit"]) == (B.level("太陽", "丑") in B.DARK or B.level("太陰", "卯") in B.DARK)
+
+
+def test_yangren_and_cailu_jiama():
+    assert "羊刃入廟" in got(fake("辰", {"辰": ["擎羊", "文昌"]}))
+    assert "羊刃入廟" not in got(fake("辰", {"辰": ["擎羊"]}))           # 命宮沒有吉星
+    assert "羊刃入廟" not in got(fake("寅", {"寅": ["擎羊", "文昌"]}))
+    g = got(fake("寅", {"寅": ["天馬", "地劫"], "丑": ["武曲"], "卯": ["祿存"]}))
+    assert g["財祿夾馬"]["break_hit"] == ["命宮有地空或地劫"]

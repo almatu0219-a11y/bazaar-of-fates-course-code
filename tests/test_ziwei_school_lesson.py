@@ -862,7 +862,7 @@ def test_main_star_twelve_palaces_and_xiji():
 
 
 def test_double_star_combos_book():
-    """雙星組合讀書筆記（2026-12-16）：寫進主星卡、溫和改寫；明珠出海只當解讀方向，程式不判定。"""
+    """雙星組合讀書筆記（2026-12-16）：寫進主星卡、溫和改寫；明珠出海 2026-12-19 起由 geju.py 判定。"""
     from fortune.knowledge.store import load_cards
     cards = load_cards()
     for s, k in [("ziwei", "紫微貪狼最吸引他"), ("tianji", "天機天梁在兄弟宮"), ("jumen", "巨門太陽同宮只會在寅、申"),
@@ -871,7 +871,8 @@ def test_double_star_combos_book():
     body = "".join(c.body for c in cards.values())
     for bad in ("婚外情", "賣肝", "逆來順受", "打動方法"):
         assert bad not in body
-    assert not any("明珠出海" in c.name for c in cards.values())
+    assert "見明珠出海卡" in cards["star.tiantong"].body          # 2026-12-19 第二組起由 geju.py 判定（使用者同意的格局清單）
+    assert cards["zwgeju.mingzhuchuhai"].name == "明珠出海"
 
 
 def test_tuoluo_twelve_palaces_and_palace_basics():
