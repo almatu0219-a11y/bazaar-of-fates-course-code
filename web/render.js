@@ -649,15 +649,36 @@ function renderPalace(p, lifeBranch, chart, { compact = false } = {}) {
 }
 const LAIYIN_TITLE = '來因宮：宮干與生年天干相同的一宮（欽天四化／北派的說法；子、丑兩宮不取）';
 
-/** x-iztro 格局膠囊：名稱＋宮位；破格加刪除線 */
+// 本站自己判斷的格局（fortune/ziwei/geju.py 的 COVERED，tests 會比對）：x-iztro 同名的不再顯示
+const GEJU_COVERED = new Set(['紫府同宮', '陽梁昌祿', '火貪', '鈴貪', '殺破狼', '七殺朝斗', '機月同梁', '文星朝命', '祿馬交馳', '祿合鴛鴦',
+  '明祿暗祿', '坐貴向貴', '左右同宮', '府相朝垣', '府相之會', '三奇加會', '三奇嘉會', '昌曲夾命', '魁鉞夾命',
+  '左右夾命', '羊陀夾命', '劫空夾命', '文星暗拱']);
+/** x-iztro 格局膠囊（只列本站還沒自己判斷的）：名稱＋宮位；另有煞曜條件用虛線框 */
 function renderPatterns(enrich) {
   if (!nonEmpty(enrich) || !hasItems(enrich.patterns)) return null;
+  const pts = enrich.patterns.filter((pt) => pt && pt.name && !GEJU_COVERED.has(pt.name));
+  if (!pts.length) return null;
   return el('div', { class: 'patterns' },
     el('span', { class: 'lbl', text: '格局（x-iztro）', title: `${enrich.source || ''}\n只是星曜組合，不判成格與吉凶` }),
-    enrich.patterns.filter((pt) => pt && pt.name).map((pt) => el('span', {
+    pts.map((pt) => el('span', {
       class: `ptn${pt.broken ? ' broken' : ''}`,
       title: `組合星${hasItems(pt.stars) ? '：' + pt.stars.join('、') : '未列'}${pt.broken ? '；另有煞曜條件' : ''}`,
     }, pt.name, pt.palace && el('small', { text: pt.palace }))));
+}
+
+/** 格局三層條件膠囊（本站判斷，ziwei.geju.* 的「格局（三層條件）」）：名稱＋宮位；滑鼠停留看成格、加分、破格條件 */
+function renderGeju(chart) {
+  const fs = (chart.facts || []).filter((f) => /^ziwei\.geju\./.test(f.id) && f.label === '格局（三層條件）');
+  if (!fs.length) return null;
+  return el('div', { class: 'patterns geju-patterns' },
+    el('span', { class: 'lbl', text: '格局', title: '成格條件符合才列；滑鼠停在格局上看加分、破格條件有沒有出現。只列條件，不判吉凶、不分上下格' }),
+    fs.map((f) => {
+      const [head, req] = f.value.split('：成格條件符合——');
+      const m = head.match(/^(.*)（([^）]*)）$/) || [null, head, ''];
+      const brk = /出現（/.test(f.note || '');
+      return el('span', { class: `ptn${brk ? ' has-break' : ''}`, title: `成格條件：${req || ''}\n${(f.note || '').replace(/。/g, '\n')}` },
+        m[1], m[2] && el('small', { text: m[2] }), brk && el('small', { class: 'brk', text: '有破格條件' }));
+    }));
 }
 
 /** 格局掃描膠囊（位置條件，不判成格與吉凶）：本命 ziwei.pattern.*、今年忌夾 ziwei.jiaji.* */
@@ -921,6 +942,7 @@ function renderZiweiGrid(chart, { compact = false } = {}) {
       el('div', { class: 'hint fly-hint', text: (p.palaces || []).some((x) => x.fly) ? '點任一宮：標出它的三方四正（本宮、對宮、三合），並看它的宮干飛化（祿權科忌飛到哪、忌沖哪）' : '點任一宮：標出它的三方四正（本宮、對宮、三合）' }),
       flyLine,
       el('div', { class: 'ov-line', hidden: true }),
+      renderGeju(chart),
       renderPatterns(p.enrich),
       renderPosPatterns(chart),
     ));
@@ -1065,7 +1087,7 @@ function renderZiweiLegend() {
       item(null, '宮干、主星、吉星、煞星、大限四化、流年四化')),
     row('三合派', 'sanhe',
       item(el('sup', { class: 'bri good', text: '廟' }), '廟旺（星名右上小字）'),
-      item(tag('ptn', '祿馬交馳'), '格局（x-iztro）'),
+      item(tag('ptn', '祿馬交馳'), '格局（成格條件符合才列；虛線框＝有破格條件，滑鼠停留看三層條件）'),
       item(null, '大限→流年的流曜、歲前／將前')),
     row('飛星派', 'feixing',
       item(tag('laiyin-mark', '來因'), '來因宮：宮干＝生年天干'),

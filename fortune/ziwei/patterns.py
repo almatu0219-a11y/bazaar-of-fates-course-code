@@ -2,8 +2,9 @@
 
 - 只列「位置條件符合」，不判成格、上下格或吉凶（使用者：整個系統不判吉凶）。
 - 星位、四化照本站排盤（流派四化表）；日月亮度照本站日月亮度表（日月並明／反背已由 brightness.py 給，這裡不重複）。
-- 七類：夾宮（七組＋羊陀夾忌；忌夾另由 jiji 依年份算）、府相朝垣、日月（同宮、日麗中天、月朗天門）、煞星制化候選（同宮）、
-  三奇嘉會、馬頭帶箭／雄宿朝元、空亡破庫候選。條件照星序 v14 README 第 06、07 節（較窄的寫法）。
+- 夾宮（七組＋羊陀夾忌；忌夾另由 jiji 依年份算）、日月（同宮、日麗中天、月朗天門）、煞星制化候選（同宮）、
+  馬頭帶箭／雄宿朝元、空亡破庫候選。條件照星序 v14 README 第 06、07 節（較窄的寫法）。
+- 府相朝垣、三奇加會 2026-12-19 移到 geju.py，改列成格、加分、破格三層條件。
 """
 from __future__ import annotations
 
@@ -51,13 +52,8 @@ def scan(c, *, year_stem: str, variant: str = "standard") -> list[dict]:
             out.append({"id": f"jia.{p.name}", "name": "夾宮", "palace": p.name, "value": "、".join(got),
                         "note": f"前後兩鄰宮：{nm((b - 1) % 12)}（{pal[(b - 1) % 12].branch}）、{nm((b + 1) % 12)}（{pal[(b + 1) % 12].branch}）；同在一側、三合或對宮不算相夾"})
 
-    # 2. 府相朝垣：天府、天相分居命宮四正（第一層）；天府在官祿、天相在財帛（第二層，作者正文的方向）
-    fu, xiang = _where(pal, "天府"), _where(pal, "天相")
-    if fu is not None and xiang is not None and fu != xiang and fu in _sizheng(life) and xiang in _sizheng(life):
-        second = nm(fu) == "官祿宮" and nm(xiang) == "財帛宮"
-        out.append({"id": "fuxiang", "name": "府相朝垣" if second else "府相之會", "palace": "命宮",
-                    "value": f"天府在{nm(fu)}、天相在{nm(xiang)}，都在命宮三方四正" + ("；方向符合「府相朝垣」（府在官祿、相在財帛）" if second else ""),
-                    "note": "第一層：府相分居命宮四正即為會照；第二層「朝垣」要天府在官祿、天相在財帛。命無主星、命坐寅申等古注條件未列入"})
+    # 2. 府相朝垣：2026-12-19 移到 geju.py（三層條件）
+    fu = _where(pal, "天府")
 
     # 3. 日月（並明／反背另由亮度表事實給）
     sun, moon = _where(pal, "太陽"), _where(pal, "太陰")
@@ -78,12 +74,7 @@ def scan(c, *, year_stem: str, variant: str = "standard") -> list[dict]:
             out.append({"id": f"zhihua.{p.name}", "name": "煞星制化候選", "palace": p.name, "value": "；".join(pairs) + "（同宮）",
                         "note": "古籍明列的主星制煞配對，限同宮；廟旺、輔弼吉曜、年干等完整制化條件未列入，不代表已制化"})
 
-    # 5. 三奇嘉會：生年祿權科都在命宮三方四正（可同宮）
-    sheng = {h: next((b for b, p in enumerate(pal) if h in p.hua.values()), None) for h in ("化祿", "化權", "化科")}
-    if all(v is not None for v in sheng.values()) and all(v in _sizheng(life) for v in sheng.values()):
-        out.append({"id": "sanqi", "name": "三奇嘉會", "palace": "命宮",
-                    "value": "生年" + "、".join(f"{h}在{nm(v)}" for h, v in sheng.items()) + "，都在命宮三方四正",
-                    "note": "只用生年祿權科（祿存不能代替化祿，不混用飛化、大限、流年）；化忌落點、亮度等條件未列入"})
+    # 5. 三奇加會：2026-12-19 移到 geju.py（三層條件）
 
     # 6. 馬頭帶箭（命宮午＋擎羊同宮，兩支）／雄宿朝元（廉貞守命，兩說並列）
     opp = (life + 6) % 12

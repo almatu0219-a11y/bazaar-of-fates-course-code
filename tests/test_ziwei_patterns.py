@@ -6,6 +6,7 @@ from fortune.birth import BirthInput
 from fortune.chart import ziwei_chart
 from fortune.ziwei import engine as Z
 from fortune.ziwei import layers as LY
+from fortune.ziwei import geju as G
 from fortune.ziwei import patterns as P
 
 NAMES = ["命宮", "兄弟宮", "夫妻宮", "子女宮", "財帛宮", "疾厄宮", "遷移宮", "交友宮", "官祿宮", "田宅宮", "福德宮", "父母宮"]
@@ -47,11 +48,16 @@ def test_jiji_needs_both_sides():
     assert P.jiji(c, {"生年": "太陽"}) == []
 
 
+def gnames(c):
+    return {(x["name"], x["palace"]) for x in G.scan(c)}
+
+
 def test_fuxiang_two_layers():
-    # 命寅（宮名逆行）：財帛在戌、官祿在午
-    assert ("府相朝垣", "命宮") in names(fake("寅", {"午": ["天府"], "戌": ["天相"]}))
-    assert ("府相之會", "命宮") in names(fake("寅", {"戌": ["天府"], "午": ["天相"]}))
-    assert not any(n.startswith("府相") for n, _ in names(fake("寅", {"卯": ["天府"], "戌": ["天相"]})))
+    # 2026-12-19 移到 geju.py（三層條件）；命寅（宮名逆行）：財帛在戌、官祿在午
+    assert ("府相朝垣", "命宮") in gnames(fake("寅", {"午": ["天府"], "戌": ["天相"]}))
+    assert ("府相之會", "命宮") in gnames(fake("寅", {"戌": ["天府"], "午": ["天相"]}))
+    assert not any(n.startswith("府相") for n, _ in gnames(fake("寅", {"卯": ["天府"], "戌": ["天相"]})))
+    assert not any(n.startswith("府相") for n, _ in names(fake("寅", {"午": ["天府"], "戌": ["天相"]})))   # 位置掃描不再重複列
 
 
 def test_riyue():
@@ -69,10 +75,10 @@ def test_zhihua_same_palace_only():
 
 def test_sanqi_birth_sihua_in_sizheng():
     hua = {"寅": {"武曲": "化祿"}, "午": {"太陽": "化權"}, "戌": {"天同": "化科"}}
-    assert ("三奇嘉會", "命宮") in names(fake("寅", hua=hua))
+    assert ("三奇加會", "命宮") in gnames(fake("寅", hua=hua))     # 2026-12-19 移到 geju.py，名稱照知識卡
     hua["午"] = {}
     hua["卯"] = {"太陽": "化權"}
-    assert ("三奇嘉會", "命宮") not in names(fake("寅", hua=hua))
+    assert ("三奇加會", "命宮") not in gnames(fake("寅", hua=hua))
 
 
 def test_matou_and_xiongsu():

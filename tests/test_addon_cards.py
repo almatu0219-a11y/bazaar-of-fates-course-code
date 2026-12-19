@@ -158,60 +158,73 @@ def _standard_sihua_for_mei(monkeypatch, request):
     monkeypatch.setattr(S, "load_school", std)
 
 
+# 2026-12-19 起，有知識卡的 17 個格局改由本站自己判斷（fortune/ziwei/geju.py，label「格局（三層條件）」）；
+# x-iztro 只補本站還沒判斷的格局（label「格局（x-iztro）」），同名的不重複列。
+XI_ONLY = [{"name": "文貴文華", "palace": "命宮", "broken": False, "stars": ["文昌", "文曲"]},
+           {"name": "英星入廟", "palace": "命宮", "broken": True, "stars": ["破軍"]}]
+xi = lambda c: [f for f in c.facts if f.id.startswith("ziwei.geju.") and f.label == "格局（x-iztro）"]   # noqa: E731
+native = lambda c: [f for f in c.facts if f.id.startswith("ziwei.geju.") and f.label == "格局（三層條件）"]   # noqa: E731
+
+
 def test_ziwei_geju_follows_birth_year_sihua(monkeypatch, mei):
-    """站台預設庚干四化：庚年生（小美）不列格局；生年干不是庚的人照常列。"""
+    """站台預設庚干四化：庚年生（小美）不列 x-iztro 格局；生年干不是庚的人照常列。本站自己判斷的格局不受影響。"""
     import fortune.school as S
     monkeypatch.undo()
-    _fake_enrich(monkeypatch, MEI_PATTERNS)
+    _fake_enrich(monkeypatch, XI_ONLY)
     assert S.load_school("default").ziwei.sihua_variant == "tongke_xiangji"
-    assert not [f for f in cast("ziwei", mei, today=TODAY).facts if f.id.startswith("ziwei.geju.")]
+    c = cast("ziwei", mei, today=TODAY)
+    assert not xi(c) and native(c)
     other_year = BirthInput(birth_date="1991-06-15", birth_time="14:30", gender="female", longitude=121.5)   # 辛未年
-    assert [f for f in cast("ziwei", other_year, today=TODAY).facts if f.id.startswith("ziwei.geju.")]
+    assert xi(cast("ziwei", other_year, today=TODAY))
 
 
 def test_ziwei_geju_facts_from_xiztro(monkeypatch, mei):
-    _fake_enrich(monkeypatch, MEI_PATTERNS)
+    _fake_enrich(monkeypatch, MEI_PATTERNS + XI_ONLY)
     c = cast("ziwei", mei, today=TODAY)
-    f = c.fact("ziwei.geju.祿馬交馳")
-    assert f.group == "格局" and f.value == "祿馬交馳（子女宮）" and "祿存、天馬" in f.note and "x-iztro" in f.how
-    assert c.fact("ziwei.geju.文星朝命").value == "文星朝命（命宮，另有煞曜條件）" and "煞曜條件" in c.fact("ziwei.geju.文星朝命").note
-    assert "未判成格" in c.fact("ziwei.geju.文星朝命").note
-    assert c.fact("ziwei.geju.文星暗拱").value == "文星暗拱（命宮）"
-    assert "[ziwei.geju.祿馬交馳] 格局（x-iztro）：祿馬交馳（子女宮）" in c.facts_text()
+    f = c.fact("ziwei.geju.祿馬交馳")                              # 本站判斷，不是 x-iztro
+    assert f.group == "格局" and f.label == "格局（三層條件）" and f.value.startswith("祿馬交馳（子女宮）：成格條件符合")
+    assert "加分條件" in f.note and "不判吉凶" in f.note and "geju.py" in f.how
+    assert "ziwei.geju.文星暗拱" not in {x.id for x in c.facts}     # 併入昌曲夾命，不另列
+    assert c.fact("ziwei.geju.英星入廟").value == "英星入廟（命宮，另有煞曜條件）" and "未判成格" in c.fact("ziwei.geju.英星入廟").note
+    assert {x.id for x in xi(c)} == {"ziwei.geju.文貴文華", "ziwei.geju.英星入廟"}
+    assert "[ziwei.geju.文貴文華] 格局（x-iztro）：文貴文華（命宮）" in c.facts_text()
 
 
 def test_ziwei_no_geju_facts_without_xiztro_or_with_other_school(monkeypatch, mei):
-    _fake_enrich(monkeypatch, None)                               # 沒裝 x-iztro（或 DLL 被擋）
-    assert not [f for f in cast("ziwei", mei, today=TODAY).facts if f.id.startswith("ziwei.geju.")]
-    _fake_enrich(monkeypatch, MEI_PATTERNS)                       # 四化變體與 x-iztro 預設不同 → 不列，免得對不上
+    _fake_enrich(monkeypatch, None)                               # 沒裝 x-iztro（或 DLL 被擋）：本站格局照列
+    c = cast("ziwei", mei, today=TODAY)
+    assert not xi(c)
+    assert {x.id for x in native(c)} == {"ziwei.geju.紫府同宮", "ziwei.geju.文星朝命", "ziwei.geju.祿馬交馳"}
+    _fake_enrich(monkeypatch, XI_ONLY)                            # 四化變體與 x-iztro 預設不同 → x-iztro 不列，免得對不上
     other = resolve(overrides={"ziwei": {"sihua_variant": "tianfu_ke"}})
-    assert not [f for f in cast("ziwei", mei, today=TODAY, school=other).facts if f.id.startswith("ziwei.geju.")]
+    assert not xi(cast("ziwei", mei, today=TODAY, school=other))
 
 
 def test_ziwei_selects_geju_cards_without_squeezing_others(monkeypatch, mei):
     _fake_enrich(monkeypatch, None)
-    before = [x.id for x in select_cards(cast("ziwei", mei, today=TODAY, with_alternatives=False))]
-    _fake_enrich(monkeypatch, MEI_PATTERNS)
-    after = [x.id for x in select_cards(cast("ziwei", mei, today=TODAY, with_alternatives=False))]
-    assert set(after[:3]) == {"zwgeju.lumajiaochi", "zwgeju.wenxingchaoming", "zwgeju.wenxingangong"}
-    assert after[3:] == before                                    # 擴充包另加名額，原本 30 張一張不少
+    c = cast("ziwei", mei, today=TODAY, with_alternatives=False)
+    after = [x.id for x in select_cards(c)]
+    c.facts = [f for f in c.facts if not f.id.startswith("ziwei.geju.")]
+    before = [x.id for x in select_cards(c)]
+    assert set(after[:3]) == {"zwgeju.zifutonggong", "zwgeju.wenxingchaoming", "zwgeju.lumajiaochi"}
+    assert after[3:] == before                                    # 擴充包另加名額，原本的卡一張不少
     assert "gong.laiyin" in after
 
 
 def test_ziwei_offline_reading_cites_geju_and_passes_checks(monkeypatch, mei):
-    _fake_enrich(monkeypatch, MEI_PATTERNS)
+    _fake_enrich(monkeypatch, None)
     r, chart = make_reading("ziwei", mei, today=TODAY)
     ov = r.sections[0]
-    assert {"ziwei.geju.祿馬交馳", "ziwei.geju.文星朝命", "ziwei.geju.文星暗拱"} <= set(ov.evidence)
-    assert {"zwgeju.lumajiaochi", "zwgeju.wenxingchaoming", "zwgeju.wenxingangong"} <= set(ov.cards)
-    assert "文星朝命（另有煞曜條件）" in ov.text and "成格" not in ov.text.replace("不判成格", "")
-    assert r.checks["passed"], r.checks                           # 3/3
+    assert {"ziwei.geju.紫府同宮", "ziwei.geju.文星朝命", "ziwei.geju.祿馬交馳"} <= set(ov.evidence)
+    assert {"zwgeju.zifutonggong", "zwgeju.wenxingchaoming", "zwgeju.lumajiaochi"} <= set(ov.cards)
+    assert "紫府同宮（子女宮）" in ov.text and "不判吉凶與上下格" in ov.text
+    assert r.checks["passed"], r.checks
 
 
 def test_ziwei_pattern_without_card_still_reads_cleanly(monkeypatch, mei):
-    _fake_enrich(monkeypatch, [{"name": "君臣慶會", "palace": "命宮", "broken": False, "stars": ["紫微", "左輔", "右弼"]}])
+    _fake_enrich(monkeypatch, XI_ONLY[:1])
     r, chart = make_reading("ziwei", mei, today=TODAY)
-    assert "ziwei.geju.君臣慶會" in r.sections[0].evidence and not [c for c in r.sections[0].cards if c.startswith("zwgeju.")]
+    assert "ziwei.geju.文貴文華" in r.sections[0].evidence
     assert r.checks["passed"], r.checks
 
 
@@ -227,13 +240,11 @@ def test_citation_check_validates_addon_cards(monkeypatch, mei):
     bad = citation_check(_reading(bz, ["bazi.pattern"], ["geju.qishage"]), bz)
     assert not bad["ok"] and bad["issues"][0]["rule"] == "引用的知識卡不存在"
 
-    _fake_enrich(monkeypatch, MEI_PATTERNS)
+    _fake_enrich(monkeypatch, None)
     zw = cast("ziwei", mei, today=TODAY, with_alternatives=False)
     assert citation_check(_reading(zw, ["ziwei.geju.祿馬交馳"], ["zwgeju.lumajiaochi"]), zw)["ok"]
     res = citation_check(_reading(zw, ["ziwei.geju.祿馬交馳"], ["zwgeju.junchenqinghui"]), zw)   # 君臣慶會還沒寫卡
     assert not res["ok"] and {i["item"] for i in res["issues"]} == {"zwgeju.junchenqinghui"}
-    _fake_enrich(monkeypatch, None)
-    plain = cast("ziwei", mei, today=TODAY, with_alternatives=False)    # 沒有 x-iztro 就沒有這條事實，引用會被抓
-    res = citation_check(_reading(plain, ["ziwei.geju.祿馬交馳"], ["zwgeju.lumajiaochi"]), plain)
+    res = citation_check(_reading(zw, ["ziwei.geju.七殺朝斗"], ["zwgeju.qishachaodou"]), zw)   # 盤上沒有的格局，引用會被抓
     assert not res["ok"] and res["issues"][0]["rule"] == "引用的事實 id 不存在"
     assert run_checks(_reading(zw, ["ziwei.geju.祿馬交馳"], ["zwgeju.lumajiaochi"]), zw)["citation_check"]["ok"]
