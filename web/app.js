@@ -2769,6 +2769,9 @@ function openJournalDialog(type, prefill = {}) {
   const fromPrefill = basis.length > 0;
   const kind = ownerKind(owner.id);
   let judge = null, matterTouched = false;
+  // 程式判斷可能同時有好幾個請求在跑（填年月時帶依據、選類別或事項時重算）：只採用最後發出的那一個，
+  // 免得慢回來的舊請求把已經算好的判斷蓋成空的（2026-12-20 使用者回報大事紀回測沒存下來）
+  let judgeTok = 0;
   const judgeLine = el('p', { class: 'hint journal-judge' });
   const showJudge = () => { judgeLine.textContent = judge ? judgeText(judge) : ''; };
   const box = el('div', { class: 'journal-basis-box' });
@@ -2778,11 +2781,12 @@ function openJournalDialog(type, prefill = {}) {
     const ym = toYM(raw);
     if (!ym) return;
     status.textContent = `正在帶入 ${ym.slice(0, 4)} 年的依據…`;
+    const tok = ++judgeTok;
     try {
       const r = await fetchYearBasis(ym.slice(0, 4), when, form.elements.matter.value);
       const have = new Set(basis.map((b) => b.id));
       basis = replace ? r.items : basis.concat(r.items.filter((b) => !have.has(b.id)));
-      if (replace || r.judge) { judge = r.judge; showJudge(); }
+      if (tok === judgeTok && (replace || r.judge)) { judge = r.judge; showJudge(); }
       const extra = when ? (when.length > 7 ? '，以及那個月的流月、那一天的流日' : '，以及那個月的流月') : '';
       status.textContent = r.notes.join('；') || `已帶入 ${ym.slice(0, 4)} 年盤上的依據（流年、當時的大運／大限、紫微流年四化與健康提醒${extra}）。`;
     } catch (e) { status.textContent = explainError(e); }
@@ -2827,13 +2831,16 @@ function openJournalDialog(type, prefill = {}) {
   if (prefill.category) form.elements.category.value = prefill.category;
   /** 只重算程式判斷（換事項時；依據不動） */
   const rejudge = async () => {
+    const tok = ++judgeTok;
     const matter = form.elements.matter.value;
     const ym = toYM(isTrack ? (form.elements.period_from.value || thisMonth()) : form.elements.date.value);
     if (!matter || !ym) { judge = null; showJudge(); return; }
     const when = isTrack ? (form.elements.period_from.value ? ym : '') : eventWhen();
     if (when === null) return;
-    try { judge = await fetchJudge(readBirth($('#birth-form')), ym.slice(0, 4), when, matter); } catch (e) { judge = null; judgeLine.textContent = explainError(e); return; }
-    showJudge();
+    let j;
+    try { j = await fetchJudge(readBirth($('#birth-form')), ym.slice(0, 4), when, matter); } catch (e) { if (tok === judgeTok) { judge = null; judgeLine.textContent = explainError(e); } return; }
+    if (tok !== judgeTok) return;                   // 期間又改了事項或年月，以後來的請求為準
+    judge = j; showJudge();
   };
   form.elements.category.addEventListener('change', () => {
     if (matterTouched) return;
@@ -2858,7 +2865,7 @@ function openJournalDialog(type, prefill = {}) {
     form.elements.period_from.value = from.slice(0, 7); form.elements.period_to.value = (to || from).slice(0, 7);
   }
   if (isTrack) form.elements.period_from.addEventListener('change', () => { const to = form.elements.period_to; if (!to.value || to.value < form.elements.period_from.value) to.value = form.elements.period_from.value; });
-  form.addEventListener('submit', (ev) => {
+  form.addEventListener('submit', async (ev) => {
     ev.preventDefault();
     const fd = new FormData(form);
     const bad = (name, label) => { status.textContent = `「${label}」看不懂，請寫成像 2020-10 這樣的年月。`; form.elements[name].focus(); };
@@ -2876,6 +2883,12 @@ function openJournalDialog(type, prefill = {}) {
       if (date === '') { bad('date', '發生年月'); return; }
       if (date === null) { status.textContent = '「日」不對：這個月沒有這一天。'; form.elements.day.focus(); return; }
       if (!fd.get('nature')) { status.textContent = '請選「性質」（好事、壓力事件或兩者都有）。'; form.elements.nature.focus(); return; }
+    }
+    if (fd.get('matter') && !judge) {                // 選了事項、判斷還沒算好（還在算或沒算到）：存之前先算，算不出來照樣存，之後可以在卡片上補算
+      const btn = form.querySelector('button[type="submit"]');
+      btn.disabled = true; status.textContent = '正在算程式當時的判斷…';
+      await rejudge();
+      btn.disabled = false;
     }
     const entry = cleanEntry({ profile_id: owner.id, profile: owner.name, type, created_at: new Date().toISOString(), source: prefill.source || '手動',
       date, title: fd.get('title'), conclusion: fd.get('conclusion') || '', category: fd.get('category') || '',
@@ -2937,11 +2950,27 @@ function journalEntryCard(e) {
   mSel.value = entryMatter(e);
   const nSel = !isTrack && el('select', { title: '性質' }, el('option', { value: '', text: '（選性質）' }), JOURNAL_NATURES.map((n) => el('option', { value: n, text: n })));
   if (nSel) nSel.value = e.nature;
+  // 選了事項或性質就先存（2026-12-20：原本要按「補算程式判斷」才會存，只選不按會以為存了）
+  const keepPick = () => {
+    const list = loadJournal();
+    const i = list.findIndex((x) => x.id === e.id);
+    if (i < 0) return;
+    list[i] = { ...list[i], matter: mSel.value, ...(nSel ? { nature: nSel.value } : {}) };
+    saveJournal(list);
+  };
+  mSel.addEventListener('change', keepPick);
+  if (nSel) nSel.addEventListener('change', keepPick);
   const judgeNow = async (btn) => {
     if (!mSel.value) { notice('請先選事項。', 'error'); return; }
     if (nSel && !nSel.value) { notice('大事紀請也選性質（好事、壓力事件或兩者都有）。', 'error'); return; }
     btn.disabled = true;
-    try { if (await rejudgeEntry(e.id, mSel.value, nSel ? nSel.value : undefined)) { renderJournal(); notice('已補算程式當時的判斷。', 'ok'); } }
+    try {
+      if (await rejudgeEntry(e.id, mSel.value, nSel ? nSel.value : undefined)) {
+        const got = (loadJournal().find((x) => x.id === e.id) || {}).judge;
+        renderJournal();
+        notice(got ? '已補算程式當時的判斷。' : '事項和性質已存，但算不出程式判斷（紫微需要出生時辰，請確認這個人有填時辰）。', got ? 'ok' : 'error');
+      }
+    }
     catch (err) { notice(explainError(err), 'error'); btn.disabled = false; }
   };
   return el('div', { class: `card journal-entry ${e.type}${overdue(e) ? ' overdue' : ''}` },
