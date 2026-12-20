@@ -187,3 +187,11 @@ def test_check_catches_geju(mei_zw, text, want):
 ])
 def test_check_allows_geju(mei_zw, text):
     assert not [r for r in rules(text, mei_zw) if "格局" in r], rules(text, mei_zw)
+
+
+def test_zizhan_board_hides_geju_rows():
+    """紫占的占盤不列格局（2026-12-20 使用者決定）：三列格局膠囊都要看 payload.zizhan。"""
+    from pathlib import Path
+    js = (Path(__file__).resolve().parent.parent / "web" / "render.js").read_text(encoding="utf-8")
+    for fn in ("renderGeju(chart)", "renderPatterns(p.enrich)", "renderPosPatterns(chart)"):
+        assert f"!p.zizhan && {fn}" in js, fn

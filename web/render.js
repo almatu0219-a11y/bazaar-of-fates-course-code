@@ -944,9 +944,10 @@ function renderZiweiGrid(chart, { compact = false } = {}) {
       el('div', { class: 'hint fly-hint', text: (p.palaces || []).some((x) => x.fly) ? '點任一宮：標出它的三方四正（本宮、對宮、三合），並看它的宮干飛化（祿權科忌飛到哪、忌沖哪）' : '點任一宮：標出它的三方四正（本宮、對宮、三合）' }),
       flyLine,
       el('div', { class: 'ov-line', hidden: true }),
-      renderGeju(chart),
-      renderPatterns(p.enrich),
-      renderPosPatterns(chart),
+      // 紫占的占盤不列格局（2026-12-20 使用者決定）：占盤只看這件事的宮位，格局是論本命的
+      !p.zizhan && renderGeju(chart),
+      !p.zizhan && renderPatterns(p.enrich),
+      !p.zizhan && renderPosPatterns(chart),
     ));
   bindFly(grid, p.palaces || [], flyLine);
   return el('div', { class: 'ziwei-wrap' }, grid);
