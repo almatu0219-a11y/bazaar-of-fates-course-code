@@ -268,6 +268,57 @@ def _brightness_issues(s, raw: str, sent: str, chart: ChartData) -> list[dict[st
     return out
 
 
+# 格局查核（2026-12-20 使用者要求）：AI 說了盤上沒有的格局、或拿格局論吉凶上下格，都列出來
+_GEJU_ALIAS = {"巨機同臨": "機巨居卯", "機巨同臨": "機巨居卯", "日出扶桑": "日照雷門", "武貪格": "武貪同行", "日月照壁": "日月照璧",
+               "三奇嘉會": "三奇加會"}
+_GEJU_SKIP = re.compile(r"知識卡|所謂|傳統上|常見組合|指的是|也就是|若|如果|假如|要是|大限|流年|流月|流日|小限"
+                        r"|相近|類似|近親|不同|區別|比照|同屬|另一種|一起討論|相比|不一樣|相同|的一種|變形|一型|裡的|古籍|構成")   # 解釋、比較、運限句不算宣稱本命有
+_GEJU_NEG_BEFORE = r"(沒有|沒|未|不是|不算|並非|非|無|不成)[^。，,；]{0,6}"
+_GEJU_NEG_AFTER = r"[^。，,；]{0,6}(不成立|沒有成|沒成|未成|不算|不是|不成)"
+_GEJU_JUDGE = re.compile(r"上格|中格|下格|貴格|賤格|富貴命|大富大貴|好命|壞命|吉格|凶格|格局(很|極|非常|相當)?(高|低|好|差)"
+                         r"|破格[^。；]{0,12}(不好|變差|變壞|沒用|失效|作廢|大凶|很凶|變凶|可惜)|格局[^。；]{0,4}(沒用|失效|作廢)|成格[^。；]{0,12}(大吉|富貴|必定|一定會)")
+_GEJU_NAMES: list[str] = []
+
+
+def _geju_names() -> list[str]:
+    """本站自己判斷的格局（geju.COVERED）＋所有紫微格局知識卡的名稱＋別名；長的先比，免得短名吃掉長名。
+    日月並明／反背另由亮度查核負責。"""
+    if not _GEJU_NAMES:
+        from fortune.ziwei.geju import COVERED
+        names = set(COVERED) | {c.name for c in load_cards().values() if c.id.startswith("zwgeju.")} | set(_GEJU_ALIAS)
+        _GEJU_NAMES.extend(sorted(names - {"日月並明", "日月反背"}, key=len, reverse=True))
+    return _GEJU_NAMES
+
+
+def _geju_issues(s, raw: str, sent: str, chart: ChartData) -> list[dict[str, Any]]:
+    ids = [f.id for f in chart.facts if f.id.startswith("ziwei.geju.")]
+    on_chart = lambda n: any(i == f"ziwei.geju.{n}" or i.startswith(f"ziwei.geju.{n}.") for i in ids)   # noqa: E731
+    out, named, rest = [], [], sent
+    for n in _geju_names():
+        if n in rest:
+            named.append(n)
+            rest = rest.replace(n, "＿")              # 長名比過的部分不再給短名比
+    if not _GEJU_SKIP.search(sent):
+        for n in named:
+            real = _GEJU_ALIAS.get(n, n)
+            if on_chart(real):
+                continue
+            if re.search(_GEJU_NEG_BEFORE + re.escape(n), sent) or re.search(re.escape(n) + _GEJU_NEG_AFTER, sent):
+                continue
+            if re.search(r"(叫|稱|稱為|俗稱)[「『]?" + re.escape(n), sent) or re.search(r"[「／]" + re.escape(n) + r"[」／]", sent) and "：" in sent:
+                continue                              # 定義句「…叫○○」、卡片式「「○○」：…」
+            out.append({"section": s.key, "sentence": raw.strip(),
+                        "rule": f"盤上沒有「{n}」" + (f"（本站叫「{real}」）" if real != n else "") + "格局"})
+    if named or re.search(r"格局|成格|破格", sent):
+        for m in _GEJU_JUDGE.finditer(sent):
+            if re.search(r"(不|非|沒|無|未|別)[^。，,；]{0,6}$", sent[:m.start()]):
+                continue                              # 「不分上下格」「不代表好命」
+            out.append({"section": s.key, "sentence": raw.strip(),
+                        "rule": f"格局只列條件，不判吉凶、不分上下格（寫到「{m.group(0)}」）"})
+            break
+    return out
+
+
 def chart_check(reading: "Reading", chart: ChartData) -> dict[str, Any]:
     v = _vocab_in_chart(chart)
     issues = []
@@ -321,6 +372,7 @@ def chart_check(reading: "Reading", chart: ChartData) -> dict[str, Any]:
                         issues.append({"section": s.key, "sentence": raw.strip(), "rule": f"「{m.group(0)}」不在生年、流年四化或自化裡"})
                 issues += _element_issues(s, raw, sent)
                 issues += _brightness_issues(s, raw, sent, chart)
+                issues += _geju_issues(s, raw, sent, chart)
                 issues += _fly_issues(s, raw, sent, v)
                 for m in re.finditer(r"([一-鿿]{2})自化([祿權科忌])", sent):   # 「巨門自化忌」：要真的是那顆星的離心自化
                     if m.group(1) in STARS and f"{m.group(1)}化{m.group(2)}" not in v["self_hua"]:

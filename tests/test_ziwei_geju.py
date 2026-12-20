@@ -142,3 +142,46 @@ def test_yangren_and_cailu_jiama():
     assert "羊刃入廟" not in got(fake("寅", {"寅": ["擎羊", "文昌"]}))
     g = got(fake("寅", {"寅": ["天馬", "地劫"], "丑": ["武曲"], "卯": ["祿存"]}))
     assert g["財祿夾馬"]["break_hit"] == ["命宮有地空或地劫"]
+
+
+# ---------------------------------------------------------------- AI 查核（2026-12-20）：盤上沒有的格局、拿格局論吉凶
+import pytest  # noqa: E402
+
+from fortune.birth import BirthInput  # noqa: E402
+from fortune.chart import cast  # noqa: E402
+from fortune.reading.checks import chat_check  # noqa: E402
+
+
+@pytest.fixture(scope="module")
+def mei_zw():
+    from datetime import date
+    c = cast("ziwei", BirthInput(birth_date="1990-06-15", birth_time="14:30", gender="female", place="台北", longitude=121.5),
+             today=date(2026, 10, 8), with_alternatives=False)
+    assert {"ziwei.geju.紫府同宮", "ziwei.geju.祿馬交馳"} <= {f.id for f in c.facts}
+    return c
+
+
+def rules(text, c):
+    return [i["rule"] for i in chat_check(text, {"ziwei": c})["chart_check"]["issues"]]
+
+
+@pytest.mark.parametrize("text, want", [
+    ("你的命盤有君臣慶會，身邊常有人幫忙。", "盤上沒有「君臣慶會」格局"),
+    ("這是巨機同臨的組合，腦筋動得快。", "盤上沒有「巨機同臨」（本站叫「機巨居卯」）格局"),
+    ("紫府同宮是上格，一生富貴。", "格局只列條件，不判吉凶、不分上下格（寫到「上格」）"),
+    ("你的格局很高，天生好命。", "格局只列條件，不判吉凶、不分上下格（寫到「格局很高」）"),
+    ("祿馬交馳出現破格條件，所以這個格局沒用了。", "格局只列條件，不判吉凶、不分上下格（寫到「破格條件，所以這個格局沒用」）"),
+])
+def test_check_catches_geju(mei_zw, text, want):
+    assert want in rules(text, mei_zw)
+
+
+@pytest.mark.parametrize("text", [
+    "紫府同宮讓你做事有架構，祿馬交馳代表在變動中找機會。",
+    "你沒有君臣慶會，但身邊仍有朋友支持。",
+    "所謂君臣慶會，是指紫微坐命、左右會照。",
+    "格局只列條件，不分上下格，也不代表好命或壞命。",
+    "這個大限走到殺破狼的位置，變動會比較多。",
+])
+def test_check_allows_geju(mei_zw, text):
+    assert not [r for r in rules(text, mei_zw) if "格局" in r], rules(text, mei_zw)
