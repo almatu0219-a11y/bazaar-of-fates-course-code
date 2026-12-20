@@ -85,10 +85,10 @@ def scan(c, **_) -> list[dict]:
     out: list[dict] = []
     sha_s4 = g.count(S4, SHA4)
 
-    # 紫府同宮（只會在寅申）
+    # 紫府同宮（只會在寅申）：要同守命宮（2026-12-20 使用者決定，和古書、x-iztro 一致）
     zw = g.where("紫微")
-    if zw is not None and "天府" in g.stars(zw):
-        out.append(_item("紫府同宮", g.name(zw), f"紫微、天府同在{g.pal[zw].branch}宮（{g.name(zw)}）",
+    if zw == L and "天府" in g.stars(zw):
+        out.append(_item("紫府同宮", "命宮", f"紫微、天府同守命宮（{g.pal[zw].branch}）",
                          [("命宮三方見左輔、右弼", g.any_in(S4, ["左輔"]) and g.any_in(S4, ["右弼"])),
                           ("命宮三方見文昌或文曲", g.any_in(S4, ["文昌", "文曲"]))],
                          [("同宮有地空或地劫", bool(g.has(zw, KONGJIE))), ("同宮有兩顆以上四煞", len(g.has(zw, SHA4)) >= 2)]))
@@ -101,13 +101,13 @@ def scan(c, **_) -> list[dict]:
                          [("太陽廟旺（本站亮度表）", lv in B.BRIGHT), ("命宮三方有生年化科", any(g.hua_at(b, "化科") for b in S4))],
                          [("太陽落陷（本站亮度表）", lv in B.DARK), ("命宮三方四煞兩顆以上", sha_s4 >= 2)]))
 
-    # 火貪、鈴貪
+    # 火貪、鈴貪：貪狼坐命（2026-12-20 使用者決定，和古書、x-iztro 一致；空宮不借星），火星或鈴星在貪狼的三方四正
     tl = g.where("貪狼")
-    if tl is not None and tl in S4:
+    if tl == L:
         for fire, nm in (("火星", "火貪"), ("鈴星", "鈴貪")):
             fb = g.where(fire)
             if fb is not None and fb in g.sizheng(tl):
-                out.append(_item(nm, g.name(tl), f"貪狼在{g.name(tl)}（命宮三方），{fire}{'同宮' if fb == tl else '在' + g.name(fb) + '會照貪狼'}",
+                out.append(_item(nm, "命宮", f"貪狼坐命，{fire}{'同宮' if fb == tl else '在' + g.name(fb) + '會照'}",
                                  [("貪狼化祿或化權", g.star_hua("貪狼") in ("化祿", "化權"))],
                                  [("貪狼宮有擎羊或陀羅", bool(g.has(tl, ("擎羊", "陀羅")))), ("貪狼宮有地空或地劫", bool(g.has(tl, KONGJIE)))]))
 
@@ -148,12 +148,14 @@ def scan(c, **_) -> list[dict]:
                          [("落在命宮、遷移宮或財帛宮", g.name(ma) in ("命宮", "遷移宮", "財帛宮"))],
                          [("同宮有地空或地劫", bool(g.has(ma, KONGJIE)))]))
 
-    # 祿合鴛鴦：化祿與祿存同宮或對拱
+    # 祿合鴛鴦：化祿與祿存同守命宮，或一在命宮、一在遷移宮對拱（2026-12-20 使用者決定只看命宮）
     lc = g.where("祿存")
+    ming_qian = (L, (L + 6) % 12)
     for hb in g.hua_where("化祿"):
-        if lc is not None and lc in (hb, (hb + 6) % 12):
-            out.append(_item("祿合鴛鴦", g.name(hb), f"{'、'.join(g.hua_at(hb, '化祿'))}化祿在{g.name(hb)}，祿存{'同宮' if lc == hb else '在對宮' + g.name(lc)}",
-                             [("落在命宮、財帛宮或官祿宮", g.name(hb) in ("命宮", "財帛宮", "官祿宮") or g.name(lc) in ("命宮", "財帛宮", "官祿宮"))],
+        if lc is not None and hb in ming_qian and lc in ming_qian and L in (hb, lc):
+            out.append(_item("祿合鴛鴦", "命宮", f"{'、'.join(g.hua_at(hb, '化祿'))}化祿在{g.name(hb)}，祿存{'同宮' if lc == hb else '在' + g.name(lc)}"
+                             + ("" if lc == hb else "（命宮、遷移宮對拱）"),
+                             [("化祿、祿存同守命宮", hb == lc == L)],
                              [("化祿那一宮有地空或地劫", bool(g.has(hb, KONGJIE))), ("化祿那一宮有生年化忌", bool(g.hua_at(hb, "化忌")))]))
 
     # 明祿暗祿：命宮有化祿（或祿存），暗合宮（六合位）有祿存（或化祿）

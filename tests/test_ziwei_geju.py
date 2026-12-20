@@ -13,6 +13,7 @@ def got(c):
 def test_zifu_and_kongjie_breaking():
     x = got(fake("寅", {"寅": ["紫微", "天府", "地空"], "午": ["左輔"], "戌": ["右弼"]}))["紫府同宮"]
     assert x["palace"] == "命宮" and "命宮三方見左輔、右弼" in x["bonus_hit"] and "同宮有地空或地劫" in x["break_hit"]
+    assert "紫府同宮" not in got(fake("午", {"寅": ["紫微", "天府"]}))       # 不在命宮不列（2026-12-20 改）
 
 
 def test_yangliang_changlu_needs_all_four():
@@ -25,11 +26,11 @@ def test_yangliang_changlu_needs_all_four():
 
 
 def test_huotan_lingtan():
-    g = got(fake("寅", {"午": ["貪狼"], "戌": ["火星"], "子": ["鈴星"]}, hua={"午": {"貪狼": "化祿"}}))
-    assert g["火貪"]["palace"] == "官祿宮" and g["火貪"]["bonus_hit"] == ["貪狼化祿或化權"]
+    g = got(fake("寅", {"寅": ["貪狼"], "戌": ["火星"], "申": ["鈴星"]}, hua={"寅": {"貪狼": "化祿"}}))
+    assert g["火貪"]["palace"] == "命宮" and g["火貪"]["bonus_hit"] == ["貪狼化祿或化權"]
     assert "鈴貪" in g                                             # 鈴星在貪狼對宮也算會照
-    assert "火貪" not in got(fake("寅", {"午": ["貪狼"], "卯": ["火星"]}))   # 不在貪狼三方
-    assert "火貪" not in got(fake("寅", {"卯": ["貪狼", "火星"]}))           # 貪狼不在命宮三方
+    assert "火貪" not in got(fake("寅", {"寅": ["貪狼"], "卯": ["火星"]}))   # 不在貪狼三方
+    assert "火貪" not in got(fake("寅", {"午": ["貪狼"], "戌": ["火星"]}))   # 貪狼在命宮三方但沒坐命（2026-12-20 改）
 
 
 def test_shapolang_and_qisha_chaodou():
@@ -47,8 +48,9 @@ def test_jiyue_tongliang_and_wenxing():
 def test_lu_patterns():
     g = got(fake("寅", {"申": ["天馬", "祿存"]}))
     assert g["祿馬交馳"]["palace"] == "遷移宮" and g["祿馬交馳"]["bonus_hit"]
-    g = got(fake("寅", {"午": ["祿存"], "子": ["武曲"]}, hua={"子": {"武曲": "化祿"}}))
-    assert "祿合鴛鴦" in g                                         # 化祿與祿存對拱
+    g = got(fake("寅", {"申": ["祿存"], "寅": ["武曲"]}, hua={"寅": {"武曲": "化祿"}}))
+    assert "祿合鴛鴦" in g                                         # 化祿在命宮、祿存在遷移宮對拱
+    assert "祿合鴛鴦" not in got(fake("寅", {"午": ["祿存"], "子": ["武曲"]}, hua={"子": {"武曲": "化祿"}}))   # 不在命遷（2026-12-20 改）
     g = got(fake("寅", {"寅": ["武曲"], "亥": ["祿存"]}, hua={"寅": {"武曲": "化祿"}}))
     assert "明祿暗祿" in g                                         # 寅的暗合宮是亥
     assert "明祿暗祿" not in got(fake("寅", {"寅": ["武曲"], "子": ["祿存"]}, hua={"寅": {"武曲": "化祿"}}))
@@ -157,7 +159,7 @@ def mei_zw():
     from datetime import date
     c = cast("ziwei", BirthInput(birth_date="1990-06-15", birth_time="14:30", gender="female", place="台北", longitude=121.5),
              today=date(2026, 10, 8), with_alternatives=False)
-    assert {"ziwei.geju.紫府同宮", "ziwei.geju.祿馬交馳"} <= {f.id for f in c.facts}
+    assert {"ziwei.geju.文星朝命", "ziwei.geju.祿馬交馳"} <= {f.id for f in c.facts}
     return c
 
 
@@ -168,7 +170,7 @@ def rules(text, c):
 @pytest.mark.parametrize("text, want", [
     ("你的命盤有君臣慶會，身邊常有人幫忙。", "盤上沒有「君臣慶會」格局"),
     ("這是巨機同臨的組合，腦筋動得快。", "盤上沒有「巨機同臨」（本站叫「機巨居卯」）格局"),
-    ("紫府同宮是上格，一生富貴。", "格局只列條件，不判吉凶、不分上下格（寫到「上格」）"),
+    ("祿馬交馳是上格，一生富貴。", "格局只列條件，不判吉凶、不分上下格（寫到「上格」）"),
     ("你的格局很高，天生好命。", "格局只列條件，不判吉凶、不分上下格（寫到「格局很高」）"),
     ("祿馬交馳出現破格條件，所以這個格局沒用了。", "格局只列條件，不判吉凶、不分上下格（寫到「破格條件，所以這個格局沒用」）"),
 ])
@@ -177,7 +179,7 @@ def test_check_catches_geju(mei_zw, text, want):
 
 
 @pytest.mark.parametrize("text", [
-    "紫府同宮讓你做事有架構，祿馬交馳代表在變動中找機會。",
+    "文星朝命讓你重視表達，祿馬交馳代表在變動中找機會。",
     "你沒有君臣慶會，但身邊仍有朋友支持。",
     "所謂君臣慶會，是指紫微坐命、左右會照。",
     "格局只列條件，不分上下格，也不代表好命或壞命。",

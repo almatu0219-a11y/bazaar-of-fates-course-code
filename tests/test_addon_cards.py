@@ -200,7 +200,7 @@ def test_ziwei_no_geju_facts_without_xiztro_or_with_other_school(monkeypatch, me
     _fake_enrich(monkeypatch, None)                               # 沒裝 x-iztro（或 DLL 被擋）：本站格局照列
     c = cast("ziwei", mei, today=TODAY)
     assert not xi(c)
-    assert {x.id for x in native(c)} == {"ziwei.geju.紫府同宮", "ziwei.geju.文星朝命", "ziwei.geju.祿馬交馳"}
+    assert {x.id for x in native(c)} == {"ziwei.geju.文星朝命", "ziwei.geju.祿馬交馳"}   # 紫府在子女宮，2026-12-20 起只在命宮列
     _fake_enrich(monkeypatch, XI_ONLY)                            # 四化變體與 x-iztro 預設不同 → x-iztro 不列，免得對不上
     other = resolve(overrides={"ziwei": {"sihua_variant": "tianfu_ke"}})
     assert not xi(cast("ziwei", mei, today=TODAY, school=other))
@@ -212,8 +212,8 @@ def test_ziwei_selects_geju_cards_without_squeezing_others(monkeypatch, mei):
     after = [x.id for x in select_cards(c)]
     c.facts = [f for f in c.facts if not f.id.startswith("ziwei.geju.")]
     before = [x.id for x in select_cards(c)]
-    assert set(after[:3]) == {"zwgeju.zifutonggong", "zwgeju.wenxingchaoming", "zwgeju.lumajiaochi"}
-    assert after[3:] == before                                    # 擴充包另加名額，原本的卡一張不少
+    assert set(after[:2]) == {"zwgeju.wenxingchaoming", "zwgeju.lumajiaochi"}
+    assert after[2:] == before                                    # 擴充包另加名額，原本的卡一張不少
     assert "gong.laiyin" in after
 
 
@@ -221,9 +221,9 @@ def test_ziwei_offline_reading_cites_geju_and_passes_checks(monkeypatch, mei):
     _fake_enrich(monkeypatch, None)
     r, chart = make_reading("ziwei", mei, today=TODAY)
     ov = r.sections[0]
-    assert {"ziwei.geju.紫府同宮", "ziwei.geju.文星朝命", "ziwei.geju.祿馬交馳"} <= set(ov.evidence)
-    assert {"zwgeju.zifutonggong", "zwgeju.wenxingchaoming", "zwgeju.lumajiaochi"} <= set(ov.cards)
-    assert "紫府同宮（子女宮）" in ov.text and "不判吉凶與上下格" in ov.text
+    assert {"ziwei.geju.文星朝命", "ziwei.geju.祿馬交馳"} <= set(ov.evidence)
+    assert {"zwgeju.wenxingchaoming", "zwgeju.lumajiaochi"} <= set(ov.cards)
+    assert "祿馬交馳（子女宮）" in ov.text and "不判吉凶與上下格" in ov.text
     assert r.checks["passed"], r.checks
 
 
