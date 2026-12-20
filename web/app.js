@@ -2923,6 +2923,81 @@ async function rejudgeEntry(id, matter, nature) {
   return saveJournal(list);
 }
 
+/** 編輯一筆日誌（2026-12-20 使用者要求）：大事紀改發生時間、內容、類別、事項、性質；追蹤改問的事、推論、類別、事項。
+ *  發生年月或事項改了：程式判斷重算；年月改了，大事紀的依據也換成新時間的（依據是那個時間盤上的快照）。 */
+function openJournalEdit(e) {
+  const isTrack = e.type === 'track';
+  const kind = ownerKind(e.profile_id);
+  const status = el('p', { class: 'hint' });
+  const [ym0, day0] = [e.date.slice(0, 7), e.date.length > 7 ? String(+e.date.slice(8, 10)) : ''];
+  const form = el('form', { class: 'journal-form' },
+    el('h3', { text: `編輯${isTrack ? '問事追蹤' : '大事紀'}・${entryName(e)}` }),
+    !isTrack && el('div', { class: 'journal-period' },
+      el('label', {}, '發生年月（國曆）', el('input', { name: 'date', type: 'month', required: true, value: ym0 })),
+      el('label', {}, '日（選填）', el('input', { name: 'day', type: 'number', min: 1, max: 31, inputmode: 'numeric', value: day0 }))),
+    el('label', {}, isTrack ? '個案問的事' : '發生了什麼', el('input', { name: 'title', required: true, maxlength: 300, value: e.title })),
+    isTrack && el('label', {}, '當時的推論（選填）', el('input', { name: 'conclusion', maxlength: 300, value: e.conclusion })),
+    el('label', {}, '類別（選填）',
+      el('select', { name: 'category' }, el('option', { value: '', text: '（不分類）' }), JOURNAL_CATEGORIES.map((c) => el('option', { value: c, text: c })))),
+    el('label', {}, '事項（回測看哪一宮）',
+      el('select', { name: 'matter' }, el('option', { value: '', text: '（不回測）' }), MATTERS[kind].map(([k, n]) => el('option', { value: k, text: n })))),
+    !isTrack && el('label', {}, '性質',
+      el('select', { name: 'nature', required: true }, el('option', { value: '', text: '（請選）' }), JOURNAL_NATURES.map((n) => el('option', { value: n, text: n })))),
+    status,
+    el('div', { class: 'journal-actions' },
+      el('button', { type: 'submit', class: 'btn primary', text: '儲存' }),
+      el('button', { type: 'button', class: 'btn', text: '取消', onclick: () => $('#card-dialog').close() })));
+  form.elements.category.value = e.category;
+  form.elements.matter.value = e.matter || entryMatter(e);
+  if (!isTrack) form.elements.nature.value = e.nature;
+  // 改類別時，事項還是空的就照類別帶（和新增時一樣；已選的事項不動）
+  form.elements.category.addEventListener('change', () => {
+    if (!form.elements.matter.value) form.elements.matter.value = CATEGORY_MATTER[kind][form.elements.category.value] || '';
+  });
+  form.addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const fd = new FormData(form);
+    let date = e.date;
+    if (!isTrack) {
+      const ym = toYM(fd.get('date'));
+      if (!ym) { status.textContent = '「發生年月」看不懂，請寫成像 2020-10 這樣的年月。'; form.elements.date.focus(); return; }
+      const d = String(fd.get('day') || '').trim();
+      date = d ? toYMD(`${ym}-${d}`) : ym;
+      if (!date) { status.textContent = '「日」不對：這個月沒有這一天。'; form.elements.day.focus(); return; }
+      if (!fd.get('nature')) { status.textContent = '請選「性質」（好事、壓力事件或兩者都有）。'; form.elements.nature.focus(); return; }
+    }
+    const matter = String(fd.get('matter') || '');
+    const list = loadJournal();
+    const i = list.findIndex((x) => x.id === e.id);
+    if (i < 0) { status.textContent = '找不到這筆記錄（可能已被刪除）。'; return; }
+    const next = { ...list[i], date, title: String(fd.get('title') || '').trim(), category: String(fd.get('category') || ''), matter,
+      ...(isTrack ? { conclusion: String(fd.get('conclusion') || '').trim() } : { nature: String(fd.get('nature') || '') }) };
+    if (!next.title) { status.textContent = '內容不能空白。'; form.elements.title.focus(); return; }
+    const dateChanged = date !== e.date, matterChanged = matter !== (e.matter || '');
+    const btn = form.querySelector('button[type="submit"]');
+    btn.disabled = true;
+    try {
+      if (!isTrack && dateChanged) {                // 發生時間改了：依據換成新時間盤上的
+        status.textContent = '正在帶入新時間的依據…';
+        next.basis = (await fetchYearBasis(date.slice(0, 4), date, '')).items;
+      }
+      if (dateChanged || matterChanged || (!next.judge && matter)) {
+        status.textContent = '正在重算程式當時的判斷…';
+        const { year, when } = judgeWhen(next);
+        next.judge = matter ? await fetchJudge(readBirth($('#birth-form')), year, when, matter) : null;
+      }
+    } catch (err) {                                  // 連不上：文字照存，依據與判斷留待之後在卡片上補算
+      if (dateChanged && !isTrack) next.basis = list[i].basis;
+      if (dateChanged || matterChanged) next.judge = null;
+      notice(`內容已存，但重算沒有完成：${explainError(err)}。之後可以在這筆下方按「補算程式判斷」。`, 'error');
+    }
+    btn.disabled = false;
+    list[i] = next;
+    if (saveJournal(list)) { $('#card-dialog').close(); renderJournal(); notice('已更新這筆記錄。', 'ok'); }
+  });
+  openDialog(form);
+}
+
 function journalEntryCard(e) {
   const isTrack = e.type === 'track';
   const res = el('select', { name: 'result' }, JOURNAL_RESULTS.map((r) => el('option', { value: r, text: r })));
@@ -2982,6 +3057,7 @@ function journalEntryCard(e) {
       el('span', { class: 'journal-date', text: isTrack ? `記錄 ${e.created_at.slice(0, 10)}・預計 ${e.period_from ? `${e.period_from}～${e.period_to}` : '未設定'}` : e.date }),
       overdue(e) && el('span', { class: 'journal-due', text: '⏰ 已過預計時間，請回填' }),
       isTrack && e.result && e.result !== '還在觀察' && el('span', { class: `journal-result r-${e.result}`, text: e.result }),
+      el('button', { type: 'button', class: 'linkish', text: '編輯', onclick: () => openJournalEdit(e) }),
       el('button', { type: 'button', class: 'linkish', text: '刪除', onclick: del })),
     el('p', { class: 'journal-title', text: e.title }),
     e.conclusion && el('p', { class: 'journal-conclusion' }, el('b', { text: '當時的推論：' }), e.conclusion),
