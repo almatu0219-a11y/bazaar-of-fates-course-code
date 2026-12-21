@@ -2582,7 +2582,7 @@ async function showUsage() {
 // 依據在記錄當下存一份快照（id＋標籤＋內容），以後規則改了，也看得到當初根據什麼。系統不會自動改規則。
 const JOURNAL_KEY = 'bof.journal';
 const JOURNAL_RESULTS = ['還在觀察', '準', '部分準', '不準', '沒發生'];
-const JOURNAL_CATEGORIES = ['事業', '財務', '感情婚姻', '健康', '家庭', '學業考試', '休閒興趣', '搬遷置產', '文書法律', '人際合作', '其他'];   // 休閒興趣：2026-12-21 使用者加（興趣課、才藝、寵物、玩樂；照使用者流派看子女宮）
+const JOURNAL_CATEGORIES = ['事業', '財務', '感情婚姻', '健康', '家庭', '學業考試', '休閒興趣', '外出旅行', '搬遷置產', '文書法律', '人際合作', '其他'];   // 休閒興趣：2026-12-21 使用者加（興趣課、才藝、寵物、玩樂；照使用者流派看子女宮）；外出旅行：同日加（出國、旅遊、出差，看遷移宮）
 const OLD_CATEGORY = { ['官' + '非是非']: '文書法律' };      // 舊類別名（2026-12-17 使用者改名）：讀取時自動轉換
 // 大事紀的性質（使用者 2026-12-17：必填，回測時壓力事件對照壓力、好事對照推力）
 const JOURNAL_NATURES = ['好事', '壓力事件', '兩者都有'];
@@ -2593,9 +2593,9 @@ const MATTERS = {
   company: [['bank', '銀行與文書'], ['plant', '廠房與資產'], ['partner', '合作與客戶'], ['staff', '員工'], ['market', '市場與展店'],
     ['finance', '財務'], ['ops', '營運']],
 };
-// 類別 → 預設事項（「家庭」要自己選父母、子女或房子；「其他」不預設；「休閒興趣」帶子女，公司盤不預設）
+// 類別 → 預設事項（「家庭」要自己選父母、子女或房子；「其他」不預設；「休閒興趣」帶子女、「外出旅行」帶出外，公司盤這兩類不預設）
 const CATEGORY_MATTER = {
-  person: { 事業: 'work', 財務: 'money', 感情婚姻: 'love', 健康: 'health', 學業考試: 'study', 休閒興趣: 'kids', 搬遷置產: 'house', 文書法律: 'docs', 人際合作: 'people' },
+  person: { 事業: 'work', 財務: 'money', 感情婚姻: 'love', 健康: 'health', 學業考試: 'study', 休閒興趣: 'kids', 外出旅行: 'travel', 搬遷置產: 'house', 文書法律: 'docs', 人際合作: 'people' },
   company: { 事業: 'ops', 財務: 'finance', 人際合作: 'partner', 搬遷置產: 'plant', 文書法律: 'bank' },
 };
 const MATTER_NAME = Object.fromEntries([...MATTERS.person, ...MATTERS.company]);
