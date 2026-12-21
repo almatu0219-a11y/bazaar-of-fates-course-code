@@ -103,6 +103,7 @@ def test_web_matters_and_categories_match_backend():
         assert web == [(m.key, m.name) for m in matters(kind)], kind
     cats = js[js.index("const JOURNAL_CATEGORIES = ["):].split("\n", 1)[0]
     assert "'文書法律'" in cats and "官非" not in cats
+    assert "'休閒興趣'" in cats and "休閒興趣: 'kids'" in js          # 2026-12-21：興趣課、寵物等看子女宮
     assert "const JOURNAL_NATURES = ['好事', '壓力事件', '兩者都有'];" in js and "const BACKTEST_MIN = 20;" in js
     cm = js[js.index("const CATEGORY_MATTER = {"):js.index("const MATTER_NAME")]
     keys = {k: {m.key for m in matters(k)} for k in ("person", "company")}
