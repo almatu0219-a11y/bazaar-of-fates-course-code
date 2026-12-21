@@ -125,3 +125,13 @@ def test_web_journal_judge_not_lost_and_editable():
     assert "text: '編輯', onclick: () => openJournalEdit(e)" in card
     edit = js[js.index("function openJournalEdit("):js.index("function journalEntryCard(")]
     assert "fetchYearBasis(date.slice(0, 4), date, '')" in edit and "fetchJudge(" in edit   # 改時間換依據、改事項重算
+
+
+def test_static_files_revalidate():
+    """網頁檔要帶 no-cache，更新後瀏覽器才不會沿用舊版（2026-12-21 使用者看不到新類別）。"""
+    from fastapi.testclient import TestClient
+    from fortune.api.main import app
+    c = TestClient(app)
+    r = c.get("/app.js")
+    assert r.status_code == 200 and r.headers.get("cache-control") == "no-cache"
+    assert c.get("/app.js", headers={"If-None-Match": r.headers["etag"]}).status_code == 304

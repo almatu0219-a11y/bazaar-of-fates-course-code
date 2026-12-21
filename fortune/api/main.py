@@ -673,5 +673,14 @@ def api_usage() -> dict[str, Any]:
     return limits.usage()
 
 
+class _FreshStatic(StaticFiles):
+    """網頁檔每次都向伺服器確認有沒有新版（沒變就回 304，照樣用瀏覽器裡的）。
+    2026-12-21：沒有這個標頭時，瀏覽器會自己沿用舊版一段時間，更新後看不到新功能。"""
+    async def get_response(self, path, scope):
+        r = await super().get_response(path, scope)
+        r.headers["Cache-Control"] = "no-cache"
+        return r
+
+
 # 靜態網頁放最後，才不會蓋掉 /api
-app.mount("/", StaticFiles(directory=str(ROOT / "web"), html=True), name="web")
+app.mount("/", _FreshStatic(directory=str(ROOT / "web"), html=True), name="web")
