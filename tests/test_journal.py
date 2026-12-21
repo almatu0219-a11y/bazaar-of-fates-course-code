@@ -109,3 +109,18 @@ def test_web_matters_and_categories_match_backend():
     for kind in ("person", "company"):
         line = next(l for l in cm.splitlines() if l.strip().startswith(f"{kind}:"))
         assert set(re.findall(r"'(\w+)'", line)) <= keys[kind], kind
+
+
+def test_web_journal_judge_not_lost_and_editable():
+    """2026-12-20 使用者回報大事紀回測沒存：慢回來的帶依據請求不可蓋掉已算好的判斷；存檔前補算；卡片選單選了就存；可編輯。"""
+    from pathlib import Path
+    js = Path(__file__).resolve().parents[1].joinpath("web/app.js").read_text(encoding="utf-8")
+    dlg = js[js.index("function openJournalDialog("):js.index("const overdue = ")]
+    assert "tok === judgeTok && (replace || r.judge)" in dlg            # 帶依據：只採用最後發出的請求
+    assert "if (tok !== judgeTok) return;" in dlg                       # 重算判斷：同上
+    assert "if (fd.get('matter') && !judge)" in dlg and "await rejudge();" in dlg   # 存檔前判斷還沒算好就先算
+    card = js[js.index("function journalEntryCard("):js.index("function renderJournal(")]
+    assert "mSel.addEventListener('change', keepPick)" in card          # 卡片的事項、性質選了就存
+    assert "text: '編輯', onclick: () => openJournalEdit(e)" in card
+    edit = js[js.index("function openJournalEdit("):js.index("function journalEntryCard(")]
+    assert "fetchYearBasis(date.slice(0, 4), date, '')" in edit and "fetchJudge(" in edit   # 改時間換依據、改事項重算
