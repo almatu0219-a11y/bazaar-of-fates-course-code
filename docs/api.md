@@ -15,7 +15,7 @@
   個資：網站前端送出的出生資料**一律不帶 `name`**（姓名只留在使用者的瀏覽器，畫面上的名字由前端把回傳的「命主・…」換掉；姓名學已刪除，姓名沒有任何理由送出）。送給 AI 的 prompt 一律寫「命主」（公司「本公司」、問事「問事人」）。一頁式報告的出生資料經 `localStorage`（`bof.report`）交給 `report.html`，網址不帶個資（舊的網址參數仍可用）。
   `kind: "question"`（問事）：`birth_date`／`birth_time` 填問事當下，只能用 `meihua`、`xiaoliuren`、`liuren`、`zizhan`（紫占，見下方；其他回 `422 question_divination_only`）；`focus` 填所問之事，六段都圍繞這件事回答，梅花六段改為總論、自己（體卦）、過程（互卦）、雙方（本卦體用）、結果（變卦）、時機（吉凶規則不變）；問題觸及人設婉拒的主題時，`/api/reading` 在扣用量之前回 `400 refused`。
   小六壬（`xiaoliuren`）把 `birth_date`＋`birth_time` 當成起課時刻：填生辰就是以生辰起課，問事請填問事當下；省略時辰不報錯，時上改列十二時辰候選。
-  有 `place` 但沒 `longitude` 時，伺服器用離線城市表補經度與時區（含台灣日光節約時間）。
+  有 `place` 但沒 `longitude` 時，伺服器用離線城市表補經度與時區；台灣日光節約時間的年份預設不扣（2026-12-22，時區 +8、`dst_hours` 0，`place` 附註「本站預設不扣」），要扣時自己送 `tz_offset_hours: 9, dst_hours: 1`。
   `birth_order`（雙胞胎，選填，只用在個人盤、只影響紫微）：`1`＝先出生，用原盤；`2`＝後出生，以原盤兄弟宮立太極為命宮——十二宮宮名、大限起點、命主星從新命宮起，星曜位置、五行局、身宮地支照原盤；盤面事實多一條 `ziwei.twin`。八字不受影響。
 - 錯誤格式：`{"error": "<code>", "message": "<中文說明>", ...}`
   - `422 needs_birth_time`：紫微缺時辰，附 `candidates`（十二時辰的命宮主星，給使用者對照）
@@ -156,7 +156,7 @@
 | POST | `/api/chat` | `{session_id?, birth?, message, situation?, partner?}` → `{session_id, reply, action, evidence, cards, chart_summary, checks}` |
 | POST | `/api/check` | `{reading, chart}` → `checks`（獨立查核，教學用） |
 | POST | `/api/consistency` | `{system, birth, runs: 3}` → 同盤問三次的一致性報告 |
-| GET | `/api/geo?place=台北&date=1975-07-01` | 出生地 → 經緯度、時區（台灣日光節約時間依日期套用並附說明）；查不到回 `{name:null,message}` |
+| GET | `/api/geo?place=台北&date=1975-07-01` | 出生地 → 經緯度、時區（台灣日光節約時間的年份回傳 `dst: true`、`tz_offset_hours: 9` 與說明；網頁預設不扣，退回 +8，勾選才用 +9）；查不到回 `{name:null,message}` |
 | GET | `/api/cities` | 離線城市表（約 100 城，中／英／日別名） |
 | GET | `/api/schools` | 流派清單、站台預設、所有開關與選項 |
 | GET／POST | `/api/llm/backends`・`/api/llm/models` | 自帶金鑰：可用後端；驗證金鑰並列出模型 |

@@ -4528,7 +4528,7 @@ window.MOCK_DATA = {
       "longitude": 121.56,
       "tz_offset_hours": 9,
       "dst": true,
-      "note": "台灣日光節約時間 1975（4/1–9/30）時鐘撥快 1 小時 → UTC+9"
+      "note": "台灣日光節約時間 1975（4/1–9/30）時鐘撥快 1 小時"
     },
     "台北_1990": {
       "name": "Taipei",
@@ -4567,7 +4567,7 @@ window.MOCK_DATA = {
     const inWin = (md) => (w[0][0] < md[0] || (w[0][0] === md[0] && w[0][1] <= md[1])) && (md[0] < w[1][0] || (md[0] === w[1][0] && md[1] <= w[1][1]));
     const dst = Boolean(w && bestIdx < TAIWAN_CITIES && inWin([Number(m[2]), Number(m[3])]));
     return { name: best.name, latitude: best.latitude, longitude: best.longitude, tz_offset_hours: best.tz + (dst ? 1 : 0), dst,
-      note: dst ? `台灣日光節約時間 ${m[1]}（${w[0][0]}/${w[0][1]}–${w[1][0]}/${w[1][1]}）時鐘撥快 1 小時 → UTC+9` : '' };
+      note: dst ? `台灣日光節約時間 ${m[1]}（${w[0][0]}/${w[0][1]}–${w[1][0]}/${w[1][1]}）時鐘撥快 1 小時` : '' };
   };
 })(window.MOCK_DATA);
 

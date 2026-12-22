@@ -27,7 +27,7 @@ def test_geo_autofill_with_taiwan_dst(page):
     page.locator("#birth-panel").evaluate("el => el.open = true")
     fill_birth(page, d="1975-07-01", t="10:00", g="female", place="台北")
     f = page.locator("#birth-form")
-    assert f.locator("[name=tz_offset_hours]").input_value() == "9"
+    assert f.locator("[name=tz_offset_hours]").input_value() == "8"          # 2026-12-22 起預設不扣日光節約時間
     assert f.locator("[name=longitude]").input_value().startswith("121.5")
     assert "日光節約" in f.locator(".geo-note").first.inner_text()
     page.click("#cast-btn"); page.wait_for_timeout(1500)
@@ -40,13 +40,12 @@ def hour_pillar(page) -> str:
 
 
 def test_dst_checkbox_under_birthplace(page):
-    # 台北 1975 夏天：出生地下面出現勾選框（預設勾、時區 9）；取消＝證件時間已是標準時（時區 8）
+    # 台北 1975 夏天：出生地下面出現勾選框（2026-12-22 起預設不勾、時區 8）；勾＝證件是當時時鐘時間（時區 9）
     page.locator("#birth-panel").evaluate("el => el.open = true")
     fill_birth(page, d="1975-07-15", t="15:30", g="male", place="台北")
     f = page.locator("#birth-form")
     box, tz = f.locator("[name=dst]"), f.locator("[name=tz_offset_hours]")
-    assert f.locator(".dst-check").is_visible() and box.is_checked() and tz.input_value() == "9"
-    box.uncheck(); assert tz.input_value() == "8"
+    assert f.locator(".dst-check").is_visible() and not box.is_checked() and tz.input_value() == "8"
     box.check(); assert tz.input_value() == "9"
 
     # 手錶時間派（不換算真太陽時）：勾著 → 先扣回標準時 14:30 → 未時；不勾 → 15:30 照讀 → 申時

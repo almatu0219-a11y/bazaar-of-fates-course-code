@@ -102,7 +102,7 @@ class BirthInput(BaseModel):
         return v
 
     def with_geo(self) -> "BirthInput":
-        """有地名但沒填經度時，用離線城市表補經度與時區（台灣日光節約時間依出生日套用）。"""
+        """有地名但沒填經度時，用離線城市表補經度與時區。台灣日光節約時間的年份：預設不扣（2026-12-22 使用者決定），時區用標準時。"""
         if self.longitude is not None or not self.place:
             return self
         from fortune.geo import lookup
@@ -113,9 +113,9 @@ class BirthInput(BaseModel):
         if self.shichen:                          # 選時辰：時區用標準時、不扣日光節約時間（同 _apply_shichen）
             return self.model_copy(update={"longitude": hit["longitude"], "tz_offset_hours": hit["tz_offset_hours"] - dst, "dst_hours": 0.0,
                                            "place": self.place + ("（依時辰排，不套用日光節約時間）" if dst else "")})
-        return self.model_copy(update={"longitude": hit["longitude"], "tz_offset_hours": hit["tz_offset_hours"],
-                                       "dst_hours": dst,
-                                       "place": self.place + (f"（{hit['note']}）" if hit.get("note") else "")})
+        # 2026-12-22 使用者決定：全站預設不扣日光節約時間（證件時間當標準時）；要扣時明確送 tz_offset_hours＋dst_hours
+        return self.model_copy(update={"longitude": hit["longitude"], "tz_offset_hours": hit["tz_offset_hours"] - dst, "dst_hours": 0.0,
+                                       "place": self.place + (f"（{hit['note']}；本站預設不扣，照證件時間排）" if dst else (f"（{hit['note']}）" if hit.get("note") else ""))})
 
     @property
     def has_time(self) -> bool:

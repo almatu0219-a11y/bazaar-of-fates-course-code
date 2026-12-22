@@ -157,7 +157,7 @@ def lookup(place: str | None, on: date | None = None) -> dict | None:
     dst = bool(on) and i in _TAIWAN_IDX and taiwan_dst(on)
     return {"name": names[0], "latitude": lat, "longitude": lon,
             "tz_offset_hours": tz + (1 if dst else 0), "dst": dst,
-            "note": f"台灣日光節約時間 {on.year}（{TAIWAN_DST[on.year][0][0]}/{TAIWAN_DST[on.year][0][1]}–{TAIWAN_DST[on.year][1][0]}/{TAIWAN_DST[on.year][1][1]}）時鐘撥快 1 小時 → UTC+9" if dst else ""}
+            "note": f"台灣日光節約時間 {on.year}（{TAIWAN_DST[on.year][0][0]}/{TAIWAN_DST[on.year][0][1]}–{TAIWAN_DST[on.year][1][0]}/{TAIWAN_DST[on.year][1][1]}）時鐘撥快 1 小時" if dst else ""}
 
 
 def cities() -> list[dict]:

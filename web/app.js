@@ -385,10 +385,11 @@ async function geoLookup(form) {
     if (!g || !g.name) { setNote((g && g.message) || `查不到「${place}」，請手動填經度與時區`, 'miss'); showDst(form, false); return; }
     if (g.longitude != null) form.elements.longitude.value = g.longitude;
     if (g.tz_offset_hours != null) form.elements.tz_offset_hours.value = g.tz_offset_hours;
-    // 日光節約時間的年份：出生地下面出現勾選框（預設勾）；取消＝證件時間已是標準時，時區退回 +8
+    // 日光節約時間的年份：出生地下面出現勾選框（2026-12-22 起預設不勾、時區 +8）；勾＝證件是當時的時鐘時間，時區 +9
     showDst(form, !!g.dst && g.tz_offset_hours != null, Number(g.tz_offset_hours) - 1);
     const tz = g.tz_offset_hours != null ? `UTC${g.tz_offset_hours >= 0 ? '+' : ''}${g.tz_offset_hours}` : '';
-    setNote(g.note || `${g.name}${g.longitude != null ? '・經度 ' + g.longitude : ''}${tz ? '・' + tz : ''}`, g.dst ? 'dst' : 'ok');
+    setNote(g.dst ? `${g.note}；本站預設不扣，照證件時間排（確定證件是當時的時鐘時間再勾下方）`
+      : (g.note || `${g.name}${g.longitude != null ? '・經度 ' + g.longitude : ''}${tz ? '・' + tz : ''}`), g.dst ? 'dst' : 'ok');
     // 查到了就把焦點移開：datalist 的建議選單還開著時，下一次點「排盤」會先被拿去關選單
     if (document.activeElement === form.elements.place) form.elements.place.blur();
   } catch (e) {
@@ -397,14 +398,16 @@ async function geoLookup(form) {
   }
 }
 
-/** 出生地下方的日光節約勾選框：on＝出現並勾選，base＝標準時的時區（台灣 8） */
+/** 出生地下方的日光節約勾選框：on＝出現，base＝標準時的時區（台灣 8）。
+ *  2026-12-22 使用者決定全站預設不扣：出現時不勾、時區用標準時；確定證件是當時時鐘時間的人再自己勾 */
 function showDst(form, on, base) {
   const box = form.elements.dst;
   if (!box) return;
   const label = box.closest('.dst-check');
   label.hidden = !on;
-  box.checked = on;
+  box.checked = false;
   label.dataset.base = on ? String(base) : '';
+  if (on && Number.isFinite(base)) form.elements.tz_offset_hours.value = base;
 }
 
 function setupPlaceField(form) {
@@ -589,7 +592,27 @@ function migrateProfiles() {
     if (c && p && typeof p.name === 'string') byOldName[p.name.trim()] = c.id;
     return c;
   }).filter(Boolean);
+  // 2026-12-22 使用者決定全站不扣日光節約時間：名單裡存成「要扣」的人一次改成不扣（時區退回標準時），
+  // 他們的日誌回測清掉，按「補算全部」用新時辰重算。只做一次（之後個別勾選照存）。
+  const DST_OFF_KEY = 'bof.migrate.dst_off_20261222';
+  const flipped = new Set();
+  if (!localStorage.getItem(DST_OFF_KEY)) {
+    for (const p of list) {
+      if (p.dst === true) {
+        p.dst = false;
+        const tz = Number(p.tz_offset_hours);
+        if (Number.isFinite(tz)) p.tz_offset_hours = String(tz - 1);
+        flipped.add(p.id); changed = true;
+      }
+    }
+    try { localStorage.setItem(DST_OFF_KEY, '1'); } catch { /* 忽略 */ }
+  }
   if (changed) saveProfiles(list);
+  if (flipped.size) {
+    const js = loadJournal();
+    saveJournal(js.map((e) => (flipped.has(e.profile_id) && e.judge ? { ...e, judge: null } : e)));
+    setTimeout(() => notice(`已依新設定把 ${flipped.size} 位出生在日光節約年份的人改成「不扣日光節約時間」，時辰可能跟著變。他們的日誌回測已清掉，請到「日誌」按「補算全部」重算。`, 'ok'), 800);
+  }
   const logs = loadJournal();
   if (logs.some((e) => !e.profile_id)) saveJournal(logs.map((e) => (e.profile_id ? e : { ...e, profile_id: byOldName[e.profile] || '' })));
 }

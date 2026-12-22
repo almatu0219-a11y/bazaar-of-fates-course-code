@@ -33,11 +33,11 @@ def test_telegram_bot_respects_rate_limit(monkeypatch, fresh_limits):
 
 
 def test_telegram_birth_uses_place_table_like_the_website(fresh_limits):
-    """1975 夏天台北是 UTC+9（4-3）：bot 跟網站查同一張城市表，時柱才會一樣。"""
+    """1975 夏天台北有日光節約時間：bot 跟網站查同一張城市表，時柱才會一樣（2026-12-22 起預設不扣，照證件時間排）。"""
     from fortune.bot import telegram as tg
     tg._users.clear()
-    assert "UTC+9" in tg.handle(43, "/birth 1975-07-01 11:30 女")
-    assert tg.handle(43, "/chart").startswith("八字：乙卯 壬午 戊申 丁巳")
+    assert "預設不扣" in tg.handle(43, "/birth 1975-07-01 11:30 女")
+    assert tg.handle(43, "/chart").startswith("八字：乙卯 壬午 戊申 戊午")
     assert "香港" in tg.handle(44, "/birth 1990-06-15 14:30 女 陳美玲 香港")
     assert tg._users[44]["birth"].place.startswith("香港") and not tg._users[44]["birth"].name   # 不收姓名
 

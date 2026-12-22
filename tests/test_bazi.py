@@ -76,8 +76,11 @@ def test_summer_time_is_taken_out_without_true_solar_time():
     # 台北 1975-07-15 15:30：查表得 UTC+9（日光節約時間）；手錶時間派不換算真太陽時，也要先扣回標準時 14:30 → 未時
     from fortune.chart import cast
     from fortune.school import resolve
-    b = BirthInput(birth_date="1975-07-15", birth_time="15:30", gender="male", place="台北").with_geo()
-    assert (b.tz_offset_hours, b.dst_hours) == (9, 1)
+    # 2026-12-22 起查表預設不扣（照證件時間當標準時）；要扣時明確送 UTC+9＋dst_hours（網頁勾選框）
+    g = BirthInput(birth_date="1975-07-15", birth_time="15:30", gender="male", place="台北").with_geo()
+    assert (g.tz_offset_hours, g.dst_hours) == (8, 0) and "預設不扣" in g.place
+    assert cast("bazi", g, school=resolve("clock-time"), with_alternatives=False).fact("bazi.pillar.hour").value.startswith("戊申")
+    b = BirthInput(birth_date="1975-07-15", birth_time="15:30", gender="male", longitude=121.56, tz_offset_hours=9, dst_hours=1)
     for school in (None, "clock-time"):
         c = cast("bazi", b, school=resolve(school) if school else None, with_alternatives=False)
         assert c.fact("bazi.pillar.hour").value.startswith("丁未"), school

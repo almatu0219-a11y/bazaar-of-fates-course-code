@@ -107,9 +107,13 @@ def test_true_solar_time_follows_bazi_switch():
 
 
 def test_daylight_saving_is_subtracted_before_hour():
-    b = BirthInput(birth_date="1975-07-01", birth_time="13:30", gender="female", place="台北")   # 台灣日光節約時間：13:30 是標準時 12:30
+    # 勾了「證件是當時的日光節約時間」（UTC+9＋dst_hours）：13:30 是標準時 12:30 → 午時
+    b = BirthInput(birth_date="1975-07-01", birth_time="13:30", gender="female", longitude=121.56, tz_offset_hours=9, dst_hours=1)
     c = cast("xiaoliuren", b, today=TODAY, school_name="clock-time")
     assert c.fact("xiaoliuren.hour").value.startswith("午時") and any("日光節約" in w for w in c.warnings)
+    # 2026-12-22 起只填出生地時預設不扣：13:30 照讀 → 未時
+    g = BirthInput(birth_date="1975-07-01", birth_time="13:30", gender="female", place="台北")
+    assert cast("xiaoliuren", g, today=TODAY, school_name="clock-time").fact("xiaoliuren.hour").value.startswith("未時")
 
 
 def test_school_schema_and_invalid_option():
