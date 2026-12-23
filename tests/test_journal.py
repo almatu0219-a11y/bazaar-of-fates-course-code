@@ -136,3 +136,16 @@ def test_static_files_revalidate():
     r = c.get("/app.js")
     assert r.status_code == 200 and r.headers.get("cache-control") == "no-cache"
     assert c.get("/app.js", headers={"If-None-Match": r.headers["etag"]}).status_code == 304
+
+
+def test_web_recompute_journal_follows_current_chart():
+    """2026-12-23：改日光節約設定後，日誌要能依目前命盤重算；名單轉出生資料要和表單一致（含沒記勾選的舊資料不扣）。"""
+    from pathlib import Path
+    js = Path(__file__).resolve().parents[1].joinpath("web/app.js").read_text(encoding="utf-8")
+    bp = js[js.index("async function birthFromProfile("):js.index("async function recomputeJournal(")]
+    assert "p.dst === true ? base + 1 : base" in bp and "b.dst_hours = 1" in bp
+    rc = js[js.index("async function recomputeJournal("):js.index("async function fetchYearBasis(")]
+    assert "API.journalBasis" in rc and "fetchJudge(birth" in rc and "e.type === 'event' && e.date" in rc
+    assert "依目前命盤重算全部日誌" in js
+    fill = js[js.index("async function fillFormFromProfile("):js.index("function synastryKey(")]
+    assert "} else if (shown) {" in fill                                  # 日光節約年份沒記勾選：照預設不扣

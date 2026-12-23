@@ -638,6 +638,8 @@ async function fillFormFromProfile(form, p) {
     box.checked = p.dst;
     const base = Number(box.closest('.dst-check').dataset.base);
     if (Number.isFinite(base)) form.elements.tz_offset_hours.value = p.dst ? base + 1 : base;
+  } else if (shown) {
+    // 日光節約年份但存檔時沒記勾選（較早存的資料，只存了時區 +9）：照 2026-12-22 的預設不扣，時區用標準時（showDst 已填好）
   } else if (p.tz_offset_hours) {
     form.elements.tz_offset_hours.value = p.tz_offset_hours;
   }
@@ -2737,6 +2739,69 @@ function resolveBasis(ids, charts) {
   return out.filter(Boolean);
 }
 
+/** 名單裡的一個人 → 送伺服器的出生資料（和從名單選人再讀表單的結果一致：出生地重查經度與時區；
+ *  日光節約年份照存檔的勾選，沒記勾選就照 2026-12-22 的預設不扣） */
+async function birthFromProfile(p) {
+  const b = { birth_date: p.birth_date, tz_offset_hours: Number(p.tz_offset_hours || 8) };
+  if (p.kind === 'company') b.kind = 'company';
+  if (p.birth_time) b.birth_time = p.birth_time.slice(0, 5);
+  const sc = SHICHEN_OPTS.find(([v]) => v === p.shichen);
+  if (sc) { b.shichen = sc[0]; b.birth_time = sc[2]; }
+  if (p.gender) b.gender = p.gender;
+  if (['1', '2'].includes(p.birth_order) && b.kind !== 'company') b.birth_order = Number(p.birth_order);
+  if (p.place) {
+    b.place = p.place;
+    const g = await request(`${API.geo}?place=${encodeURIComponent(p.place)}&date=${encodeURIComponent(p.birth_date)}`);
+    if (g && g.name) {
+      if (g.longitude != null) b.longitude = g.longitude;
+      if (g.dst && g.tz_offset_hours != null) {
+        const base = Number(g.tz_offset_hours) - 1;
+        b.tz_offset_hours = p.dst === true ? base + 1 : base;
+        if (p.dst === true) b.dst_hours = 1;
+      } else if (!p.tz_offset_hours && g.tz_offset_hours != null) b.tz_offset_hours = Number(g.tz_offset_hours);
+    }
+  }
+  if (p.longitude && Number.isFinite(Number(p.longitude))) b.longitude = Number(p.longitude);
+  return b;
+}
+
+/** 依目前命盤重算日誌（2026-12-23 使用者要求：改了日光節約設定或出生資料後，舊記錄要跟著新命盤）：
+ *  大事紀重新帶入發生時間的依據＋程式判斷；問事追蹤只重算程式判斷（依據是當時那份回答引用的，保留原樣） */
+async function recomputeJournal(onProgress) {
+  const profiles = loadProfiles();
+  const list = loadJournal();
+  let done = 0, fail = 0;
+  const total = list.length;
+  for (const p of profiles) {
+    const mine = list.filter((e) => e.profile_id === p.id);
+    if (!mine.length) continue;
+    let birth;
+    try { birth = await birthFromProfile(p); } catch { fail += mine.length; continue; }
+    for (const e of mine) {
+      const i = list.indexOf(e);
+      const next = { ...e };
+      try {
+        if (e.type === 'event' && e.date) {
+          const body = { birth: serverBirth(birth), year: Number(e.date.slice(0, 4)), date: e.date, ...schoolPayload() };
+          const r = await request(API.journalBasis, { method: 'POST', body });
+          next.basis = (r.items || []).map(cleanBasis).filter(Boolean);
+        }
+        const matter = entryMatter(e);
+        if (matter) {                                // 有事項（或類別帶得出事項）就重算判斷
+          const { year, when } = judgeWhen(e);
+          next.judge = await fetchJudge(birth, year, when, matter);
+          next.matter = matter;
+        }
+        list[i] = next; done += 1;
+      } catch { fail += 1; }
+      if (onProgress) onProgress(done + fail, total);
+    }
+  }
+  const orphan = list.filter((e) => !profiles.some((p) => p.id === e.profile_id)).length;
+  saveJournal(list);
+  return { done, fail, orphan };
+}
+
 /** 某一年盤上的相關依據（後端只排盤，不呼叫 AI） */
 async function fetchYearBasis(year, when, matter) {
   const birth = readBirth($('#birth-form'));
@@ -3342,7 +3407,17 @@ function renderJournalStats(area) {
     el('div', { class: 'journal-bar' },
       el('h3', { text: '驗證日誌統計（所有個案）' }),
       el('button', { type: 'button', class: 'btn small', text: '← 回到個案日誌', onclick: () => { state.journalView = 'list'; renderJournal(); } }),
-      el('button', { type: 'button', class: 'btn small', text: '匯出 CSV', disabled: !rows.length || null, onclick: () => journalCsv(rows), title: '可用 Excel／Numbers 開啟，方便跟老師討論' })),
+      el('button', { type: 'button', class: 'btn small', text: '匯出 CSV', disabled: !rows.length || null, onclick: () => journalCsv(rows), title: '可用 Excel／Numbers 開啟，方便跟老師討論' }),
+      el('button', { type: 'button', class: 'btn small', text: '🔄 依目前命盤重算全部日誌', title: '改了日光節約設定、出生時間或流派後用：大事紀重新帶入依據並重算程式判斷，問事追蹤重算程式判斷（不呼叫 AI、不扣次數）',
+        onclick: async (ev) => {
+          if (!confirm('要依名單裡每個人目前的出生資料，重新排盤並重算全部日誌嗎？\n\n・大事紀：依據換成新命盤的內容，程式判斷重算\n・問事追蹤：程式判斷重算（當時 AI 回答引用的依據保留原樣）\n・標題、類別、性質、回填結果都不會動\n\n建議先在出生資料按「匯出備份」。')) return;
+          const btn = ev.currentTarget; btn.disabled = true;
+          try {
+            const r = await recomputeJournal((n, t) => { btn.textContent = `重算中…${n}／${t}`; });
+            renderJournal();
+            notice(`已重算 ${r.done} 筆${r.fail ? `，${r.fail} 筆失敗（可以再按一次）` : ''}${r.orphan ? `；${r.orphan} 筆的人已不在名單，沒有重算` : ''}。`, r.fail ? 'error' : 'ok');
+          } catch (err) { notice(explainError(err), 'error'); btn.disabled = false; }
+        } })),
     el('div', { class: 'stat-filters' },
       el('label', {}, '個案 ', sel('kind', [['all', '全部'], ['person', '個人'], ['company', '公司']])),
       el('label', {}, '類別 ', sel('category', [['', '全部'], ...JOURNAL_CATEGORIES.map((c) => [c, c])])),
