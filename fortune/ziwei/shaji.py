@@ -118,6 +118,7 @@ def facts(c, cur, year: int | None, variant: str, Fact, male: bool | None = None
             out.append(Fact(id=f"ziwei.shaji.{tier}.最要注意", group="煞忌分級", label=f"{tier}最要注意的宮",
                             value="、".join(worst) + f"（三方四正煞忌 {top} 個）",
                             note=f"三層疊起來煞忌最多的宮，看的是{kind}；說法照該宮的煞忌分級事實", how=HOW_WORST))
+    out += _huoyang(c, cur, year, variant, Fact)
     if year is not None:
         out += _outside(c, cur, year, variant, Fact)
         out += _attract(c, cur, year, variant, Fact)
@@ -205,3 +206,64 @@ def _outside(c, cur, year: int, variant: str, Fact) -> list:
         return []
     return [Fact(id=f"ziwei.ganqing.outside.{year}", group="煞忌分級", label=f"{year} 感情外來人事提醒",
                  value="感情裡可能有外來的人事介入，宜多溝通", note="；".join(why), how=HOW_OUTSIDE)]
+
+
+HOW_HUOYANG = ("火羊為大財（使用者流派・課堂筆記整理，改寫）：火星有爆發力但來得快去得快，擎羊肯堅持、認定了不回頭，兩者再加上祿（祿存或化祿），"
+               "在運限（大限或流年）落在和賺錢有關的宮——以財帛宮、命宮為主，子女宮、田宅宮（財庫）也算——是有機會賺到較大一筆錢的時機。"
+               "三樣同在一宮最強（全在財帛宮偏投資能力）；分在這一宮的三方四正也算，但錢從哪方面來要照祿和擎羊各自所在的宮看"
+               "（例如在官祿宮＝靠工作、子女宮＝產品作品或帶學生、疾厄宮＝靠身體拚、福德宮＝投資眼光與運氣）。"
+               "同一範圍不能再有陀羅、鈴星或化忌，以一火一羊為佳。本命不論，只看運限；只說是機會、要敢做也要肯堅持，不保證，也不給投資建議。")
+_HUOYANG_PALACES = (("財帛宮", 4), ("命宮", 0), ("子女宮", 3), ("田宅宮", 9))
+
+
+def _huoyang(c, cur, year: int | None, variant: str, Fact) -> list:
+    """火羊為大財（只看運限）：大限一組（本命＋大限）、流年一組（本命＋大限＋流年）。
+    看財帛、命宮、子女、田宅：火星、擎羊、祿（祿存或化祿）同宮，或湊齊在該宮三方四正；範圍內不能有陀羅、鈴星、化忌。"""
+    from fortune.ziwei import luck as L
+    star_b = {s: Z.BRANCHES.index(p.branch) for p in c.palaces for s in p.major + p.lucky + p.unlucky + p.other}
+    natal_at = {Z.BRANCHES.index(p.branch): p for p in c.palaces}
+    tiers: list[tuple[str, int, list[tuple[str, str]]]] = []
+    if cur:
+        tiers.append(("大限", Z.BRANCHES.index(cur.branch), [("大限", cur.stem)]))
+    if year is not None:
+        tiers.append((f"{year}流年", (year - 4) % 12, ([("大限", cur.stem)] if cur else []) + [("流年", Z.STEMS[(year - 4) % 10])]))
+    out = []
+    for tier, life, layers in tiers:
+        tags: dict[int, list[str]] = {b: [] for b in range(12)}
+        for p in c.palaces:
+            b = Z.BRANCHES.index(p.branch)
+            tags[b] += [s for s in p.unlucky if s in SHA]
+            tags[b] += ["祿存"] if "祿存" in p.major + p.lucky + p.unlucky + p.other else []
+            tags[b] += [f"{s}生年{h}" for s, h in p.hua.items() if h in ("化祿", "化忌")]
+        for name, stem in layers:
+            row = Z.sihua_for(stem, variant)
+            for s, h in ((row[0], "化祿"), (row[3], "化忌")):
+                if s in star_b:
+                    tags[star_b[s]].append(f"{s}{name}{h}")
+            lu = L._LUCUN[Z.STEMS.index(stem)]
+            tags[lu].append(f"{name}祿存")
+            tags[(lu + 1) % 12].append(f"{name}擎羊")
+            tags[(lu - 1) % 12].append(f"{name}陀羅")
+        kind = lambda t: ("火" if t == "火星" else "羊" if t.endswith("擎羊") else "祿" if t.endswith(("祿存", "化祿"))   # noqa: E731
+                          else "壞" if t.endswith(("陀羅", "鈴星", "化忌")) else "")
+        for pname, k in _HUOYANG_PALACES:
+            b = (life - k) % 12
+            group = [b, *sanfang(b)]
+            for scope, rng in (("同宮", [b]), ("三方四正", group)):
+                got = [(x, t) for x in rng for t in tags[x]]
+                ks = {kind(t) for _, t in got}
+                if {"火", "羊", "祿"} <= ks:
+                    break
+            else:
+                continue
+            if "壞" in ks:
+                continue
+            where = "；".join(f"{natal_at[x].name}（{Z.BRANCHES[x]}）：{'、'.join(t for t in tags[x] if kind(t) in '火羊祿' and kind(t))}"
+                             for x in rng if any(kind(t) in ("火", "羊", "祿") for t in tags[x]))
+            n_yang = sum(kind(t) == "羊" for _, t in got)
+            out.append(Fact(id=f"ziwei.shaji.{tier}.火羊大財.{pname}", group="火羊大財",
+                            label=f"{tier}{pname}（本命{natal_at[b].name}）火羊為大財",
+                            value=("火星、擎羊、祿同在這一宮，力量最強" if scope == "同宮" else "火星、擎羊、祿在這一宮的三方四正湊齊，錢從哪方面來照各自的宮看")
+                                  + ("" if n_yang == 1 else "；擎羊不只一顆，衝勁更強也更硬，留意過頭"),
+                            note=f"{where}；同一範圍沒有陀羅、鈴星、化忌", how=HOW_HUOYANG))
+    return out

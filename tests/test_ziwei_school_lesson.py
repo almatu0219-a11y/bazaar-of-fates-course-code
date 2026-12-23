@@ -894,7 +894,7 @@ def test_ziwei_system_lecture():
     from fortune.knowledge.store import get_card
     b = get_card("star.ziwei").body
     for k in ("紫微獨坐只在子、午", "紫微七殺在巳、亥", "紫微破軍在丑、未", "紫微貪狼在卯、酉", "紫微天相在辰、戌",
-              "紫微天府在寅、申", "君臣慶會", "程式目前不判定這個格局"):
+              "紫微天府在寅、申", "君臣慶會", "程式照這個條件判定", "孤君在野"):
         assert k in b
     assert "造反" not in b
 
@@ -1081,3 +1081,33 @@ def test_natal_tianzhai_reads_birth_family_20261223b():
     assert "本命田宅宮也可以直接看原生家庭" in src
     card = (Path(__file__).resolve().parents[1] / "fortune/knowledge/cards/gong.tianzhai.md").read_text(encoding="utf-8")
     assert "本命田宅宮可以直接看原生家庭" in card
+
+
+def test_lesson3_huoyang_and_notes_20261223():
+    """課堂第三課（2026-12-23，使用者要求全部照課堂）：火羊為大財（只看運限）、分手擎羊火星分開、四煞組合、四化落宮、合盤排序。"""
+    from datetime import date
+    from pathlib import Path
+    from fortune.birth import BirthInput
+    from fortune.chart import ziwei_chart
+    from fortune.ziwei import shaji as S
+    from fortune.reading import prompt as P
+    from fortune.bazi import synastry as SY
+    c = ziwei_chart(BirthInput(birth_date="1989-12-24", birth_time="08:10", gender="female", place="台北"), today=date(2026, 6, 1))
+    hy = [f for f in c.facts if "火羊大財" in f.id]
+    assert hy and all(f.group == "火羊大財" and "本命" not in f.id.split(".")[2] for f in hy)
+    assert all("陀羅" not in f.note.split("；同一範圍")[0] and "鈴星" not in f.note.split("；同一範圍")[0] for f in hy)
+    from fortune.ziwei.layers import keep_for
+    assert keep_for("daxian", next(f.id for f in hy if ".大限." in f.id))
+    assert "本命不論" in S.HOW_HUOYANG
+    src = Path(P.__file__).read_text(encoding="utf-8")
+    for k in ("擎羊是想清楚了就分", "火星是情緒上頭才說分", "火羊為大財", "火星陀羅是一直糾結、偶爾爆發", "化權最好在官祿"):
+        assert k in src
+    assert "擎羊、火星多是快來快去" not in src
+    root = Path(__file__).resolve().parents[1] / "fortune/knowledge/cards"
+    card = lambda n: (root / f"{n}.md").read_text(encoding="utf-8")   # noqa: E731
+    assert "火羊為大財" in card("star.huoxing") and "火羊為大財" in card("star.qingyang")
+    assert "鈴星陀羅是一直盤算卻算不清" in card("star.lingxing") and "能拖、能鑽研打磨" in card("star.tuoluo")
+    assert "化祿最好在財帛" in card("hua.lu") and "化權不宜在六親宮" in card("hua.quan") and "化科最好在命宮、遷移、官祿" in card("hua.ke")
+    assert "運限財帛化忌才是真的手頭緊" in card("hua.ji") and "遷移宮比命宮好" in card("gong.qianyi")
+    assert "田宅宮的財帛位" in card("gong.xiongdi")
+    assert "化忌＞化權＞化科＞化祿" in SY.RELATION_RULE["love"] and "化權飛入下屬的命宮或官祿宮" in SY.RELATION_RULE["work"]
