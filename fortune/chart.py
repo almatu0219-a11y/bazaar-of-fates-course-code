@@ -83,6 +83,15 @@ _BODY_MEANING = {
     "財帛宮": "重視對金錢的掌握，包括怎麼賺、怎麼花，實際樣子看宮內星曜",
     "夫妻宮": "重視感情，對感情有比較多的想法與期待",
 }
+# 和這種人相處、請他幫忙時從哪裡下手（使用者流派・課堂筆記整理，改寫；2026-12-23 使用者同意）
+_BODY_GETALONG = {
+    "命宮": "很在意自己的個性與想法，相處時多順著他、聽他說",
+    "福德宮": "多聊價值觀、品味、藝術與興趣這些精神層面的事，少談物質",
+    "官祿宮": "很拚事業、重成就感，從肯定他的成績、幫上他的事業下手",
+    "遷移宮": "重視在外形象、愛惜羽毛，幫他宣傳、介紹人脈，在他朋友面前稱讚他",
+    "財帛宮": "重視錢，直接談怎麼賺錢或幫他賺錢最有效",
+    "夫妻宮": "很在意伴侶的看法，從他的另一半那裡下手比較有效",
+}
 
 def birthday_in(birth_date: date, year: int) -> date:
     """那一年的國曆生日（2/29 出生遇平年用 2/28）。"""
@@ -320,7 +329,9 @@ def ziwei_chart(birth: BirthInput, *, today: date | None = None, years_ahead: in
                           note="星曜位置、五行局、身宮地支照原盤；十二宮宮名、大限、命主星從新命宮起"))
     meaning = _BODY_MEANING.get(body.name, "") if birth.kind == "person" else ""
     facts.append(Fact(id="ziwei.body_palace", group="基本", label="身宮", value=f"在{body.name}（{body.branch}）",
-                      note=_stars_text(body) + (f"；身宮在{body.name}：{meaning}（本流派：一生追求、放不下的價值，獨立後起作用，實際怎麼發揮看宮內星曜）" if meaning else "")))
+                      note=_stars_text(body) + (f"；身宮在{body.name}：{meaning}；相處建議：{_BODY_GETALONG[body.name]}"
+                                                 "（本流派：一生追求、在意、放不下的事，要等能自己做決定、獨立之後才明顯，早熟早當家的人會早一點；"
+                                                 "實際怎麼發揮、用什麼方式在意，看宮內星曜）" if meaning else "")))
     # 隔角（使用者流派・讀書筆記整理（改寫），2026-12-16 使用者同意）：命宮與夫妻宮中間的兄弟宮落在盤的轉角（寅巳申亥），
     # 兩宮分在盤的不同邊，像同桌卻分坐兩邊；只溫和提醒聚少離多、需要經營
     xd = c.palace("兄弟宮")

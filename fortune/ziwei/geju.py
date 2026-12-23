@@ -194,8 +194,11 @@ def scan(c, **_) -> list[dict]:
     pos = {h: g.hua_where(h) for h in ("化祿", "化權", "化科")}
     if all(pos[h] and pos[h][0] in S4 for h in pos):
         out.append(_item("三奇加會", "命宮", "生年" + "、".join(f"{h}在{g.name(pos[h][0])}" for h in pos) + "，都在命宮三方",
-                         [("生年化科在命宮", L in pos["化科"])],
-                         [("命宮三方見生年化忌", any(g.hua_at(b, "化忌") for b in S4)), ("命宮三方有地空或地劫", g.any_in(S4, KONGJIE))]))
+                         # 2026-12-23 照課堂：三奇放對位置加分（祿在財帛、權在官祿、科在命宮或遷移）；化忌同時存在、不抵銷，不算破格
+                         [("生年化祿在財帛宮", any(g.name(b) == "財帛宮" for b in pos["化祿"])),
+                          ("生年化權在官祿宮", any(g.name(b) == "官祿宮" for b in pos["化權"])),
+                          ("生年化科在命宮或遷移宮", any(g.name(b) in ("命宮", "遷移宮") for b in pos["化科"]))],
+                         [("命宮三方有地空或地劫", g.any_in(S4, KONGJIE))]))
 
     # 夾命五種
     lb, rb = (L - 1) % 12, (L + 1) % 12

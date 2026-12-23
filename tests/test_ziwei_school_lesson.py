@@ -1111,3 +1111,25 @@ def test_lesson3_huoyang_and_notes_20261223():
     assert "運限財帛化忌才是真的手頭緊" in card("hua.ji") and "遷移宮比命宮好" in card("gong.qianyi")
     assert "田宅宮的財帛位" in card("gong.xiongdi")
     assert "化忌＞化權＞化科＞化祿" in SY.RELATION_RULE["love"] and "化權飛入下屬的命宮或官祿宮" in SY.RELATION_RULE["work"]
+
+
+def test_lesson2_notes_20261223():
+    """課堂第二課（2026-12-23，使用者：全部照課程建議）：身宮相處建議、兩個財庫、父母宮三義、升官看四化、祿隨忌走與對宮彌補例子。"""
+    from datetime import date
+    from pathlib import Path
+    from fortune.birth import BirthInput
+    from fortune.chart import ziwei_chart, _BODY_GETALONG
+    from fortune.reading import prompt as P
+    assert set(_BODY_GETALONG) == {"命宮", "福德宮", "官祿宮", "遷移宮", "財帛宮", "夫妻宮"}
+    c = ziwei_chart(BirthInput(birth_date="1989-12-24", birth_time="02:00", gender="female", place="台北"), today=date(2026, 6, 1))
+    note = next(f.note for f in c.facts if f.id == "ziwei.body_palace")
+    assert "相處建議" in note and "獨立之後才明顯" in note
+    root = Path(__file__).resolve().parents[1] / "fortune/knowledge/cards"
+    card = lambda n: (root / f"{n}.md").read_text(encoding="utf-8")   # noqa: E731
+    assert "私房錢" in card("gong.zinv") and "全家共有" in card("gong.tianzhai")
+    assert "政策與規定" in card("gong.fumu") and "職稱變高卻沒有實權" in card("gong.guanlu")
+    assert "願意為伴侶花錢" in card("hua.lu") and "很想建立自己的小家" in card("hua.ji")
+    assert "兄弟宮帶著母親的意見" in card("gong.fuqi")
+    assert "不把化忌當破格" in card("zwgeju.sanqijiahui")
+    src = Path(P.__file__).read_text(encoding="utf-8")
+    assert "環境比能力重要" in src and "只有化科沒有化權" in src

@@ -200,3 +200,12 @@ def test_zizhan_board_hides_geju_rows():
     js = (Path(__file__).resolve().parent.parent / "web" / "render.js").read_text(encoding="utf-8")
     for fn in ("renderGeju(chart)", "renderPatterns(p.enrich)", "renderPosPatterns(chart)"):
         assert f"!p.zizhan && {fn}" in js, fn
+
+
+def test_sanqi_ji_not_break_and_best_positions_20261223():
+    """課堂第二課（2026-12-23）：三奇加會仍只看命宮；命宮有化忌不算破格；三奇放對位置（祿財帛、權官祿、科命遷）加分。"""
+    g = got(fake("寅", {"寅": ["紫微", "天府", "文曲"], "戌": ["武曲"], "午": ["太陽"]},
+                 hua={"寅": {"紫微": "化科", "文曲": "化忌"}, "戌": {"武曲": "化祿"}, "午": {"太陽": "化權"}}))
+    s = g["三奇加會"]
+    assert s["break_hit"] == []
+    assert {"生年化祿在財帛宮", "生年化權在官祿宮", "生年化科在命宮或遷移宮"} <= set(s["bonus_hit"])
