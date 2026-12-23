@@ -2658,6 +2658,11 @@ function cleanJudge(j) {
       why_neg: (Array.isArray(m.why_neg) ? m.why_neg : []).slice(0, 6).map((x) => str(x, 80)),
       why_pos: (Array.isArray(m.why_pos) ? m.why_pos : []).slice(0, 6).map((x) => str(x, 80)),
     } : null,
+    // 感情、子女：當年小限有沒有打到（2026-12-23，只記錄、不計分）
+    xiaoxian: j.xiaoxian && typeof j.xiaoxian === 'object' ? {
+      hit: (Array.isArray(j.xiaoxian.hit) ? j.xiaoxian.hit : []).slice(0, 4).map((x) => str(x, 30)),
+      shaji: num(j.xiaoxian.shaji), life: str(j.xiaoxian.life, 30), palace: str(j.xiaoxian.palace, 30),
+    } : null,
   };
 }
 function cleanEntry(e) {
@@ -2823,7 +2828,8 @@ function judgeText(j) {
   if (!j) return '';
   const y = j.year.level, m = j.month;
   return `程式判斷（紫微）：${j.name}（看${j.main}）・${j.lunar_year} 年壓力${y.壓力}、推力${y.推力}`
-    + (m ? `；那個月（${m.label}）壓力 ${m.neg} 分、全年第 ${m.rank_neg} 名${m.is_bad_top ? '（列為最該注意）' : ''}，推力 ${m.pos} 分、第 ${m.rank_pos} 名${m.is_good_top ? '（列為最有利）' : ''}` : '');
+    + (m ? `；那個月（${m.label}）壓力 ${m.neg} 分、全年第 ${m.rank_neg} 名${m.is_bad_top ? '（列為最該注意）' : ''}，推力 ${m.pos} 分、第 ${m.rank_pos} 名${m.is_good_top ? '（列為最有利）' : ''}` : '')
+    + (j.xiaoxian ? `；小限（參考）：四化打到${j.xiaoxian.hit.length ? j.xiaoxian.hit.join('、') : '沒有'}，煞忌 ${j.xiaoxian.shaji} 個` : '');
 }
 /** 這筆記錄的人是個人還是公司（事項清單不同） */
 const ownerKind = (profileId) => ((profileById(profileId) || {}).kind === 'company' ? 'company' : 'person');

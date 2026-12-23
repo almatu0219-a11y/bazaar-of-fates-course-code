@@ -81,7 +81,7 @@ def rectify(birth: BirthInput, events: list[dict], school=None) -> dict[str, Any
         rows = []
         for i, e in enumerate(evs):
             try:
-                j = judge(b, int(e["year"]), e.get("when") or None, e["matter"], school=school)
+                j = judge(b, int(e["year"]), e.get("when") or None, e["matter"], school=school, with_xiaoxian=False)   # 比對時辰不看小限參考
             except (ValueError, KeyError):
                 j = None
             if j is None:

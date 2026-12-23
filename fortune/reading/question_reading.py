@@ -223,6 +223,9 @@ def system_prompt(persona: Persona, kind: str | None, m: Matter) -> str:
     avoid = persona.avoid({"醫療": "醫療診斷", "投資": "投資標的或進出時機", "法律": "法律結論", "生死": "壽命生死"})
     company = (P.company_rule("ziwei") + "\n") if kind == "company" else ""
     health = P.HEALTH_RULE if m.key == "health" and kind != "company" else ""
+    from fortune.ziwei.layers import XIAOXIAN_REF_MATTERS, XIAOXIAN_REF_RULE
+    if m.key in XIAOXIAN_REF_MATTERS and kind != "company":
+        health += XIAOXIAN_REF_RULE
     return f"""你是命理師「{persona.name}」。{persona.style}
 
 硬規則：
@@ -392,6 +395,12 @@ def _prepare(birth: BirthInput, focus: str, m: Matter, period_s: str | None, tod
     cf, info = cause_fact(birth, period, today, m, school)
     if cf:
         chart = chart.model_copy(update={"facts": chart.facts + cf})
+    from fortune.ziwei.layers import XIAOXIAN_REF_MATTERS, xiaoxian_ref_fact
+    if m.key in XIAOXIAN_REF_MATTERS:                            # 感情、子女另附當年小限（2026-12-23，只當參考）
+        y, ref = _ref(period, today)
+        xf = xiaoxian_ref_fact(birth, y, m.key, school, ref)
+        if xf:
+            chart = chart.model_copy(update={"facts": chart.facts + [xf]})
     S = palace_set(m)
     cards = [c for c in select_cards(chart, limit=12) if not c.id.startswith(("gong.", "qiye.gong.")) or any(p in (c.name + " ".join(c.keywords)) for p in S)]
     persona = load_persona()

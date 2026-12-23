@@ -245,6 +245,9 @@ def mock_text(chart: ChartData, topic: str, period: Period | None, persona: Pers
 
 
 # ---------------------------------------------------------------- 流程
+from fortune.school import resolve as _resolve_school
+
+
 def _prepare(system: str, birth: BirthInput, topic: str, period_s: str | None, focus, today: date | None, school, brief: bool = False):
     from fortune.ziwei.layers import filter_chart
     check_topic(system, topic, birth.kind, period_s)
@@ -259,9 +262,20 @@ def _prepare(system: str, birth: BirthInput, topic: str, period_s: str | None, f
         filter_chart(cast(system, birth, today=today, school=school), "liunian")
     if note:
         chart = chart.model_copy(update={"warnings": [note] + list(chart.warnings)})
+    xref = False
+    if system == "ziwei" and topic == "love" and not birth.is_company and (period is None or period.year):   # 感情主題問某一年：另附小限（2026-12-23）
+        from fortune.chart import _lunar_year_of
+        from fortune.ziwei.layers import xiaoxian_ref_fact
+        y = period.label_year if period else _lunar_year_of(today or date.today())
+        xf = xiaoxian_ref_fact(birth, y, "love", school or _resolve_school(), date(y, 7, 1) if period else (today or date.today()))
+        if xf:
+            chart, xref = chart.model_copy(update={"facts": chart.facts + [xf]}), True
     cards = select_cards(chart)
     persona = load_persona()
     sp = system_prompt(persona, system, topic, period, chart_kind(chart), brief)
+    if xref:
+        from fortune.ziwei.layers import XIAOXIAN_REF_RULE
+        sp = sp.replace("\n輸出格式", "\n" + XIAOXIAN_REF_RULE + "\n輸出格式", 1) if "\n輸出格式" in sp else sp + "\n" + XIAOXIAN_REF_RULE
     fallback = lambda: mock_text(chart, topic, period, persona, brief)  # noqa: E731
     return chart, period, cards, persona, sp, user_prompt(chart, topic, period, cards, focus, brief), fallback
 

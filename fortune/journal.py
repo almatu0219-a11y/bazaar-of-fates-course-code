@@ -70,7 +70,7 @@ def _period_items(birth: BirthInput, period, school, notes: list[str]) -> list[d
 
 
 # ---------------------------------------------------------------- 程式判斷回測（使用者 2026-12-17 同意：只看紫微；20 件以上才提修改）
-def judge(birth: BirthInput, year: int, when: str | None, matter: str | None, school=None) -> dict[str, Any] | None:
+def judge(birth: BirthInput, year: int, when: str | None, matter: str | None, school=None, with_xiaoxian: bool = True) -> dict[str, Any] | None:
     """那件事（事項 matter）在那一年、那個月，程式當時會怎麼判斷：
     year：主因、壓力與推力的強弱（第 2 項計分）；month（填到月或日才有）：那個月的壓力分、推力分、全年排名、
     有沒有被列為最該注意或最有利（第 4 項月份輕重），以及全年列了幾個月（算隨機猜中的比例用）。
@@ -105,6 +105,11 @@ def judge(birth: BirthInput, year: int, when: str | None, matter: str | None, sc
                  "push": [{"text": i.text, "source": i.source} for i in r["push"]]},
         "month": None,
     }
+    from fortune.ziwei.layers import XIAOXIAN_REF_MATTERS, xiaoxian_ref
+    if with_xiaoxian and m.key in XIAOXIAN_REF_MATTERS:   # 感情、子女：另記當年小限有沒有打到（2026-12-23，只記錄、不計分）
+        x = xiaoxian_ref(birth, ly, m.key, school, ref)
+        if x:
+            out["xiaoxian"] = {"hit": x["hit"], "shaji": x["shaji"], "life": x["life"], "palace": x["palace"]}
     if d is None:
         return out
     tz = birth.tz or timezone(timedelta(hours=8))

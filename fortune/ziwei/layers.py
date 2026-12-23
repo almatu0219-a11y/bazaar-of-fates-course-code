@@ -289,3 +289,68 @@ def rule_text(group: str) -> str:
     a, b, c = GROUPS[group]
     return (f"- 紫微這次只疊三層：{a}、{b}、{c}（問到{GROUP_ZH[group]}）。宮位只能用這三層的名稱說，"
             f"不可提其他層的宮位或四化；盤面沒給的層不要自己推算。\n")
+
+
+# ---------------------------------------------------------------- 感情、子女另附當年小限（使用者 2026-12-23 依課堂說法同意，照建議：只當參考、不計分）
+XIAOXIAN_REF_MATTERS = {"love": "夫妻宮", "kids": "子女宮"}
+XIAOXIAN_REF_RULE = ("- 感情、子女這類很靠自己選擇的事，盤面事實另附一條「小限參考」（ziwei.xiaoxian_ref.…）：小限看的是自己這一年的選擇，"
+                     "流年看外在環境給的機會。可以照那條事實提小限（這是三層之外唯一可以提的一層，不要自己推算小限的其他宮）："
+                     "小限那邊有煞忌或化忌打到，說成「多半和自己這一年的選擇有關」；只有流年有、小限沒有，說成「外在環境帶來的機會或考驗」，"
+                     "本命、大限、小限都沒有明顯缺陷的人通常守得住。小限只當參考，不改變程式判斷的主因與強弱。\n")
+HOW_XIAOXIAN_REF = ("小限參考（使用者流派・課堂筆記整理，改寫）：感情、懷孕這類高度靠自己選擇的事，小限的影響仍然很大，所以問到某一年時另附當年小限；"
+                    "小限命宮依生年三合定起點、虛歲一歲一宮、男順女逆，小限四化依小限命宮宮干；煞忌分級的小限組＝本命＋大限＋小限。"
+                    "只當參考，不疊成第四層、不計入主因分數。")
+
+
+def xiaoxian_ref(birth, year: int, matter: str, school, ref: date | None = None) -> dict | None:
+    """事項是感情或子女時，那一年（流年農曆年 year）的小限狀況；性別未填、沒有時辰、公司盤或不是這兩類回 None。"""
+    main = XIAOXIAN_REF_MATTERS.get(matter)
+    if not main or birth.is_company:
+        return None
+    male = {"male": True, "female": False}.get(birth.gender or "")
+    if male is None:
+        return None
+    from fortune.chart import daxian_age
+    from fortune.ziwei import engine as Z, shaji as SH
+    ref = ref or date(year, 7, 1)
+    try:
+        c = Z.cast(birth, school=school, today=ref)
+    except Exception:                                    # 沒有時辰等：不附小限
+        return None
+    cur = c.current_daxian(daxian_age(birth.birth_date, ref, school))
+    natal_at = {Z.BRANCHES.index(p.branch): p for p in c.palaces}
+    star_b = {s: Z.BRANCHES.index(p.branch) for p in c.palaces for s in p.major + p.lucky + p.unlucky + p.other}
+    xusui = year - int(c.lunar["year"]) + 1
+    xb = xiaoxian_branch(c.lunar["year_gz"][1], xusui, male)
+    k = Z.PALACE_NAMES.index(main)
+    mb = (xb - k) % 12                                   # 小限的「夫妻宮／子女宮」
+    nb = (Z.BRANCHES.index(c.palace("命宮").branch) - k) % 12   # 本命的同名宮
+    stem = natal_at[xb].stem
+    fly, hit = [], []
+    for s, h in zip(Z.sihua_for(stem, school.ziwei.sihua_variant), Z.HUA_NAMES):
+        if s not in star_b:
+            continue
+        b = star_b[s]
+        fly.append(f"{s}{h}入本命{natal_at[b].name}")
+        if b == mb:
+            hit.append(f"{h}入小限{main}")
+        elif b == nb and nb != mb:
+            hit.append(f"{h}入本命{main}")
+        elif b == (mb + 6) % 12:
+            hit.append(f"{h}沖小限{main}" if h == "化忌" else f"{h}在小限{main}對宮")
+    sj = next((f for f in SH.facts(c, cur, year, school.ziwei.sihua_variant, Fact, male) if f.id == f"ziwei.shaji.{year}小限.{main}"), None)
+    n = int(sj.label.split("煞忌")[-1].replace("個", "").strip()) if sj else 0
+    return {"year": year, "xusui": xusui, "main": main, "stem": stem, "fly": fly, "hit": hit, "shaji": n, "level": sj.value if sj else "平穩",
+            "life": f"{Z.BRANCHES[xb]}＝本命{natal_at[xb].name}", "palace": f"{Z.BRANCHES[mb]}＝本命{natal_at[mb].name}"}
+
+
+def xiaoxian_ref_fact(birth, year: int, matter: str, school, ref: date | None = None):
+    """小限參考事實（給 AI）；條件同 xiaoxian_ref。"""
+    x = xiaoxian_ref(birth, year, matter, school, ref)
+    if not x:
+        return None
+    main = x["main"]
+    grade = f"小限{main}三方四正煞忌：{x['shaji']} 個，{x['level']}" if x["shaji"] else f"小限{main}三方四正沒有煞忌：平穩"
+    return Fact(id=f"ziwei.xiaoxian_ref.{main}", group="小限參考", label=f"{year} 小限參考（{main}，自己這一年的選擇；虛歲 {x['xusui']}）",
+                value=f"小限命宮在{x['life']}；小限{main}在{x['palace']}；四化打到{main}：{'、'.join(x['hit']) or '沒有'}；{grade}",
+                note=f"小限四化（{x['stem']}干）：{'、'.join(x['fly'])}。只當參考，不改變程式判斷的主因與強弱", how=HOW_XIAOXIAN_REF)

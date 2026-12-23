@@ -1034,3 +1034,40 @@ def test_palace_cards_lesson_notes_20261223():
     for cid, phrase in want.items():
         text = (base / f"{cid}.md").read_text(encoding="utf-8")
         assert phrase in text and "課堂筆記整理（改寫）" in text, cid
+
+
+def test_love_kids_attach_xiaoxian_reference_20261223():
+    """2026-12-23 使用者照建議：感情、子女問某一年另附當年小限（只當參考、不計分）；問題模式＋感情主題；回測另記小限。"""
+    from datetime import date
+    from fortune.birth import BirthInput
+    from fortune.journal import judge
+    from fortune.reading import question_reading as QR
+    from fortune.reading.topic_reading import make_topic_reading
+    from fortune.school import resolve
+    from fortune.ziwei.layers import daxian_layers
+    b = BirthInput(birth_date="1990-06-15", birth_time="14:30", gender="female", place="台北")
+    today = date(2026, 12, 23)
+    for q, key in (("今年感情如何", "love"), ("2027年會懷孕嗎", "kids")):
+        m = QR.classify(q)
+        assert m.key == key
+        chart, *_, sp, up, _ = QR._prepare(b, q, m, None, today, None)
+        xs = [f for f in chart.facts if f.id.startswith("ziwei.xiaoxian_ref.")]
+        assert len(xs) == 1 and "小限命宮在" in xs[0].value and "小限參考" in sp and xs[0].id in up
+    m = QR.classify("今年換工作")
+    chart, *_, sp, _, _ = QR._prepare(b, "今年換工作", m, None, today, None)
+    assert not any(f.id.startswith("ziwei.xiaoxian_ref.") for f in chart.facts) and "小限參考" not in sp
+    nogender = BirthInput(birth_date="1990-06-15", birth_time="14:30", place="台北")
+    chart, *_ = QR._prepare(nogender, "今年感情", QR.classify("今年感情"), None, today, None)
+    assert not any(f.id.startswith("ziwei.xiaoxian_ref.") for f in chart.facts)
+    # 位置和大限組的小限一致
+    _, ch = make_topic_reading("ziwei", b, "love", period="year:2027")
+    x = next(f for f in ch.facts if f.id == "ziwei.xiaoxian_ref.夫妻宮")
+    dl, _, _ = daxian_layers(b.with_geo(), today, resolve())
+    assert next(f for f in dl if f.id == "ziwei.xiaoxian.2027").value.startswith("小限命宮在" + x.value[5])
+    _, ch = make_topic_reading("ziwei", b, "career", period="year:2027")
+    assert not any(f.id.startswith("ziwei.xiaoxian_ref.") for f in ch.facts)
+    # 回測：感情、子女另記小限，不影響壓力推力；其他事項沒有
+    j = judge(b.with_geo(), 2021, "2021-03", "kids")
+    assert set(j["xiaoxian"]) == {"hit", "shaji", "life", "palace"}
+    assert "xiaoxian" not in judge(b.with_geo(), 2021, "2021-03", "work")
+    assert "xiaoxian" not in judge(b.with_geo(), 2021, "2021-03", "kids", with_xiaoxian=False)
