@@ -1071,3 +1071,13 @@ def test_love_kids_attach_xiaoxian_reference_20261223():
     assert set(j["xiaoxian"]) == {"hit", "shaji", "life", "palace"}
     assert "xiaoxian" not in judge(b.with_geo(), 2021, "2021-03", "work")
     assert "xiaoxian" not in judge(b.with_geo(), 2021, "2021-03", "kids", with_xiaoxian=False)
+
+
+def test_natal_tianzhai_reads_birth_family_20261223b():
+    """2026-12-23 使用者確認：本命田宅宮可以直接看原生家庭（規則與田宅宮卡）。"""
+    from pathlib import Path
+    from fortune.reading import prompt as P
+    src = Path(P.__file__).read_text(encoding="utf-8")
+    assert "本命田宅宮也可以直接看原生家庭" in src
+    card = (Path(__file__).resolve().parents[1] / "fortune/knowledge/cards/gong.tianzhai.md").read_text(encoding="utf-8")
+    assert "本命田宅宮可以直接看原生家庭" in card
