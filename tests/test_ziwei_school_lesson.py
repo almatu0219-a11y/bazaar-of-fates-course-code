@@ -1023,3 +1023,14 @@ def test_auto_year_in_period_reading_and_chat():
     sess["_ask"] = "2027 年營運如何？"
     _, text, ev, _ = S._run_tool(sess, "recast_year", {"year": 2027})
     assert "已自動補看" not in text
+
+
+def test_palace_cards_lesson_notes_20261223():
+    """2026-12-23 使用者要求：課堂補充寫進宮位卡（改寫，不寫講師與機構名）。"""
+    from pathlib import Path
+    base = Path(__file__).resolve().parents[1] / "fortune/knowledge/cards"
+    want = {"gong.xiongdi": "創業合夥人", "gong.jiaoyou": "異性的手足", "gong.zinv": "私人物品", "gong.caibo": "能夠支配的資源",
+            "gong.qianyi": "外援", "gong.fude": "合不合得來", "gong.fumu": "實質決策影響力的上級"}
+    for cid, phrase in want.items():
+        text = (base / f"{cid}.md").read_text(encoding="utf-8")
+        assert phrase in text and "課堂筆記整理（改寫）" in text, cid
