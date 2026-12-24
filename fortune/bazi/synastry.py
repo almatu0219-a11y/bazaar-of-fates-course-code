@@ -152,9 +152,12 @@ def compare_ziwei(a: ChartData, b: ChartData) -> list[SynastryItem]:
             if not p:
                 continue
             luck = _luck_names(cr, p["branch"])
+            from fortune.ziwei import star_traits as ST
+            st = ST.phrase(star, hua)                    # 星曜特性（2026-12-24 使用者要求）
             items.append(SynastryItem(
                 kind=hua[-1], title=f"{giver}的生年{hua}飛入{receiver}的{p['name']}",
-                text=f"{giver}生年{hua}在{star}，這顆星在{receiver}的本命{p['name']}（長遠的影響）" + (f"；在{receiver}目前的運限是{luck}（隨運限改變）" if luck else "") + "。",
+                text=f"{giver}生年{hua}在{star}，這顆星在{receiver}的本命{p['name']}（長遠的影響）" + (f"；在{receiver}目前的運限是{luck}（隨運限改變）" if luck else "") + "。"
+                     + (f"星曜：{st}。" if st else ""),
                 evidence=[{"who": who[0], "fact_id": f"ziwei.hua.{hua}"}, {"who": who[1], "fact_id": f"ziwei.palace.{p['name']}"}]))
     # 3. 兩人夫妻宮主星性質對照（煞星數）
     sa, sb = len(pa["夫妻宮"]["unlucky"]), len(pb["夫妻宮"]["unlucky"])
@@ -204,6 +207,8 @@ FEIHUA_RULE = (
     "落命宮、夫妻宮、福德宮是情感與心靈上的需要與牽掛；落財帛、田宅、子女和金錢、財庫、家庭、親密關係有關，可能有花費壓力，也可能激發賺錢動力；"
     "落官祿是工作壓力或內心世界、交友是同事合夥的互動、遷移是心裡牽掛對方，也常在對方面前擔心自己表現不好、疾厄是對方的體力勞動要求難以拒絕，也可能是親密上的契合（互相化忌入疾厄不代表對身體不好）、兄弟看有沒有和母親或手足互動。"
     "一方化忌入另一方命宮，被飛入的人比較容易在意對方的要求、需要對方。\n")
+SYN_STAR_RULE = ("- 星曜特性（必寫）：每條「生年祿／權／科／忌飛入」後面的「星曜：」說明這顆星代表的人事，寫兩人互動時要照它講出"
+                 "是在什麼事上順、在什麼事上卡（例如對方的太陰化祿飛入＝在存款、照顧、家務上讓你覺得被照顧），不可只寫「化祿飛入某宮」。\n")
 RELATION_RULE = {
     "love": "- 這次看的是情人、伴侶：化祿入命宮或夫妻宮的一方比較會照顧、疼愛對方（化科偏重面子與表面）；化祿之外又有化忌入命宮、夫妻宮或福德宮，"
             "感情容易升溫也容易牽掛；化忌在命宮、夫妻宮、福德宮或子女宮、疾厄宮，是心靈或親密上的需要，容易讓人深愛；"
@@ -269,7 +274,7 @@ def _reading(s: Synastry, relation: str = "love", cancel=None) -> str:
               "- 不判合不合、配不配，不打分數，不說「吉」「凶」「注定」「一定會分開」這類定論；只說哪裡容易契合、哪裡需要磨合、為什麼、可以怎麼做。\n"
               "- 內文用生活化的話寫，不寫干支、十神、星曜、宮位這類術語（例如不說「日支六合」，改說「生活步調很合得來」）；"
               "術語只放在每段最後的「依據」行。\n"
-              + FEIHUA_RULE + RELATION_RULE.get(relation, RELATION_RULE["love"])
+              + FEIHUA_RULE + SYN_STAR_RULE + RELATION_RULE.get(relation, RELATION_RULE["love"])
               + ("" if relation == "love" else
                  "- 比對結果裡和夫妻宮有關的項目（命宮主星入夫妻宮、夫妻宮對照）是感情面的通論；這次不是看感情，"
                  "只當兩人個性、相處節奏互不互補的背景，不要寫成愛情或伴侶。\n") +

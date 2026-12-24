@@ -279,3 +279,16 @@ def test_star_traits_in_period_reading_20261224():
         chart, _, _, _, _, sp, up, _ = PR._prepare("ziwei", b, ps, None, None)
         assert any(f.id == "ziwei.star_traits" for f in chart.facts), ps
         assert "星曜特性（必寫）" in sp and "ziwei.star_traits" in up, ps
+
+
+def test_star_traits_in_synastry_20261224():
+    """合盤也帶星曜特性（使用者 2026-12-24）：生年四化飛入的比對項目附「星曜：」，提示詞有必寫規則。"""
+    from datetime import date
+    from fortune.birth import BirthInput
+    from fortune.chart import ziwei_chart
+    from fortune.bazi import synastry as SY
+    a = ziwei_chart(BirthInput(birth_date="1990-06-15", birth_time="10:00", gender="female", place="台北"), today=date(2026, 12, 24))
+    b = ziwei_chart(BirthInput(birth_date="1988-11-03", birth_time="08:10", gender="male", place="台中"), today=date(2026, 12, 24))
+    fly = [i for i in SY.compare_ziwei(a, b) if "飛入" in i.title]
+    assert fly and all("星曜：" in i.text for i in fly)
+    assert "星曜特性（必寫）" in SY.SYN_STAR_RULE
