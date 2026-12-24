@@ -224,6 +224,7 @@ def system_prompt(persona: Persona, kind: str | None, m: Matter) -> str:
     company = (P.company_rule("ziwei") + "\n") if kind == "company" else ""
     health = P.HEALTH_RULE if m.key == "health" and kind != "company" else ""
     from fortune.ziwei.layers import XIAOXIAN_REF_MATTERS, XIAOXIAN_REF_RULE
+    from fortune.ziwei import star_traits as ST
     if m.key in XIAOXIAN_REF_MATTERS and kind != "company":
         health += XIAOXIAN_REF_RULE
     return f"""你是命理師「{persona.name}」。{persona.style}
@@ -235,7 +236,7 @@ def system_prompt(persona: Persona, kind: str | None, m: Matter) -> str:
 - 不判吉凶：不寫「吉」「凶」「大吉」「不利」這類定論，也不打分數。
 - 不談{avoid}；不說「保證」「百分之百」「一定會」。
 - 資料不足（時辰不明、性別未填）時，相關判斷要明說「資料不足」，不要補猜。
-{QUESTION_MODE_RULE}{company}{P.BRIGHTNESS_RULE}{health}{P.PLAIN_RULE}- 用繁體中文，口語但不輕浮。
+{QUESTION_MODE_RULE}{ST.RULE}{company}{P.BRIGHTNESS_RULE}{health}{P.PLAIN_RULE}- 用繁體中文，口語但不輕浮。
 
 {output_format()}"""
 
@@ -330,12 +331,15 @@ def cause_fact(birth: BirthInput, period, today: date, m: Matter, school):
 
     seen: set[str] = set()
 
+    from fortune.ziwei import star_traits as ST
+
     def look(i):
         e = EV.lookup(i.hua, i.ev, m.main, m.key, company) if i.ev and i.hua else None
+        st = ST.tag(i.text)                              # 星曜特性（2026-12-24）
         if not e or e in seen:
-            return "；可能的樣子同上" if e else ""
+            return ("；可能的樣子同上" if e else "") + st
         seen.add(e)
-        return f"；可能的樣子：{e}"
+        return f"；可能的樣子：{e}" + st
     main = "；".join(f"{i.text}（從哪裡來：{i.source}{look(i)}）" for i in r["causes"]) or "沒有明顯的壓力來源"
     push = "；".join(f"{i.text}（從哪裡來：{i.source}{look(i)}）" for i in r["push"]) or "沒有明顯的推力"
     others = [i for i in r["items"] if i not in r["causes"] and i not in r["push"]][:6]
@@ -345,9 +349,13 @@ def cause_fact(birth: BirthInput, period, today: date, m: Matter, school):
                 value=f"主因：{main}；壓力{lv['壓力']}（{r['total']['壓力']:g} 分）。推力：{push}；推力{lv['推力']}（{r['total']['推力']:g} 分）",
                 note=note, how=CZ.HOW)
     month = EV_month(m, company)
+    yb = (year - 4) % 12                                 # 流年主看宮位在本命哪一宮，宮內的星也照特性表說
+    mp = next(p for p in c.palaces if Z.BRANCHES.index(p.branch) == (yb - Z.PALACE_NAMES.index(m.main)) % 12)
+
     info = {"cause": [{"text": i.text, "source": i.source} for i in r["causes"]],
             "push": [{"text": i.text, "source": i.source} for i in r["push"]],
-            "level": lv, "score": r["total"], "year": year}
+            "level": lv, "score": r["total"], "year": year,
+            "star_ctx": (mp.major + mp.lucky, f"流年{m.main}（本命{mp.name}）")}
     return [fact] + ([month] if month else []), info
 
 
@@ -395,6 +403,13 @@ def _prepare(birth: BirthInput, focus: str, m: Matter, period_s: str | None, tod
     cf, info = cause_fact(birth, period, today, m, school)
     if cf:
         chart = chart.model_copy(update={"facts": chart.facts + cf})
+        from fortune.chart import Fact as _F
+        from fortune.ziwei import star_traits as ST
+        stars, where = info.pop("star_ctx", ([], m.main))
+        texts = [f.value + " " + (f.note or "") for f in chart.facts if f.id.startswith(("ziwei.question.主因", "ziwei.shiji."))]
+        sf = ST.fact(texts, stars, where, _F)
+        if sf:
+            chart = chart.model_copy(update={"facts": chart.facts + [sf]})
     from fortune.ziwei.layers import XIAOXIAN_REF_MATTERS, xiaoxian_ref_fact
     if m.key in XIAOXIAN_REF_MATTERS:                            # 感情、子女另附當年小限（2026-12-23，只當參考）
         y, ref = _ref(period, today)

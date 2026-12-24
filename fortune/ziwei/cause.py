@@ -122,11 +122,12 @@ def score(c, cur, year: int | None, main: str, variant: str = "standard", divina
             for h, side, pts in (("化忌", "壓力", 2), ("化祿", "推力", 2)):
                 if m.get(h) != t:
                     continue
+                fs = Z.sihua_for(at[x].stem, variant)[Z.HUA_NAMES.index(h)]   # 飛出來的是哪顆星（2026-12-24 星曜特性要用）
                 if x == t:
                     if h == "化忌":
-                        add(("fly", x, h, t), Item("壓力", pts * w, T, f"{here}宮干自化忌", "自己的做法、心態", ev="入", hua="化忌"))
+                        add(("fly", x, h, t), Item("壓力", pts * w, T, f"{here}宮干自化忌（{fs}化忌）", "自己的做法、心態", ev="入", hua="化忌"))
                 else:
-                    add(("fly", x, h, t), Item(side, pts * w, T, f"{where(T, x)}（{at[x].stem}干）飛{h[-1]}入{here}",
+                    add(("fly", x, h, t), Item(side, pts * w, T, f"{where(T, x)}（{at[x].stem}干）飛{h[-1]}入{here}（{fs}{h}）",
                                                 f"{_name(life_of[T], x)}的人事", ev="入", hua=h))
         for s in sha_here:
             add(("sha", "本命", s), Item("壓力", 1 * w, T, f"{base}{s}在{here}", f"{s}：衝突、拖延或破耗"))

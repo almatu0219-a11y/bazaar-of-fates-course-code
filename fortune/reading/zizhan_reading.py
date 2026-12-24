@@ -62,6 +62,7 @@ def system_prompt(persona: Persona, m: Matter, company: bool) -> str:
     rules = "\n".join(f"- {r}" for r in persona.tone_rules) or "- 只根據提供的事實與知識卡說話"
     avoid = persona.avoid({"醫療": "醫療診斷", "投資": "投資標的或進出時機", "法律": "法律結論", "生死": "壽命生死"})
     comp = (P.company_rule("ziwei") + "\n") if company else ""
+    from fortune.ziwei import star_traits as ST
     return f"""你是命理師「{persona.name}」。{persona.style}
 
 硬規則：
@@ -69,7 +70,7 @@ def system_prompt(persona: Persona, m: Matter, company: bool) -> str:
 - 你不會排盤。占盤已由程式算好，列在「盤面事實」裡，每條前面有 [id]。你只能解讀這些事實，不可自行推算干支、星曜、宮位或四化。
 - 每一段的「依據」只能寫出現在盤面事實裡的 id；「知識卡」只能寫我提供的卡 id。沒有依據的句子不要寫。
 - 不談{avoid}；不說「保證」「百分之百」「一定會」。
-{ZIZHAN_RULE}{comp}{P.BRIGHTNESS_RULE}{P.PLAIN_RULE}- 用繁體中文，口語但不輕浮。
+{ZIZHAN_RULE}{ST.RULE.replace("（ziwei.question.星曜特性）", "")}{comp}{P.BRIGHTNESS_RULE}{P.PLAIN_RULE}- 用繁體中文，口語但不輕浮。
 
 {output_format()}"""
 
@@ -105,12 +106,15 @@ def judge_facts(birth: BirthInput, m: Matter, company: bool, school) -> tuple[li
     verdict = ZZ.judge(lv["壓力"], lv["推力"])
     seen: set[str] = set()
 
+    from fortune.ziwei import star_traits as ST
+
     def look(i):
         e = EV.lookup(i.hua, i.ev, m.main, m.key, company) if i.ev and i.hua else None
+        st = ST.tag(i.text)                              # 星曜特性（2026-12-24）
         if not e or e in seen:
-            return "；可能的樣子同上" if e else ""
+            return ("；可能的樣子同上" if e else "") + st
         seen.add(e)
-        return f"；可能的樣子：{e}"
+        return f"；可能的樣子：{e}" + st
     main = "；".join(f"{i.text}（從哪裡來：{i.source}{look(i)}）" for i in r["causes"]) or "沒有明顯的阻力來源"
     push = "；".join(f"{i.text}（從哪裡來：{i.source}{look(i)}）" for i in r["push"]) or "沒有明顯的助力"
     others = [i for i in r["items"] if i not in r["causes"] and i not in r["push"]][:6]

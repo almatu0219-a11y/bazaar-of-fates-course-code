@@ -190,7 +190,13 @@ def focus_fact(key: str, title: str, targets, scored: list, matter: str | None, 
 
     seen: set[str] = set()
 
-    def look(ev):
+    from fortune.ziwei import star_traits as ST
+
+    def look(ev, why=()):
+        st = ST.tag([w for w in why if "化" in w])          # 星曜特性（2026-12-24）：每個月都說是哪顆星、為了什麼
+        return look0(ev) + st
+
+    def look0(ev):
         if not (ev and tgt and matter):
             return ""
         e = EV.lookup(ev[0], ev[1], tgt, matter, company)
@@ -203,9 +209,9 @@ def focus_fact(key: str, title: str, targets, scored: list, matter: str | None, 
     def more(top, i):                              # 同分但沒列出的月份數（不讓同樣重的月份被藏起來）
         n = sum(1 for r in scored if r[i] == top[0][i]) - sum(1 for r in top if r[i] == top[0][i]) if top else 0
         return f"（另有 {n} 個月同分，見逐月清單）" if n > 0 else ""
-    b_txt = ("；".join(f"{r[0]}，壓力{month_level('壓力', r[2])}（{r[2]:g} 分：{'、'.join(r[4])}{look(r[6])}）" for r in bad) + more(bad, 2)
+    b_txt = ("；".join(f"{r[0]}，壓力{month_level('壓力', r[2])}（{r[2]:g} 分：{'、'.join(r[4])}{look(r[6], r[4])}）" for r in bad) + more(bad, 2)
              if bad else "沒有明顯要注意的月份")
-    g_txt = ("；".join(f"{r[0]}，推力{month_level('推力', r[3])}（{r[3]:g} 分：{'、'.join(r[5])}{look(r[7])}）" for r in good) + more(good, 3)
+    g_txt = ("；".join(f"{r[0]}，推力{month_level('推力', r[3])}（{r[3]:g} 分：{'、'.join(r[5])}{look(r[7], r[5])}）" for r in good) + more(good, 3)
              if good else "沒有明顯有利的月份")
     return Fact(id=f"ziwei.shiji.focus.{key}", group="時機挑選", label=f"最該注意與最有利的月份・{title}（{'、'.join(targets)}）",
                 value=f"最該注意：{b_txt}｜最有利：{g_txt}",

@@ -180,9 +180,11 @@ def facts(c, focus: str | None, ask: date, main: str, matter: str, verdict: str,
         seen.add(e)
         return f"；可能的樣子：{e}"
 
+    from fortune.ziwei import star_traits as ST
+
     def line(r, side):
         i, why, ev = (3, 5, 7) if side == "壓力" else (4, 6, 8)
-        return f"{r[0]}，{side}{level(unit, side, r[i])}（{r[i]:g} 分：{'、'.join(r[why])}{look(r[ev])}）"
+        return f"{r[0]}，{side}{level(unit, side, r[i])}（{r[i]:g} 分：{'、'.join(r[why])}{look(r[ev])}{ST.tag([w for w in r[why] if '化' in w])}）"
 
     def more(top, i):
         n = sum(1 for r in rows if r[i] == top[0][i]) - sum(1 for r in top if r[i] == top[0][i]) if top else 0

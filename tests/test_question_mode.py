@@ -234,3 +234,22 @@ def test_question_mode_watch_uses_focus_month():
     assert f.value.count("可能的樣子：") == len(set(f.value.split("可能的樣子：")[1:]))   # 同一句不重複
     sp = Q.system_prompt(Q.load_persona(), "company", Q.classify("銀行", "company"))
     assert "ziwei.shiji.focus.問題" in sp
+
+
+def test_star_traits_in_question_mode_20261224():
+    """星曜特性（使用者 2026-12-24 審定的表）：主因、月份都帶「星曜：」，另有一條星曜特性事實，提示詞要求必寫。"""
+    from datetime import date
+    from fortune.birth import BirthInput
+    from fortune.reading import question_reading as Q
+    from fortune.ziwei import star_traits as ST
+    assert set(ST.TRAITS) >= {"紫微", "天府", "七殺", "破軍", "文昌", "文曲", "左輔", "右弼"}
+    assert ST.TRAITS["紫微"][2] is None and ST.TRAITS["破軍"][2] is None          # 不化忌
+    assert ST.phrase("太陽", "化忌").endswith("付出沒被看見、和男性長輩或主管意見不合")
+    assert ST.first(["流年（壬干）飛忌入田宅宮（武曲化忌）"]).startswith("武曲化忌")
+    m = next(x for x in Q.matters("person") if x.key == "house")
+    b = BirthInput(birth_date="1990-06-15", birth_time="10:00", gender="female", place="台北").with_geo()
+    chart, _, _, _, sp, _, _ = Q._prepare(b, "哪個月適合買房", m, None, date(2026, 12, 24), None)
+    ids = {f.id: f for f in chart.facts}
+    assert "ziwei.question.星曜特性" in ids and "裡的星" in ids["ziwei.question.星曜特性"].note
+    assert "星曜：" in ids["ziwei.shiji.focus.問題"].value
+    assert "星曜特性（必寫）" in sp
