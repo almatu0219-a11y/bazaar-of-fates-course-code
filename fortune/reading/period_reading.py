@@ -234,11 +234,15 @@ def _prepare(system: str, birth: BirthInput, period_s: str, focus, school):
                          purposes=purposes_for(focus, None, birth.is_company) if system == "ziwei" else None)
     if note:
         chart = chart.model_copy(update={"warnings": [note] + list(chart.warnings)})
+    from fortune.ziwei import star_traits as ST
+    chart = ST.add_to(chart)                      # 星曜特性（2026-12-24 使用者要求）
     kind = chart_kind(chart)
     cards = select_cards(chart)
     dirs = directions(chart, period)
     persona = load_persona()
     sp = system_prompt(persona, system, kind, period.group, period.span, is_minor(chart, period.start))
+    if system == "ziwei":
+        sp = ST.with_rule(sp)
     fallback = lambda: mock_text(chart, period, dirs, persona)  # noqa: E731
     return chart, period, cards, dirs, persona, sp, user_prompt(chart, period, cards, dirs, focus), fallback
 

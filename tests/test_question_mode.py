@@ -268,3 +268,14 @@ def test_star_traits_in_full_and_topic_reading_20261224():
     assert any(x.id == "ziwei.star_traits" for x in r[0].facts) and "星曜特性（必寫）" in r[4]
     ch, *_ , sp, _ = R._prepare("bazi", b, None, date(2026, 12, 24))
     assert not any(x.id == "ziwei.star_traits" for x in ch.facts) and "星曜特性（必寫）" not in sp
+
+
+def test_star_traits_in_period_reading_20261224():
+    """指定時段解讀也帶星曜特性（使用者 2026-12-24）。"""
+    from fortune.birth import BirthInput
+    from fortune.reading import period_reading as PR
+    b = BirthInput(birth_date="1990-06-15", birth_time="10:00", gender="female", place="台北").with_geo()
+    for ps in ("2027-03", "year:2027", "2027-03-15"):
+        chart, _, _, _, _, sp, up, _ = PR._prepare("ziwei", b, ps, None, None)
+        assert any(f.id == "ziwei.star_traits" for f in chart.facts), ps
+        assert "星曜特性（必寫）" in sp and "ziwei.star_traits" in up, ps
