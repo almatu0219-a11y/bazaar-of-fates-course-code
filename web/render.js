@@ -672,15 +672,38 @@ function renderPatterns(enrich) {
 function renderGeju(chart) {
   const fs = (chart.facts || []).filter((f) => /^ziwei\.geju\./.test(f.id) && f.label === '格局（三層條件）');
   if (!fs.length) return null;
-  return el('div', { class: 'patterns geju-patterns' },
-    el('span', { class: 'lbl', text: '格局', title: '成格條件符合才列；滑鼠停在格局上看加分、破格條件有沒有出現。只列條件，不判吉凶、不分上下格' }),
+  // 2026-12-24：滑鼠停留的小提示在手機上看不到、電腦上也要停很久，改成點一下在下方展開條件與知識卡，再點一下收起
+  const box = el('div', { class: 'geju-detail' });
+  let openKey = '';
+  const row = el('div', { class: 'patterns geju-patterns' },
+    el('span', { class: 'lbl', text: '格局', title: '成格條件符合才列；點格局看成格、加分、破格條件與意思。只列條件，不判吉凶、不分上下格' }),
     fs.map((f) => {
       const [head, req] = f.value.split('：成格條件符合——');
       const m = head.match(/^(.*)（([^）]*)）$/) || [null, head, ''];
       const brk = /出現（/.test(f.note || '');
-      return el('span', { class: `ptn${brk ? ' has-break' : ''}`, title: `成格條件：${req || ''}\n${(f.note || '').replace(/。/g, '\n')}` },
+      const pill = el('button', { type: 'button', class: `ptn${brk ? ' has-break' : ''}`, title: '點一下看條件與意思' },
         m[1], m[2] && el('small', { text: m[2] }), brk && el('small', { class: 'brk', text: '有破格條件' }));
+      pill.addEventListener('click', () => showGeju(box, f.id, m[1], req, f.note, (k) => { const same = openKey === k; openKey = same ? '' : k; return same; }));
+      return pill;
     }));
+  return el('div', {}, row, box);
+}
+
+/** 展開一個格局：條件逐條列出，再找同名的格局知識卡（zwgeju.*）附上意思 */
+async function showGeju(box, key, name, req, note, flip) {
+  clear(box);
+  if (flip(key)) return;                                   // 再點同一個＝收起
+  const lines = (note || '').split('。').map((x) => x.trim()).filter(Boolean);
+  box.append(el('div', { class: 'evidence-detail' },
+    el('b', { text: name }),
+    el('div', { text: `成格條件：${req || ''}` }),
+    lines.map((x) => el('div', { text: x }))));
+  if (typeof request !== 'function' || typeof cardDetail !== 'function') return;
+  try {
+    const list = await request('/api/cards');
+    const hit = (list || []).find((c) => c && c.name === name && /^zwgeju\./.test(c.id));
+    if (hit && box.firstChild && box.firstChild.querySelector('b')?.textContent === name) box.append(cardDetail(await fetchCard(hit.id)));
+  } catch { /* 查不到卡就只顯示條件 */ }
 }
 
 /** 格局掃描膠囊（位置條件，不判成格與吉凶）：本命 ziwei.pattern.*、今年忌夾 ziwei.jiaji.* */

@@ -762,6 +762,8 @@ input:focus, select:focus { outline: none; border-color: var(--gold); box-shadow
 .ptn { padding: 0 8px; border-radius: 999px; border: 1px solid var(--line); color: var(--gold); font-family: var(--serif); cursor: help; white-space: nowrap; }
 .ptn small { color: var(--ink-mute); font-size: 0.62rem; margin-left: 3px; font-family: var(--sans); }
 .ptn.broken { border-style: dashed; }
+button.ptn { background: none; font-size: inherit; line-height: inherit; cursor: pointer; }
+.geju-detail .evidence-detail { margin: 6px auto 0; max-width: 640px; text-align: left; font-size: 0.8rem; }
 .ptn.has-break { border-style: dashed; }
 .ptn small.brk { color: var(--cinnabar); }   /* 另有煞曜條件：只作標記，不劃掉（不判成格） */
 
