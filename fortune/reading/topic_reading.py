@@ -270,9 +270,13 @@ def _prepare(system: str, birth: BirthInput, topic: str, period_s: str | None, f
         xf = xiaoxian_ref_fact(birth, y, "love", school or _resolve_school(), date(y, 7, 1) if period else (today or date.today()))
         if xf:
             chart, xref = chart.model_copy(update={"facts": chart.facts + [xf]}), True
+    from fortune.ziwei import star_traits as ST
+    chart = ST.add_to(chart)                      # 星曜特性（2026-12-24 使用者要求）
     cards = select_cards(chart)
     persona = load_persona()
     sp = system_prompt(persona, system, topic, period, chart_kind(chart), brief)
+    if system == "ziwei":
+        sp = ST.with_rule(sp)
     if xref:
         from fortune.ziwei.layers import XIAOXIAN_REF_RULE
         sp = sp.replace("\n輸出格式", "\n" + XIAOXIAN_REF_RULE + "\n輸出格式", 1) if "\n輸出格式" in sp else sp + "\n" + XIAOXIAN_REF_RULE

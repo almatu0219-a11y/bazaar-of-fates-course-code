@@ -412,11 +412,15 @@ def _mock_xiaoliuren(chart: ChartData, cmap: dict[str, Card], dirs: list[Directi
 # ---------------------------------------------------------------- 主流程
 def _prepare(system: str, birth: BirthInput, focus: str | None, today: date | None, school=None):
     from fortune.ziwei.layers import filter_chart
-    chart = filter_chart(cast(system, birth, today=today, school=school), "liunian")   # 紫微只疊本命、大限、流年
+    from fortune.ziwei import star_traits as ST
+    chart = ST.add_to(filter_chart(cast(system, birth, today=today, school=school), "liunian"))   # 紫微只疊本命、大限、流年；附星曜特性（2026-12-24）
     cards = select_cards(chart)
     dirs = directions(chart)
     persona = load_persona()
-    return chart, cards, dirs, persona, system_prompt(persona, chart.system, chart_kind(chart), is_minor(chart)), user_prompt(chart, cards, dirs, focus)
+    sp = system_prompt(persona, chart.system, chart_kind(chart), is_minor(chart))
+    if chart.system == "ziwei":
+        sp = ST.with_rule(sp)
+    return chart, cards, dirs, persona, sp, user_prompt(chart, cards, dirs, focus)
 
 
 def _finish(chart: ChartData, cards: list[Card], dirs: list[Direction], persona: Persona, res: llm.LLMResult,

@@ -76,3 +76,41 @@ def fact(texts: list[str], palace_stars: list[str], where: str, Fact, fid: str =
     return Fact(id=fid, group="問題主因", label="星曜特性（這件事為了什麼順、為了什麼卡）",
                 value=("｜".join(lines) or "這次的主因與月份沒有四化落在主星上"),
                 note=(f"{where}裡的星：" + "、".join(here)) if here else f"{where}沒有主星或輔星", how=HOW)
+
+
+# 完整解讀、主題解讀（2026-12-24 使用者要求）：整張盤（已依三層篩過）裡出現的四化都附特性
+_HUA_ANY = re.compile("(" + "|".join(TRAITS) + r")[（(]?(化祿|化權|化科|化忌)")
+CHART_ID = "ziwei.star_traits"
+RULE_CHART = ("- 星曜特性（必寫）：說到任何四化（生年、大限、流年、流月或宮干飛化）讓某件事順或卡時，都要照「星曜特性」事實（ziwei.star_traits）"
+              "用生活化的話講出是為了什麼人事順、為了什麼人事卡（例如太陽化忌＝和男性長輩或主管意見不合、付出沒被看見），不可只寫「化忌入某宮」；"
+              "說到宮內主星時也可以用它的「跟什麼有關」。\n")
+
+
+def chart_fact(chart, Fact):
+    """掃整張紫微盤的事實文字，把出現的「星＋化」整理成一條星曜特性事實；沒有就回 None。"""
+    seen, lines = set(), []
+    for f in chart.facts:
+        if f.id == CHART_ID:
+            continue
+        for s, h in _HUA_ANY.findall(f"{f.value} {f.note or ''}"):
+            p = phrase(s, h)
+            if p and p not in seen:
+                seen.add(p); lines.append(p)
+    if not lines:
+        return None
+    return Fact(id=CHART_ID, group="星曜特性", label="星曜特性（四化讓什麼事順、什麼事卡）", value="｜".join(lines),
+                note="盤上出現的生年、運限與飛化四化，各自代表的人事；天府、七殺不化四化，紫微、破軍、左輔、右弼不化忌", how=HOW)
+
+
+def add_to(chart):
+    """紫微盤加上星曜特性事實（八字等其他系統原樣回傳）。"""
+    if getattr(chart, "system", "") != "ziwei":
+        return chart
+    from fortune.chart import Fact
+    f = chart_fact(chart, Fact)
+    return chart.model_copy(update={"facts": chart.facts + [f]}) if f else chart
+
+
+def with_rule(sp: str) -> str:
+    """把星曜特性規則插在「輸出格式」前面。"""
+    return sp.replace("\n輸出格式", "\n" + RULE_CHART + "\n輸出格式", 1) if "\n輸出格式" in sp else sp + "\n" + RULE_CHART

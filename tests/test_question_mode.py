@@ -253,3 +253,18 @@ def test_star_traits_in_question_mode_20261224():
     assert "ziwei.question.星曜特性" in ids and "裡的星" in ids["ziwei.question.星曜特性"].note
     assert "星曜：" in ids["ziwei.shiji.focus.問題"].value
     assert "星曜特性（必寫）" in sp
+
+
+def test_star_traits_in_full_and_topic_reading_20261224():
+    """完整解讀、主題解讀也帶星曜特性（使用者 2026-12-24）：多一條 ziwei.star_traits，提示詞有必寫規則；八字不加。"""
+    from datetime import date
+    from fortune.birth import BirthInput
+    from fortune.reading import report as R, topic_reading as T
+    b = BirthInput(birth_date="1990-06-15", birth_time="10:00", gender="female", place="台北").with_geo()
+    ch, _, _, _, sp, up = R._prepare("ziwei", b, None, date(2026, 12, 24))
+    f = next(x for x in ch.facts if x.id == "ziwei.star_traits")
+    assert "＝" in f.value and "ziwei.star_traits" in sp and "ziwei.star_traits" in up
+    r = T._prepare("ziwei", b, "wealth", None, None, date(2026, 12, 24), None)
+    assert any(x.id == "ziwei.star_traits" for x in r[0].facts) and "星曜特性（必寫）" in r[4]
+    ch, *_ , sp, _ = R._prepare("bazi", b, None, date(2026, 12, 24))
+    assert not any(x.id == "ziwei.star_traits" for x in ch.facts) and "星曜特性（必寫）" not in sp
