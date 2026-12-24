@@ -70,7 +70,7 @@ def system_prompt(persona: Persona, m: Matter, company: bool) -> str:
 - 你不會排盤。占盤已由程式算好，列在「盤面事實」裡，每條前面有 [id]。你只能解讀這些事實，不可自行推算干支、星曜、宮位或四化。
 - 每一段的「依據」只能寫出現在盤面事實裡的 id；「知識卡」只能寫我提供的卡 id。沒有依據的句子不要寫。
 - 不談{avoid}；不說「保證」「百分之百」「一定會」。
-{ZIZHAN_RULE}{ST.RULE.replace("（ziwei.question.星曜特性）", "")}{comp}{P.BRIGHTNESS_RULE}{P.PLAIN_RULE}- 用繁體中文，口語但不輕浮。
+{ZIZHAN_RULE}{ST.RULE.replace("（ziwei.question.星曜特性）", "（ziwei.star_traits）")}{comp}{P.BRIGHTNESS_RULE}{P.PLAIN_RULE}- 用繁體中文，口語但不輕浮。
 
 {output_format()}"""
 
@@ -191,6 +191,8 @@ def _prepare(birth: BirthInput, focus: str, school, owner: str | None, pick: str
     yfacts, yinfo = _yingqi(birth, focus, m, info["judge"], company, school)
     info["yingqi"] = yinfo
     chart = chart.model_copy(update={"facts": chart.facts + jfacts + yfacts})
+    from fortune.ziwei import star_traits as ST
+    chart = ST.add_to(chart)                      # 星曜特性（2026-12-24）：占盤上所有四化的樣子
     S = palace_set(m)
     zw = ZZ.as_ziwei(chart)
     cards = [c for c in select_cards(zw, limit=10) if not c.id.startswith(("gong.", "qiye.gong.")) or any(p in (c.name + " ".join(c.keywords)) for p in S)]

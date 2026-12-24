@@ -292,3 +292,25 @@ def test_star_traits_in_synastry_20261224():
     fly = [i for i in SY.compare_ziwei(a, b) if "飛入" in i.title]
     assert fly and all("星曜：" in i.text for i in fly)
     assert "星曜特性（必寫）" in SY.SYN_STAR_RULE
+
+
+def test_star_traits_zizhan_chat_company_20261224():
+    """紫占、對話、公司盤也帶星曜特性（使用者 2026-12-24）；公司盤規則把人事換成公司的對應。"""
+    from datetime import date
+    from fortune.birth import BirthInput
+    from fortune.reading import zizhan_reading as ZR, report as R, question_reading as Q
+    from fortune.chat import session as CS
+    from fortune.reading.persona import load_persona
+    zb = BirthInput(birth_date="2026-12-17", birth_time="10:30", gender="female", place="台北")
+    chart, m, info, persona, sp, up = ZR._prepare(zb, "這次面試會不會上", None, None, None)
+    assert any(f.id == "ziwei.star_traits" for f in chart.facts) and "ziwei.star_traits" in sp and "公司盤時" in sp
+    co = BirthInput(birth_date="2015-03-10", birth_time="09:00", gender="male", place="台北", kind="company").with_geo()
+    ch, *_, sp2, _ = R._prepare("ziwei", co, None, date(2026, 12, 24))
+    assert any(f.id == "ziwei.star_traits" for f in ch.facts) and "主管機關" in sp2
+    qm = next(x for x in Q.matters("company"))
+    qc, *_ = Q._prepare(co, "明年營收", qm, None, date(2026, 12, 24), None)
+    assert any(f.id == "ziwei.question.星曜特性" for f in qc.facts)
+    charts = CS._cast_pair(BirthInput(birth_date="1990-06-15", birth_time="10:00", gender="female", place="台北"), date(2026, 12, 24), None)
+    assert any(f.id == "ziwei.star_traits" for f in charts["ziwei"].facts)
+    fixed, _ = CS._chat_system({"charts": {k: v.model_dump() for k, v in charts.items()}, "birth": {}}, load_persona())
+    assert "星曜特性（必寫）" in fixed and "太陰（女性家人或伴侶" in fixed

@@ -107,7 +107,8 @@ def delete_session(sid: str) -> bool:
 def _cast_pair(birth: BirthInput, today, school) -> dict[str, ChartData]:
     charts: dict[str, ChartData] = {"bazi": cast("bazi", birth, today=today, school=school)}
     try:
-        charts["ziwei"] = cast("ziwei", birth, today=today, school=school)   # 公司盤也排紫微（宮位用公司的意思讀）
+        from fortune.ziwei import star_traits as ST
+        charts["ziwei"] = ST.add_to(cast("ziwei", birth, today=today, school=school))   # 公司盤也排紫微（宮位用公司的意思讀）；附星曜特性（2026-12-24）
     except NeedsBirthTime:
         pass
     return charts
@@ -411,6 +412,9 @@ def _chat_system(sess: dict[str, Any], persona) -> tuple[str, str]:
         fixed += ("\n- 紫微每次只疊三層，依問題的時間範圍選一組：問大限（十年）看本命、大限、小限（recast_daxian）；問流年看本命、大限、流年"
                   "（盤面事實與 recast_year）；問某月看大限、流年、流月；問某天看流年、流月、流日（recast_date）。"
                   "回答時只用那一組三層的宮位名稱與四化，不可混用其他層；小限四化依小限命宮宮干，照工具結果寫，不要自己推算。")
+    if "ziwei" in sess["charts"]:                         # 星曜特性（2026-12-24）：工具會重排流年流月，整張表一起給
+        from fortune.ziwei import star_traits as ST
+        fixed += "\n" + ST.chat_rule()
     if "bazi" in sess["charts"]:                          # 八字看盤固定順序（使用者指定：旺衰優先）
         from fortune.reading.prompt import BAZI_ORDER_RULE
         fixed += "\n" + BAZI_ORDER_RULE.rstrip("\n")

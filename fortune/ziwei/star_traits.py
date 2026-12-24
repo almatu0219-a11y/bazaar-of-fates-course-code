@@ -27,11 +27,14 @@ TRAITS: dict[str, tuple[str, str, str | None, str]] = {
 }
 _HUA = re.compile("(" + "|".join(TRAITS) + ")(化祿|化權|化科|化忌)")
 
+COMPANY = ("公司盤時，把表裡的人事換成公司裡的對應：男性長輩或主管→老闆、上級單位、主管機關或大客戶；女性家人或伴侶→女性主管、內勤或合作夥伴；"
+           "存款、房產→公司的現金、準備金與資產；照顧→員工照顧與福利；平輩幫手→同業、同事或合夥人。")
 HOW = ("星曜特性（使用者 2026-12-24 審定）：四化落在哪顆星，說明這件事是為了什麼順、為了什麼卡；"
        "化祿、化權、化科用「順」的說法，化忌用「卡」的說法。只說方向，實際情況照盤上其他條件。")
 RULE = ("- 星曜特性（必寫）：每次說到某個四化讓這件事順或卡（主因、推力、最該注意與最有利的月份、可能發生的事），"
         "都要照「星曜特性」事實（ziwei.question.星曜特性）或括號裡的「星曜：」說明，用生活化的話講出是為了什麼人事順、為了什麼人事卡"
-        "（例如太陽化忌＝和男性長輩或主管意見不合、付出沒被看見），不可只寫「化忌入某宮」。主看宮位裡的星也照這張表說它跟什麼有關。\n")
+        "（例如太陽化忌＝和男性長輩或主管意見不合、付出沒被看見），不可只寫「化忌入某宮」。主看宮位裡的星也照這張表說它跟什麼有關。"
+        + COMPANY + "\n")
 
 
 def phrase(star: str, hua: str) -> str | None:
@@ -83,7 +86,7 @@ _HUA_ANY = re.compile("(" + "|".join(TRAITS) + r")[（(]?(化祿|化權|化科|�
 CHART_ID = "ziwei.star_traits"
 RULE_CHART = ("- 星曜特性（必寫）：說到任何四化（生年、大限、流年、流月或宮干飛化）讓某件事順或卡時，都要照「星曜特性」事實（ziwei.star_traits）"
               "用生活化的話講出是為了什麼人事順、為了什麼人事卡（例如太陽化忌＝和男性長輩或主管意見不合、付出沒被看見），不可只寫「化忌入某宮」；"
-              "說到宮內主星時也可以用它的「跟什麼有關」。\n")
+              "說到宮內主星時也可以用它的「跟什麼有關」。" + COMPANY + "\n")
 
 
 def chart_fact(chart, Fact):
@@ -104,7 +107,7 @@ def chart_fact(chart, Fact):
 
 def add_to(chart):
     """紫微盤加上星曜特性事實（八字等其他系統原樣回傳）。"""
-    if getattr(chart, "system", "") != "ziwei":
+    if getattr(chart, "system", "") not in ("ziwei", "zizhan"):
         return chart
     from fortune.chart import Fact
     f = chart_fact(chart, Fact)
@@ -114,3 +117,16 @@ def add_to(chart):
 def with_rule(sp: str) -> str:
     """把星曜特性規則插在「輸出格式」前面。"""
     return sp.replace("\n輸出格式", "\n" + RULE_CHART + "\n輸出格式", 1) if "\n輸出格式" in sp else sp + "\n" + RULE_CHART
+
+
+def table_text() -> str:
+    """整張表（對話用：對話會臨時重排流年、流月，事先給整張表，任何四化都查得到）。"""
+    rows = []
+    for s, (about, good, bad, note) in TRAITS.items():
+        rows.append(f"{s}（{about}）：順＝{good or '—'}；卡＝{bad or '不化忌'}" + (f"；{note}" if note else ""))
+    return "\n".join(rows)
+
+
+def chat_rule() -> str:
+    return ("- 星曜特性（必寫）：說到任何四化（生年、大限、流年、流月、流日或宮干飛化）讓某件事順或卡時，照下面這張表用生活化的話講出是為了什麼人事；"
+            "化祿、化權、化科用「順」那句，化忌用「卡」那句，不可只寫「化忌入某宮」。" + COMPANY + "\n" + table_text())
