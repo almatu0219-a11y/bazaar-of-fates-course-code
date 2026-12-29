@@ -33,6 +33,28 @@ def borrow_blockers(p) -> list[str]:
     """空宮裡擋住「借對宮」的星；空的清單＝可以借（有主星的宮不談借）。"""
     return [s for s in NO_BORROW_STARS if s in p.lucky + p.unlucky]
 
+
+def luck_blockers(names) -> list[str]:
+    """運限落進這宮的擎羊、陀羅（大限擎羊、流羊、流月陀羅…）：本流派（課堂第四課，使用者 2026-12-29 同意）
+    運限的羊陀落進空宮，那段時間就借不到對宮。"""
+    return [n for n in (names or []) if n.endswith(("擎羊", "陀羅")) or n in ("流羊", "流陀")]
+
+
+LUCK_BORROW_WORD = "這段時間不借對宮（本流派：運限的擎羊、陀羅落進空宮，那段時間就借不到；不是借來的力量只有一半）"
+
+
+def borrow_note(p, opp, luck=()) -> str:
+    """空宮借對宮的說明（有主星的宮回空字串）；luck＝運限落在這宮的星名。"""
+    if p.major:
+        return ""
+    natal = borrow_blockers(p)
+    if natal:
+        return f"空宮內有{'、'.join(natal)}，不借對宮"
+    lb = luck_blockers(luck)
+    if lb:
+        return f"空宮，{'、'.join(lb)}進來，{LUCK_BORROW_WORD}，以宮內的星和這顆煞論"
+    return f"空宮，借對宮{opp.name}主星{'、'.join(opp.major) or '（對宮也空）'}"
+
 # 六十甲子納音五行（每兩個干支一組，共三十組）
 _NAYIN = "金火木土金火水土金木水土火木水金火木土金火水土金木水土火木水"
 _JU = {"水": 2, "木": 3, "金": 4, "土": 5, "火": 6}

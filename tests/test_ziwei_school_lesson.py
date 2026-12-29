@@ -1133,3 +1133,55 @@ def test_lesson2_notes_20261223():
     assert "不把化忌當破格" in card("zwgeju.sanqijiahui")
     src = Path(P.__file__).read_text(encoding="utf-8")
     assert "環境比能力重要" in src and "只有化科沒有化權" in src
+
+
+# ---------------------------------------------------------------- 課堂第四課（使用者 2026-12-29：全部照課堂；內容直接點出缺點）
+def test_lesson4_luck_yangtuo_blocks_borrow_20261229():
+    """運限的擎羊、陀羅落進空宮，那段時間不借對宮：流年疊宮與健康提醒都會寫出來。"""
+    from datetime import date
+    from fortune.birth import BirthInput
+    from fortune.chart import _ziwei_overlay_facts
+    from fortune.ziwei import engine as Z, health as H
+    c = Z.cast(BirthInput(birth_date="1983-02-15", birth_time="14:00", gender="male", place="台北"), today=date(2033, 7, 1))
+    cur = c.current_daxian(2033 - 1983)
+    ov = {f.id: f for f in _ziwei_overlay_facts(c, cur, 2033, "standard")}
+    assert "這段時間不借對宮" in ov["ziwei.overlay.2033.父母宮"].note
+    hs = [f for f in H.health_facts(c, cur, 2033, "standard") if "這段時間不借對宮" in (f.note or "")]
+    assert hs and hs[0].id == "ziwei.health.watch.2033.疾厄宮"
+    # 輔助函式：本命有四煞或昌曲照舊、運限羊陀才擋、其他流曜不擋
+    empty = next(p for p in c.palaces if not p.major and not Z.borrow_blockers(p))
+    opp = c.palaces[(c.palaces.index(empty) + 6) % 12]
+    assert Z.borrow_note(empty, opp, ["流年擎羊"]).startswith("空宮，流年擎羊進來")
+    assert Z.borrow_note(empty, opp, ["流祿", "流馬"]).startswith("空宮，借對宮")
+    assert Z.luck_blockers(["大限陀羅", "流羊", "流月祿存"]) == ["大限陀羅", "流羊"]
+
+
+def test_lesson4_changqu_health_20261229():
+    from types import SimpleNamespace as N
+    from fortune.ziwei import health as H
+
+    def pal(br, major=(), lucky=(), unlucky=()):
+        return N(branch=br, major=list(major), lucky=list(lucky), unlucky=list(unlucky))
+    ps = {"疾厄宮": pal("寅", ["天機"], ["文昌"], ["鈴星"]), "命宮": pal("丑", ["太陽", "太陰"], ["文昌", "文曲"]),
+          "福德宮": pal("卯", ["天同"])}
+    out = H.changqu_natal(N(palace=lambda n: ps[n]))
+    assert "肺、呼吸道、皮膚" in out["疾厄宮"][0] and "神經衰弱" in out["疾厄宮"][1] and "鈴星" in out["疾厄宮"][1]
+    assert "情緒與思慮的問題多半會有" in out["命宮"][0]
+    assert "福德宮" not in out
+
+
+def test_lesson4_xiaoxian_health_and_text_20261229():
+    from pathlib import Path
+    from fortune.ziwei.layers import XIAOXIAN_REF_MATTERS, XIAOXIAN_REF_RULE
+    from fortune.reading.prompt import BRIGHTNESS_RULE
+    from fortune.bazi.synastry import RELATION_RULE
+    from fortune.knowledge.store import load_cards
+    assert XIAOXIAN_REF_MATTERS["health"] == "疾厄宮" and "健康" in XIAOXIAN_REF_RULE
+    for word in ("那段時間也借不到", "逆水忌", "三層四化集中", "羊陀夾命", "注意力", "環境加個性等於結果", "約定或狀態被打破", "生肖線索", "煞忌的分布"):
+        assert word in BRIGHTNESS_RULE, word
+    assert "父母滿意" in RELATION_RULE["love"] and "交友宮" in RELATION_RULE["love"]
+    cards = load_cards()
+    for cid, word in [("star.qingyang", "注意力"), ("star.tuoluo", "白手起家"), ("fuxing.lucun", "武曲"), ("star.wenchang", "約定或狀態被打破"),
+                      ("star.wenqu", "異途功名"), ("star.youbi", "守好界線"), ("star.tiankui", "坐貴向貴"), ("star.zuofu", "生肖")]:
+        assert word in "\n".join(cards[cid].sections.values()), cid
+    assert "缺點直說" in Path("persona/personal.yaml").read_text(encoding="utf-8")

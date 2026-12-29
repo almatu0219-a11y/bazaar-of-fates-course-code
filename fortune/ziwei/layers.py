@@ -85,6 +85,8 @@ def layer_facts(c, layers: list[Layer], key: str, variant: str, flow_stars: dict
         p = natal_at[b]
         stars = "、".join(f"{s}（{'、'.join(hua_by_star[s])}）" if s in hua_by_star else s for s in p.major + p.lucky + p.unlucky) or "空宮"
         extra = f"；流曜：{'、'.join(flow_at[b])}" if b in flow_at else ""
+        if not p.major:                                   # 空宮借不借（運限羊陀進來那段時間不借，課堂第四課）
+            extra += "；" + Z.borrow_note(p, natal_at[(b + 6) % 12], flow_at.get(b))
         out.append(Fact(id=f"ziwei.layer.{key}.{pname}", group="三層疊宮", label=f"{focus.name}{pname}（{p.stem}{p.branch}）",
                         value="疊" + "、".join(f"{ly.name}{_palace_name(ly.life, b)}" for ly in rest),
                         note=f"宮內：{stars}{extra}（本次只疊{group}三層）", how=HOW_LAYERS))
@@ -291,19 +293,20 @@ def rule_text(group: str) -> str:
             f"不可提其他層的宮位或四化；盤面沒給的層不要自己推算。\n")
 
 
-# ---------------------------------------------------------------- 感情、子女另附當年小限（使用者 2026-12-23 依課堂說法同意，照建議：只當參考、不計分）
-XIAOXIAN_REF_MATTERS = {"love": "夫妻宮", "kids": "子女宮"}
-XIAOXIAN_REF_RULE = ("- 感情、子女這類很靠自己選擇的事，盤面事實另附一條「小限參考」（ziwei.xiaoxian_ref.…）：小限看的是自己這一年的選擇，"
+# ---------------------------------------------------------------- 感情、子女、健康另附當年小限（使用者 2026-12-23 依課堂說法同意，照建議：只當參考、不計分；
+#                                                                   健康 2026-12-29 依課堂第四課加入：結婚、生子、生病參看小限，工作、理財看流年）
+XIAOXIAN_REF_MATTERS = {"love": "夫妻宮", "kids": "子女宮", "health": "疾厄宮"}
+XIAOXIAN_REF_RULE = ("- 感情、子女、健康這類和自己身體、自己選擇關係很大的事，盤面事實另附一條「小限參考」（ziwei.xiaoxian_ref.…）：小限看的是自己這一年的狀況與選擇（健康就是自己身體這一年的狀況），"
                      "流年看外在環境給的機會。可以照那條事實提小限（這是三層之外唯一可以提的一層，不要自己推算小限的其他宮）："
                      "小限那邊有煞忌或化忌打到，說成「多半和自己這一年的選擇有關」；只有流年有、小限沒有，說成「外在環境帶來的機會或考驗」，"
                      "本命、大限、小限都沒有明顯缺陷的人通常守得住。小限只當參考，不改變程式判斷的主因與強弱。\n")
-HOW_XIAOXIAN_REF = ("小限參考（使用者流派・課堂筆記整理，改寫）：感情、懷孕這類高度靠自己選擇的事，小限的影響仍然很大，所以問到某一年時另附當年小限；"
+HOW_XIAOXIAN_REF = ("小限參考（使用者流派・課堂筆記整理，改寫）：結婚、懷孕生子、生病這類和自己狀況、自己決定關係很大的事，小限的影響仍然很大，所以問到某一年時另附當年小限；"
                     "小限命宮依生年三合定起點、虛歲一歲一宮、男順女逆，小限四化依小限命宮宮干；煞忌分級的小限組＝本命＋大限＋小限。"
                     "只當參考，不疊成第四層、不計入主因分數。")
 
 
 def xiaoxian_ref(birth, year: int, matter: str, school, ref: date | None = None) -> dict | None:
-    """事項是感情或子女時，那一年（流年農曆年 year）的小限狀況；性別未填、沒有時辰、公司盤或不是這兩類回 None。"""
+    """事項是感情、子女或健康時，那一年（流年農曆年 year）的小限狀況；性別未填、沒有時辰、公司盤或不是這兩類回 None。"""
     main = XIAOXIAN_REF_MATTERS.get(matter)
     if not main or birth.is_company:
         return None

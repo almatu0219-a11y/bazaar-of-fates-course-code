@@ -263,11 +263,11 @@ def _prepare(system: str, birth: BirthInput, topic: str, period_s: str | None, f
     if note:
         chart = chart.model_copy(update={"warnings": [note] + list(chart.warnings)})
     xref = False
-    if system == "ziwei" and topic == "love" and not birth.is_company and (period is None or period.year):   # 感情主題問某一年：另附小限（2026-12-23）
+    if system == "ziwei" and topic in ("love", "health") and not birth.is_company and (period is None or period.year):   # 感情（2026-12-23）、健康（2026-12-29）主題問某一年：另附小限
         from fortune.chart import _lunar_year_of
         from fortune.ziwei.layers import xiaoxian_ref_fact
         y = period.label_year if period else _lunar_year_of(today or date.today())
-        xf = xiaoxian_ref_fact(birth, y, "love", school or _resolve_school(), date(y, 7, 1) if period else (today or date.today()))
+        xf = xiaoxian_ref_fact(birth, y, topic, school or _resolve_school(), date(y, 7, 1) if period else (today or date.today()))
         if xf:
             chart, xref = chart.model_copy(update={"facts": chart.facts + [xf]}), True
     from fortune.ziwei import star_traits as ST

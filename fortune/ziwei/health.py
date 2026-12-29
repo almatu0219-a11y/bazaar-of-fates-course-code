@@ -175,6 +175,36 @@ def natal_weak(c) -> str:
     return f"天生弱點（本命疾厄宮）{'、'.join(bits)}" if bits else ""
 
 
+CHANGQU_HOW = "昌曲（使用者流派・課堂筆記整理，改寫）：文昌文曲是思慮的星，五行屬金"
+
+
+def changqu_natal(c) -> dict[str, list[str]]:
+    """本命昌曲的健康說法（課堂第四課，使用者 2026-12-29 同意）：
+    疾厄宮有昌曲＝肺、呼吸道、皮膚（昌曲屬金，中醫肺主皮毛）；再加煞＝神經方面（神經衰弱、神經性頭痛），有鈴星更重；
+    昌曲在丑未同宮又有太陽或太陰：在命宮、福德宮＝情緒與思慮的問題多半會有，在疾厄宮＝運限走到時容易有情緒狀況。"""
+    out: dict[str, list[str]] = {}
+    four = ("擎羊", "陀羅", "火星", "鈴星", "地空", "地劫")
+
+    def has(p, *names):
+        return [s for s in names if s in p.major + p.lucky + p.unlucky]
+
+    ji = c.palace("疾厄宮")
+    cq = has(ji, "文昌", "文曲")
+    if cq:
+        out.setdefault("疾厄宮", []).append(f"疾厄宮有{'、'.join(cq)}（昌曲屬金）：肺、呼吸道、皮膚要多照顧（中醫說肺主皮毛）")
+        sha = has(ji, *four)
+        if sha:
+            out["疾厄宮"].append(f"昌曲加{'、'.join(sha)}：神經方面要注意，例如神經衰弱、神經性頭痛"
+                                 + ("；鈴星讓思慮更重，這一點會更明顯" if "鈴星" in sha else ""))
+    for name in ("命宮", "福德宮", "疾厄宮"):
+        p = c.palace(name)
+        if p.branch in ("丑", "未") and len(has(p, "文昌", "文曲")) == 2 and has(p, "太陽", "太陰"):
+            txt = ("昌曲在丑未同宮又遇日月：理性感性都要、想很多，情緒與思慮的問題多半會有，要主動找方法紓解"
+                   if name != "疾厄宮" else "昌曲在丑未同宮又遇日月：運限走到時容易有情緒狀況")
+            out.setdefault(name, []).append(txt + ("；鈴星會讓這點更重" if "鈴星" in p.unlucky else ""))
+    return out
+
+
 def tendency(year: int, branch: str, head: str, same: list[str], medium: list[str], aux: list[str], who: str = SELF,
              ji: list[str] | None = None, major: list[str] | None = None, weak: str = "") -> str:
     """綜合傾向（程式判定）：年份＋部位（人形盤含左右）＋類型（同宮煞曜優先）＋程度（提醒等級）。
@@ -327,11 +357,13 @@ def health_facts(c, cur, year: int, variant: str, *, company: bool = False, next
         """坐守的化忌（生年、自化）：只記錄，不算飛宮引動。"""
         return [f"{s}生年化忌" for s in sorted(stars_of(p) & birth_ji)] + [f"{s}自化忌" for s, h in (p.self_hua or {}).items() if h == "化忌"]
 
-    def health_lines(p, ji_stars: set[str]) -> list[str]:
+    def health_lines(p, ji_stars: set[str], luck=None) -> list[str]:
         major = p.major
         borrow = ""
         if not major and Z.borrow_blockers(p):               # 使用者流派：空宮有四煞或文昌、文曲就不借對宮
             borrow = f"空宮，內有{'、'.join(Z.borrow_blockers(p))}，不借對宮"
+        elif not major and Z.luck_blockers(luck):            # 課堂第四課：運限羊陀落進空宮，那段時間也不借
+            borrow = f"空宮，{'、'.join(Z.luck_blockers(luck))}進來，{Z.LUCK_BORROW_WORD}"
         elif not major:
             opp = at[(Z.BRANCHES.index(p.branch) + 6) % 12]
             major, borrow = opp.major, f"空宮，借對宮{opp.name}"
@@ -415,7 +447,7 @@ def health_facts(c, cur, year: int, variant: str, *, company: bool = False, next
                                       f"化忌有引動但{why_not}，不列入正式提醒" + ("；對象：長輩為主" if whose(roles[b]) == ELDER else ""),
                                 note="；".join([tendency(year, p.branch, "觀察（化忌引動）", [_sha_name(x) for x in found], [], [], whose(roles[b]),
                                                          sorted(ji_stars), p.major, weak_for(b)),
-                                               who_line(roles[b])] + health_lines(p, ji_stars)) + "。" + DISCLAIMER, how=how))
+                                               who_line(roles[b])] + health_lines(p, ji_stars, flow_sha.get(b))) + "。" + DISCLAIMER, how=how))
                 continue
             level = "重點關注" if strong else "正式提醒"          # 只有強加重才升級；中度、輔助參考附在正式提醒後面
             head = level + ("" if strong else ("＋中度參考" if medium else "") + ("＋輔助參考" if aux else ""))
@@ -445,7 +477,7 @@ def health_facts(c, cur, year: int, variant: str, *, company: bool = False, next
                      + (f"；輔助參考：{'、'.join(aux)}" if aux else "")
                      + ("；對象：長輩為主" if whose(roles[b]) == ELDER else ""))
             out.append(Fact(id=f"ziwei.health.alert.{year}.{natal}", group="健康", label=f"{year} 年・化忌引動・{place_label(roles[b], natal, p.branch)}",
-                            value=value, note="；".join(structure + health_lines(p, ji_stars)) + "。" + DISCLAIMER, how=how))
+                            value=value, note="；".join(structure + health_lines(p, ji_stars, flow_sha.get(b))) + "。" + DISCLAIMER, how=how))
         # ---- 觀察區：大限、流年的命疾父三宮只有煞曜或不利主星，沒有化忌引動
         for b, rs in roles.items():
             time_roles = [r for r in rs if not r.startswith("本命")]
@@ -474,7 +506,7 @@ def health_facts(c, cur, year: int, variant: str, *, company: bool = False, next
                                 label=f"{year} 年・煞曜集中・{place_label(rs, natal, p.branch)}",
                                 value=f"{lv}：{'、'.join(p.major) or '空宮'}（{p.stem}{p.branch}）＋煞曜集中 {n_sha} 顆（{'、'.join(sha_list)}）；"
                                       f"宮位：{'、'.join(rs)}" + ("；對象：長輩為主" if whose(rs) == ELDER else ""),
-                                note="；".join(structure + health_lines(p, set())) + "。" + DISCLAIMER, how=how))
+                                note="；".join(structure + health_lines(p, set(), flow_sha.get(b))) + "。" + DISCLAIMER, how=how))
                 continue
             if found:
                 natal = name_at(life_b, b)
@@ -484,7 +516,7 @@ def health_facts(c, cur, year: int, variant: str, *, company: bool = False, next
                                       + ("；對象：長輩為主" if whose(time_roles) == ELDER else ""),
                                 note="；".join([tendency(year, p.branch, "觀察", [_sha_name(x) for x in found], [], [], whose(time_roles), [], p.major, weak_for(b)),
                                                who_line(time_roles)]
-                                              + health_lines(p, set())) + "。" + DISCLAIMER, how=how))
+                                              + health_lines(p, set(), flow_sha.get(b))) + "。" + DISCLAIMER, how=how))
         # ---- 加強觀察（使用者流派・讀書筆記《紫微攻略3》第七章，使用者 2026-12-16）：大限或流年命宮走到本命疾厄宮，
         #      而且宮內有煞星（含大限、流年羊陀）、化忌或四化（生年、大限、流年）→ 身體比較容易出狀況的時段
         jb = (life_b - Z.PALACE_NAMES.index("疾厄宮")) % 12
@@ -518,23 +550,31 @@ def health_facts(c, cur, year: int, variant: str, *, company: bool = False, next
                                     value=f"加強觀察：{'、'.join(p.major) or '空宮'}（{p.stem}{p.branch}）；{why}；身體比較容易出狀況的時段",
                                     note="；".join([tendency(year, p.branch, "加強觀察", [_sha_name(x) for x in sha_here], [], [], whose(rs),
                                                              sorted(ji_here), p.major, weak_for(jb)), who_line(rs)]
-                                                   + health_lines(p, ji_here)) + "。" + DISCLAIMER, how=how))
+                                                   + health_lines(p, ji_here, flow_sha.get(jb))) + "。" + DISCLAIMER, how=how))
         pending_all.extend(x for x in pending if x not in pending_all)
         return out
 
     out += timed(year, cur)
     if next_year:
         out += timed(*next_year)
-    # ---- 天生體質：本命疾厄宮一定列，命宮、父母宮有坐守化忌、煞曜或不利主星才列
-    for name in TARGETS:
+    # ---- 天生體質：本命疾厄宮一定列，命宮、父母宮有坐守化忌、煞曜或不利主星才列；
+    #      昌曲（課堂第四課）：命宮、福德宮昌曲加日月也列（福德宮只在這時列）
+    cq = changqu_natal(c)
+    for name in TARGETS + ("福德宮",):
         p = c.palace(name)
         trig = sit_ji(p) + [f"{s}同宮" for s in sha_in(p)] + [f"不利主星{s}" for s in bad_in(p)]
-        if name != "疾厄宮" and not trig:
+        if name == "福德宮":
+            if name not in cq:
+                continue
+            trig = []
+        if name != "疾厄宮" and not trig and name not in cq:
             continue
         ji = {t.split("生年化忌")[0].split("自化忌")[0] for t in sit_ji(p)}
+        lines = (health_lines(p, ji) if name != "福德宮" else []) + cq.get(name, [])
         out.append(Fact(id=f"ziwei.health.natal.{name}", group="健康", label=f"天生體質・本命{name}（{p.branch}）",
-                        value=f"天生體質：{'、'.join(p.major) or '空宮'}（{p.stem}{p.branch}）" + (f"＋{'、'.join(trig)}" if trig else ""),
-                        note="；".join(health_lines(p, ji)) + "。" + DISCLAIMER, how=how))
+                        value=f"天生體質：{'、'.join(p.major) or '空宮'}（{p.stem}{p.branch}）" + (f"＋{'、'.join(trig)}" if trig else "")
+                              + ("＋文昌文曲" if name in cq and not trig else ""),
+                        note="；".join(lines) + "。" + DISCLAIMER, how=how))
     if pending_all:
         out.append(Fact(id="ziwei.health.pending", group="健康", label="健康判定・待確認", value="待確認：" + "；".join(pending_all),
                         note="資料不完整的部分不做正式判定，也不自行推論或補盤。", how=how))

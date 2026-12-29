@@ -716,14 +716,20 @@ def _ziwei_overlay_facts(c, cur, year: int, variant: str) -> list[Fact]:
 
     out = []
     no_dx = "" if cur else "（大限資料不足：性別未填或尚未起大限，只疊本命）"
+    luck_at: dict[int, list[str]] = {}               # 大限、流年的擎羊陀羅（課堂第四課：落進空宮那段時間不借對宮）
+    for title, stem in ([("大限", cur.stem)] if cur else []) + [("流年", ys)]:
+        lu = Z._LUCUN[stem]
+        luck_at.setdefault((lu + 1) % 12, []).append(f"{title}擎羊")
+        luck_at.setdefault((lu - 1) % 12, []).append(f"{title}陀羅")
     for k, pname in enumerate(Z.PALACE_NAMES):
         b = (yb - k) % 12
         p = natal_at[b]
         stars = "、".join(f"{s}（{'、'.join(hua_by_star[s])}）" if s in hua_by_star else s for s in p.major + p.lucky + p.unlucky) or "空宮"
+        bn = Z.borrow_note(p, natal_at[(b + 6) % 12], luck_at.get(b)) if not p.major and Z.luck_blockers(luck_at.get(b)) else ""
         out.append(Fact(
             id=f"ziwei.overlay.{year}.{pname}", group="疊宮", label=f"{year} 流年{pname}（{p.stem}{p.branch}）",
             value=(f"疊大限{name_at(dl, b)}、本命{p.name}" if dl is not None else f"疊本命{p.name}"),
-            note=f"宮內：{stars}{no_dx}", how=_HOW_OVERLAY))
+            note=f"宮內：{stars}" + (f"；{bn}" if bn else "") + no_dx, how=_HOW_OVERLAY))
     fly = []
     for s, h in zip(Z.sihua_for(ys, variant), Z.HUA_NAMES):
         fly.append(f"{s}{h}入{where(star_branch[s])}" if s in star_branch else f"{s}{h}（盤上找不到這顆星）")
