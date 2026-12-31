@@ -1177,3 +1177,9 @@ button.ptn { background: none; font-size: inherit; line-height: inherit; cursor:
 .sf-svg { position: absolute; left: 0; top: 0; pointer-events: none; z-index: 2; overflow: visible; }
 .sf-svg line { stroke: var(--gold); stroke-width: 1.6; stroke-dasharray: 6 5; opacity: .85; }
 .sf-svg line.sf-opp-line { stroke-dasharray: 2 4; stroke-width: 1.8; }
+
+/* 名單分組與備註（2026-12-31） */
+.profile-meta { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: flex-end; }
+.profile-note-field { flex: 1 1 220px; }
+.profile-note-field input { width: 100%; }
+.profile-note-show { display: block; color: var(--gold); }

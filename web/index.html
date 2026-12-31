@@ -38,7 +38,16 @@
             <button type="button" class="btn small" data-profile="import">匯入備份</button>
             <input type="file" class="profile-file" accept=".json,application/json" hidden>
           </div>
-          <small class="hint">名單只存在這個瀏覽器，不會上傳；清除瀏覽器資料前請先「匯出備份」。</small>
+          <!-- 分組與備註（使用者 2026-12-31）：只存在這個瀏覽器，不送伺服器、不給 AI -->
+          <div class="profile-meta">
+            <label>分組
+              <select name="profile_group">
+                <option value="家人">家人</option><option value="朋友">朋友</option><option value="其他" selected>其他</option>
+              </select></label>
+            <label class="profile-note-field">備註
+              <input name="profile_note" maxlength="200" autocomplete="off" placeholder="例：大女兒；時辰不確定，可能午時"></label>
+          </div>
+          <small class="hint">名單只存在這個瀏覽器，不會上傳；分組、備註也一樣不會送出。清除瀏覽器資料前請先「匯出備份」。</small>
         </div>
         <label class="kind-field">類型
           <select name="kind">
@@ -278,6 +287,7 @@
               <button type="button" class="btn small" data-profile="save">儲存目前資料</button>
               <button type="button" class="btn small" data-profile="delete">刪除</button>
             </div>
+            <small class="profile-note-show hint" hidden></small>
           </div>
           <label>姓名 <input name="name" maxlength="20" placeholder="例：林小明"></label>
           <label>出生日期 <input name="birth_date" type="date" required min="1900-01-01" max="2100-12-31"></label>

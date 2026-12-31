@@ -541,6 +541,9 @@ function restoreForm(form, key) {
 // 舊版用「稱呼」當名字、另有「姓名」欄：第一次打開時自動轉換（有姓名用姓名，沒有用稱呼），驗證日誌接到對應的 id。
 const PROFILE_KEY = 'bof.profiles';
 const PROFILE_TEXT_FIELDS = ['id', 'kind', 'name', 'birth_date', 'birth_time', 'shichen', 'gender', 'birth_order', 'place', 'longitude', 'tz_offset_hours'];
+// 分組（使用者 2026-12-31：家人、朋友、其他；沒分過的算其他）與備註：只存在這台瀏覽器
+const PROFILE_GROUPS = ['家人', '朋友', '其他'];
+const profileGroup = (p) => (p && PROFILE_GROUPS.includes(p.group) ? p.group : '其他');
 const newProfileId = () => `p_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
 
 /** 只留認得的欄位；沒有姓名或日期格式不對就不要（匯入的檔案也走這裡）。舊格式：姓名＝full_name 或稱呼；沒有 id 就配一個 */
@@ -552,6 +555,8 @@ function cleanProfile(p) {
   if (!out.name || !/^\d{4}-\d{2}-\d{2}$/.test(out.birth_date || '')) return null;
   if (!out.id) out.id = newProfileId();
   if (typeof p.dst === 'boolean') out.dst = p.dst;
+  if (PROFILE_GROUPS.includes(p.group) && p.group !== '其他') out.group = p.group;
+  if (typeof p.note === 'string' && p.note.trim()) out.note = p.note.trim().slice(0, 200);
   return out;
 }
 /** 名單排序：個人在前、公司盤排最後；各自依姓名的筆畫由少到多（台灣通行筆畫，同筆畫再看部首與下一個字；英文名排在中文後） */
@@ -623,6 +628,8 @@ function profileFromForm(form) {
   for (const k of PROFILE_TEXT_FIELDS) { const f = form.elements[k]; if (f) p[k] = String(f.value || ''); }
   const box = form.elements.dst;
   if (box && !box.closest('.dst-check').hidden) p.dst = box.checked;
+  if (form.elements.profile_group) p.group = form.elements.profile_group.value;
+  if (form.elements.profile_note) p.note = form.elements.profile_note.value;
   return cleanProfile(p);
 }
 
@@ -630,6 +637,8 @@ function profileFromForm(form) {
 async function fillFormFromProfile(form, p) {
   for (const k of PROFILE_TEXT_FIELDS) { const f = form.elements[k]; if (f) f.value = p[k] || ({ tz_offset_hours: '8', kind: 'person' })[k] || ''; }
   applyKind(form);
+  if (form.elements.profile_group) form.elements.profile_group.value = profileGroup(p);
+  if (form.elements.profile_note) form.elements.profile_note.value = p.note || '';
   if (p.place) await geoLookup(form); else showDst(form, false);
   if (p.longitude) form.elements.longitude.value = p.longitude;
   const box = form.elements.dst;
@@ -684,12 +693,26 @@ function renderProfileSelects(target, id) {
   const list = loadProfiles();
   $$('.profile-select').forEach((sel) => {
     const want = sel === target ? id : sel.value;
-    clear(sel).append(
-      el('option', { value: '', text: list.length ? `選擇…（共 ${list.length} 筆）` : '（尚無儲存的命盤）' }),
-      ...list.map((p) => el('option', { value: p.id, text: profileText(p) })),
-    );
+    clear(sel).append(el('option', { value: '', text: list.length ? `選擇…（共 ${list.length} 筆）` : '（尚無儲存的命盤）' }));
+    for (const g of PROFILE_GROUPS) {                  // 依分組分段：家人、朋友、其他
+      const ps = list.filter((p) => profileGroup(p) === g);
+      if (!ps.length) continue;
+      const og = el('optgroup', { label: `${g}（${ps.length}）` });
+      og.append(...ps.map((p) => el('option', { value: p.id, text: profileText(p) })));
+      sel.append(og);
+    }
     sel.value = list.some((p) => p.id === want) ? want : '';
+    showProfileNote(sel);
   });
+}
+/** 選單下方小字顯示這個人的備註 */
+function showProfileNote(sel) {
+  const bar = sel.closest('.profile-bar');
+  const box = bar && $('.profile-note-show', bar);
+  if (!box) return;
+  const p = profileById(sel.value);
+  box.textContent = p && p.note ? `備註：${p.note}` : '';
+  box.hidden = !box.textContent;
 }
 
 const SAME_BIRTH = ['kind', 'birth_date', 'birth_time', 'shichen', 'gender'];
@@ -706,6 +729,10 @@ function saveProfileFromForm(form, sel) {
   const put = (id, msg) => {
     p.id = id;
     const i = list.findIndex((x) => x.id === id);
+    if (i >= 0 && !form.elements.profile_group) {      // 合盤分頁的第二個人沒有分組、備註欄：沿用原本的
+      if (list[i].group) p.group = list[i].group;
+      if (list[i].note) p.note = list[i].note;
+    }
     if (i >= 0) list[i] = p; else list.push(p);
     if (saveProfiles(list)) { renderProfileSelects(sel, p.id); notice(msg, 'ok'); if (form.id === 'birth-form') renderJournal(); }
   };
@@ -789,6 +816,7 @@ function setupProfileBar(form) {
   const sel = $('.profile-select', bar);
   sel.addEventListener('change', async () => {
     const p = profileById(sel.value);
+    showProfileNote(sel);
     if (!p) { if (form.id === 'birth-form') renderJournal(); return; }
     await fillFormFromProfile(form, p);
     if (form.id === 'birth-form') noteFirstPerson();
