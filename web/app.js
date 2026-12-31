@@ -541,9 +541,11 @@ function restoreForm(form, key) {
 // 舊版用「稱呼」當名字、另有「姓名」欄：第一次打開時自動轉換（有姓名用姓名，沒有用稱呼），驗證日誌接到對應的 id。
 const PROFILE_KEY = 'bof.profiles';
 const PROFILE_TEXT_FIELDS = ['id', 'kind', 'name', 'birth_date', 'birth_time', 'shichen', 'gender', 'birth_order', 'place', 'longitude', 'tz_offset_hours'];
-// 分組（使用者 2026-12-31：家人、朋友、其他；沒分過的算其他）與備註：只存在這台瀏覽器
-const PROFILE_GROUPS = ['家人', '朋友', '其他'];
-const profileGroup = (p) => (p && PROFILE_GROUPS.includes(p.group) ? p.group : '其他');
+// 分組（使用者 2026-12-31：家人、朋友、公司、客戶）與備註：只存在這台瀏覽器。
+// 沒分過的：公司盤歸「公司」，個人歸「未分組」（排最後，選單上可以再選）
+const PROFILE_GROUPS = ['家人', '朋友', '公司', '客戶'];
+const NO_GROUP = '未分組';
+const profileGroup = (p) => (p && PROFILE_GROUPS.includes(p.group) ? p.group : (p && p.kind === 'company' ? '公司' : NO_GROUP));
 const newProfileId = () => `p_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
 
 /** 只留認得的欄位；沒有姓名或日期格式不對就不要（匯入的檔案也走這裡）。舊格式：姓名＝full_name 或稱呼；沒有 id 就配一個 */
@@ -555,7 +557,7 @@ function cleanProfile(p) {
   if (!out.name || !/^\d{4}-\d{2}-\d{2}$/.test(out.birth_date || '')) return null;
   if (!out.id) out.id = newProfileId();
   if (typeof p.dst === 'boolean') out.dst = p.dst;
-  if (PROFILE_GROUPS.includes(p.group) && p.group !== '其他') out.group = p.group;
+  if (PROFILE_GROUPS.includes(p.group)) out.group = p.group;
   if (typeof p.note === 'string' && p.note.trim()) out.note = p.note.trim().slice(0, 200);
   return out;
 }
@@ -628,7 +630,7 @@ function profileFromForm(form) {
   for (const k of PROFILE_TEXT_FIELDS) { const f = form.elements[k]; if (f) p[k] = String(f.value || ''); }
   const box = form.elements.dst;
   if (box && !box.closest('.dst-check').hidden) p.dst = box.checked;
-  if (form.elements.profile_group) p.group = form.elements.profile_group.value;
+  if (form.elements.profile_group && form.elements.profile_group.value) p.group = form.elements.profile_group.value;
   if (form.elements.profile_note) p.note = form.elements.profile_note.value;
   return cleanProfile(p);
 }
@@ -637,7 +639,7 @@ function profileFromForm(form) {
 async function fillFormFromProfile(form, p) {
   for (const k of PROFILE_TEXT_FIELDS) { const f = form.elements[k]; if (f) f.value = p[k] || ({ tz_offset_hours: '8', kind: 'person' })[k] || ''; }
   applyKind(form);
-  if (form.elements.profile_group) form.elements.profile_group.value = profileGroup(p);
+  if (form.elements.profile_group) { const g = profileGroup(p); form.elements.profile_group.value = g === NO_GROUP ? '' : g; }
   if (form.elements.profile_note) form.elements.profile_note.value = p.note || '';
   if (p.place) await geoLookup(form); else showDst(form, false);
   if (p.longitude) form.elements.longitude.value = p.longitude;
@@ -694,7 +696,7 @@ function renderProfileSelects(target, id) {
   $$('.profile-select').forEach((sel) => {
     const want = sel === target ? id : sel.value;
     clear(sel).append(el('option', { value: '', text: list.length ? `選擇…（共 ${list.length} 筆）` : '（尚無儲存的命盤）' }));
-    for (const g of PROFILE_GROUPS) {                  // 依分組分段：家人、朋友、其他
+    for (const g of [...PROFILE_GROUPS, NO_GROUP]) {   // 依分組分段：家人、朋友、公司、客戶、未分組
       const ps = list.filter((p) => profileGroup(p) === g);
       if (!ps.length) continue;
       const og = el('optgroup', { label: `${g}（${ps.length}）` });
