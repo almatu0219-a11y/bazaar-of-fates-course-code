@@ -1437,7 +1437,100 @@ function pickCandidate(c) {
 }
 
 // ------------------------------------------------------------------ 排盤：流程
+// ------------------------------------------------------------------ 犯太歲（使用者 2027-01-01 審定：立春換年，說明文字照草稿）
+const TS_BR = '子丑寅卯辰巳午未申酉戌亥', TS_STEM = '甲乙丙丁戊己庚辛壬癸';
+const TS_ANIMAL = { 子: '鼠', 丑: '牛', 寅: '虎', 卯: '兔', 辰: '龍', 巳: '蛇', 午: '馬', 未: '羊', 申: '猴', 酉: '雞', 戌: '狗', 亥: '豬' };
+const TS_TEXT = {
+  值: '這一年自己的決定影響最大，心情容易起伏、做事容易衝動或反覆。適合把根基打穩，大決定多想一次再做。',
+  沖: '變動最大的一年，常見搬家、換工作、職務調動、人際衝突，也要多注意交通和意外。與其被動被推著走，不如主動安排變化。',
+  刑: '是非、摩擦、文件合約出錯、小傷小病多，也容易自己跟自己過不去。簽約、開車、說話都要多小心。',
+  害: '暗中扯後腿的人事多，容易被誤會、被背後議論，合作要留紀錄、少說閒話。身體偏向小毛病拖著不好。',
+  破: '計畫容易被打亂、錢容易破，關係容易出現裂痕。花大錢、借錢、作保要特別謹慎。',
+};
+const TS_NONE = '這一年太歲對你影響不大，照自己的盤看就好。';
+const TS_FOOT = '犯太歲是生肖層面的通論，同一個生肖的人很多，準度不如看自己的整張盤；傳統上會在年初安太歲求心安。';
+const TS_HAI = ['子未', '丑午', '寅巳', '卯辰', '申亥', '酉戌'], TS_PO = ['子酉', '丑辰', '寅亥', '卯午', '巳申', '未戌'];
+const tsPair = (list, a, b) => list.some((x) => x === a + b || x === b + a);
+/** 21 世紀立春是 2 月幾日（通用公式，到日為止） */
+const lichunDay = (y) => Math.floor((y % 100) * 0.2422 + 3.87) - Math.floor(((y % 100) - 1) / 4);
+/** 今天屬於哪一個太歲年（立春換年） */
+function taisuiYearNow(d = new Date()) {
+  const y = d.getFullYear();
+  return (d.getMonth() > 1 || (d.getMonth() === 1 && d.getDate() >= lichunDay(y))) ? y : y - 1;
+}
+const tsGz = (y) => TS_STEM[(y - 4) % 10] + TS_BR[(y - 4) % 12];
+/** 生肖地支 p 在太歲年地支 t 犯了哪些：值、沖、刑、害、破（可以同時好幾種） */
+function taisuiKinds(p, t) {
+  const out = [];
+  if (p === t) out.push('值');
+  if (TS_BR.indexOf(p) === (TS_BR.indexOf(t) + 6) % 12) out.push('沖');
+  const xing = (p === t && '辰午酉亥'.includes(p)) || tsPair(['子卯'], p, t)
+    || (p !== t && '寅巳申'.includes(p) && '寅巳申'.includes(t)) || (p !== t && '丑戌未'.includes(p) && '丑戌未'.includes(t));
+  if (xing) out.push('刑');
+  if (tsPair(TS_HAI, p, t)) out.push('害');
+  if (tsPair(TS_PO, p, t)) out.push('破');
+  return out;
+}
+const tsYearLabel = (y) => `${y} ${tsGz(y)}${TS_ANIMAL[tsGz(y)[1]]}年（${y}/2/${lichunDay(y)} 立春起）`;
+/** 一個生肖在某一年的結果；palaces 有給（紫微十二宮）就加上太歲落在哪一宮、沖到哪一宮 */
+function taisuiBlock(p, y, palaces) {
+  const t = tsGz(y)[1];
+  const kinds = taisuiKinds(p, t);
+  const box = el('div', { class: 'taisui-year' });
+  box.append(el('h4', { text: `${tsYearLabel(y)}：${kinds.length ? kinds.map((k) => (k === '值' ? '值太歲（本命年）' : `${k}太歲`)).join('、') : '沒有犯太歲'}` }));
+  if (kinds.length) for (const k of kinds) box.append(el('p', { text: `${k === '值' ? '值太歲' : k + '太歲'}：${TS_TEXT[k]}` }));
+  else box.append(el('p', { text: TS_NONE }));
+  if (palaces) {
+    const at = (b) => palaces.find((x) => x.branch === b);
+    const a = at(t), o = at(TS_BR[(TS_BR.indexOf(t) + 6) % 12]);
+    const stars = (x) => ((x.major || []).length ? x.major.join('、') : '空宮');
+    if (a && o) box.append(el('p', { class: 'hint', text: `太歲落在你盤上的本命${a.name}（${a.branch}，${stars(a)}），沖到本命${o.name}（${o.branch}，${stars(o)}）：這一年這兩方面的事最容易被牽動。` }));
+  }
+  return box;
+}
+function renderTaisui() {
+  const area = $('#taisui-area');
+  if (!area) return;
+  clear(area);
+  const card = el('div', { class: 'card taisui-card' });
+  card.append(el('h3', { text: '犯太歲（以立春換年）' }));
+  const y0 = taisuiYearNow();
+  const bazi = state.charts.bazi, zw = state.charts.ziwei;
+  const company = state.castBirth && state.castBirth.kind === 'company';
+  const pillar = bazi && !company ? (bazi.facts || []).find((f) => f.id === 'bazi.pillar.year') : null;
+  if (pillar && pillar.value) {
+    const pLi = pillar.value[1];                                  // 八字年柱＝立春換年
+    const lunar = zw && zw.payload && zw.payload.lunar;
+    const pLu = lunar && lunar.year_gz ? lunar.year_gz[1] : pLi;  // 紫微農曆年＝春節換年
+    const who = (state.castBirth && state.castBirth.name) || '命主';
+    card.append(el('p', { class: 'taisui-who', text: pLu !== pLi
+      ? `${who}生在立春和春節之間：照立春算屬${TS_ANIMAL[pLi]}，照農曆算屬${TS_ANIMAL[pLu]}，兩個都列出來。`
+      : `${who}屬${TS_ANIMAL[pLi]}。` }));
+    const palaces = zw && zw.payload && Array.isArray(zw.payload.palaces) ? zw.payload.palaces : null;
+    for (const p of pLu !== pLi ? [pLi, pLu] : [pLi]) {
+      if (pLu !== pLi) card.append(el('p', { class: 'taisui-sub', text: `屬${TS_ANIMAL[p]}的話：` }));
+      for (const y of [y0, y0 + 1]) card.append(taisuiBlock(p, y, palaces));
+    }
+    if (!palaces) card.append(el('p', { class: 'hint', text: '有出生時辰排出紫微盤，才看得到太歲落在你盤上哪一宮。' }));
+  } else {
+    card.append(el('p', { class: 'hint', text: company ? '公司盤不看犯太歲；可以用下面的生肖按鈕查。' : '排盤後會自動列出這個人今年、明年有沒有犯太歲；也可以直接按下面的生肖查。' }));
+  }
+  // 生肖按鈕：不用排盤也能查
+  const pick = el('div', { class: 'taisui-pick' });
+  const result = el('div', { class: 'taisui-result' });
+  for (const b of TS_BR) {
+    const btn = el('button', { type: 'button', class: 'preset-q-btn', text: TS_ANIMAL[b] });
+    btn.addEventListener('click', () => {
+      $$('.taisui-pick .preset-q-btn', card).forEach((x) => x.classList.toggle('active', x === btn));
+      clear(result).append(el('p', { class: 'taisui-sub', text: `屬${TS_ANIMAL[b]}：` }), taisuiBlock(b, y0, null), taisuiBlock(b, y0 + 1, null));
+    });
+    pick.append(btn);
+  }
+  card.append(el('p', { class: 'taisui-sub', text: '查其他生肖：' }), pick, result, el('p', { class: 'hint', text: TS_FOOT }));
+  area.append(card);
+}
 function renderChartArea() {
+  renderTaisui();
   const area = clear($('#chart-area'));
   const sys = state.chartSystem;
   const chart = state.charts[sys];

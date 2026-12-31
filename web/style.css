@@ -1183,3 +1183,13 @@ button.ptn { background: none; font-size: inherit; line-height: inherit; cursor:
 .profile-note-field { flex: 1 1 220px; }
 .profile-note-field input { width: 100%; }
 .profile-note-show { display: block; color: var(--gold); }
+
+/* 犯太歲（2027-01-01） */
+.taisui-area { margin-top: 16px; }
+.taisui-card h3 { margin: 0 0 8px; color: var(--gold); }
+.taisui-year { margin: 10px 0; padding-left: 10px; border-left: 2px solid var(--line); }
+.taisui-year h4 { margin: 0 0 4px; font-size: 1em; }
+.taisui-year p { margin: 2px 0; }
+.taisui-sub { margin: 12px 0 4px; font-weight: bold; }
+.taisui-pick { display: flex; flex-wrap: wrap; gap: 6px; }
+.preset-q-btn.active { border-color: var(--gold); background: rgba(212,175,55,.12); }
