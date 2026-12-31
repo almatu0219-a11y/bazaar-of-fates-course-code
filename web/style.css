@@ -1098,6 +1098,10 @@ button.ptn { background: none; font-size: inherit; line-height: inherit; cursor:
 /* 問題模式（紫微，2026-12-17） */
 .question-mode { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin: 6px 0; font-size: .95em; }
 .question-mode select { margin-left: 4px; }
+.preset-q { display: flex; flex-wrap: wrap; gap: 6px; width: 100%; }
+.preset-q:empty { display: none; }
+.preset-q-btn { padding: 3px 10px; border-radius: 999px; border: 1px solid var(--line); background: none; color: var(--gold); font: inherit; font-size: .9em; cursor: pointer; }
+.preset-q-btn:hover, .preset-q-btn:focus-visible { border-color: var(--gold); }
 
 /* 紫微疊盤（使用者 2026-12-18）：大限＝藍、流年＝橙；四化角標用外框（生年四化是實心色塊），大限實線、流年粗虛線 */
 .ov-names { display: flex; flex-wrap: wrap; gap: 3px; margin-top: 1px; }

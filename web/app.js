@@ -1720,6 +1720,58 @@ function updateTopicOptions(company) {
   }
   if (sel.selectedOptions[0] && sel.selectedOptions[0].disabled) sel.value = '';
 }
+// 預設問題按鈕（使用者 2026-12-31 審定）：問題模式出現時顯示；按了只填入問題、選好問題類型，不送出（避免誤用 AI 額度）
+const PRESET_Q = {
+  person: [
+    ['換工作', 'work', '{Y} 年適合換工作嗎？哪幾個月比較好？'],
+    ['創業', 'startup', '{Y} 年適合創業或合夥嗎？'],
+    ['感情', 'love', '{Y} 年感情會有什麼變化？'],
+    ['財運', 'money', '{Y} 年財運如何？哪幾個月要小心破財？'],
+    ['買房搬家', 'house', '{Y} 年哪個月適合買房或搬家？'],
+    ['簽約申請', 'docs', '{Y} 年簽約、申請文件順不順？'],
+    ['考試進修', 'study', '{Y} 年考試或進修順利嗎？'],
+    ['健康', 'health', '{Y} 年身體哪裡要注意？哪幾個月要特別小心？'],
+    ['出國', 'travel', '{Y} 年適合出國或出遠門嗎？'],
+    ['貴人小人', 'people', '{Y} 年的貴人是誰？要提防什麼樣的人？'],
+    ['父母', 'parents', '{Y} 年父母長輩的狀況要注意什麼？'],
+    ['孩子', 'kids', '{Y} 年孩子的事要注意什麼？'],
+  ],
+  company: [
+    ['營運', 'ops', '{Y} 年公司營運的重點和風險是什麼？'],
+    ['現金流', 'finance', '{Y} 年公司現金流要注意哪幾個月？'],
+    ['貸款補助', 'bank', '{Y} 年向銀行貸款或申請補助順不順？'],
+    ['擴廠設備', 'plant', '{Y} 年適合擴廠或買設備嗎？'],
+    ['客戶合作', 'partner', '{Y} 年和客戶、合作夥伴的關係如何？'],
+    ['人事', 'staff', '{Y} 年招人或人事要注意什麼？'],
+    ['展店', 'market', '{Y} 年適合展店或開發新市場嗎？'],
+  ],
+};
+// 11、12 月帶下一年，其他月份帶今年
+const presetYear = (d = new Date()) => d.getFullYear() + (d.getMonth() >= 10 ? 1 : 0);
+function renderPresetQ(kind) {
+  const box = $('#preset-q');
+  if (!box) return;
+  const key = `${kind}:${presetYear()}`;
+  if (box.dataset.key === key) return;
+  box.dataset.key = key;
+  box.textContent = '';
+  for (const [label, matter, text] of PRESET_Q[kind] || []) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'preset-q-btn';
+    b.textContent = label;
+    const q = text.replace('{Y}', presetYear());
+    b.title = q;
+    b.addEventListener('click', () => {
+      const focus = $('#reading-form').elements.focus;
+      focus.value = q;
+      $('#matter-select').value = matter;
+      $('#question-check').checked = true;
+      focus.focus();
+    });
+    box.appendChild(b);
+  }
+}
 function updatePeriodRow() {
   const row = $('#period-row'), mode = $('#period-mode'), input = $('#period-input'), dxSel = $('#period-daxian');
   const sys = state.readingSystem;
@@ -1739,6 +1791,7 @@ function updatePeriodRow() {
   const kindNow = isCompany($('#birth-form')) ? 'company' : 'person';
   for (const g of $('#matter-select').querySelectorAll('optgroup')) { g.hidden = g.dataset.kind !== kindNow; g.disabled = g.hidden; }
   if ($('#matter-select').selectedOptions[0] && $('#matter-select').selectedOptions[0].disabled) $('#matter-select').value = '';
+  renderPresetQ(kindNow);
   dxSel.hidden = m !== 'daxian';
   input.hidden = !m || m === 'daxian';
   $('#period-span').hidden = m !== 'span';
