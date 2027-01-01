@@ -35,7 +35,7 @@ def test_api_today_and_ai(monkeypatch):
     c = TestClient(app)
     r = c.post("/api/today", json={"birth": B, "date": "2027-01-02"})
     assert r.status_code == 200 and r.json()["lines"]
-    assert c.post("/api/today", json={"birth": B, "date": "1980-01-01"}).status_code == 400
+    assert c.post("/api/today", json={"birth": B, "date": "1985-01-01"}).status_code == 400
     r = c.post("/api/today/ai", json={"birth": B, "date": "2027-01-02", "day_word": "明天"})
     assert r.status_code == 200 and r.json()["text"]
     assert "缺點直接說" in T.AI_SYSTEM and "不可加入清單裡沒有的判斷" in T.AI_SYSTEM
