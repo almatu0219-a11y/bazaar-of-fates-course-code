@@ -4392,6 +4392,25 @@ const RECTIFY_MIN = 20;
 const rectifyEvents = (mine) => mine.filter((e) => e.type === 'event' && e.date && e.nature && entryMatter(e))
   .map((e) => ({ year: Number(e.date.slice(0, 4)), when: e.date, matter: entryMatter(e), nature: e.nature }));
 
+const RECTIFY_RANGES = [
+  { id: 'all', label: '完全不知道（12 個時辰都看）' },
+  { id: 'night', label: '半夜到清晨（約 23–7 點）', br: ['子', '丑', '寅', '卯'] },
+  { id: 'day', label: '早上到中午前後（約 5–15 點）', br: ['卯', '辰', '巳', '午', '未'] },
+  { id: 'evening', label: '下午到晚上（約 13–23 點）', br: ['未', '申', '酉', '戌', '亥'] },
+  { id: 'confirm', label: '知道時辰，想確認（目前時辰和前後各一個）' },
+];
+/** 選的時段包含哪些時辰地支；完全不知道回 null */
+function rangeBranches(id, curBranch) {
+  const ORD = ['子', '丑', '寅', '卯', '辰', '巳', '午', '未', '申', '酉', '戌', '亥'];
+  if (id === 'confirm') {
+    if (!curBranch) return null;
+    const i = ORD.indexOf(curBranch);
+    return [ORD[(i + 11) % 12], curBranch, ORD[(i + 1) % 12]];
+  }
+  const x = RECTIFY_RANGES.find((y) => y.id === id);
+  return x && x.br ? x.br : null;
+}
+
 function rectifyCard(mine) {
   const evs = rectifyEvents(mine);
   const out = el('div', { class: 'rectify-out' });
@@ -4410,19 +4429,35 @@ function rectifyCard(mine) {
       trial.scrollIntoView({ behavior: 'smooth', block: 'start' });
     } catch (e) { clear(trial).append(el('p', { class: 'notice error', text: `試排失敗：${e.message || e}` })); }
   };
+  // 先選大概時段（使用者 2027-01-02）：分數照樣 12 個時辰全算，只是把時段內的標出來、或只看那幾個；時段前後各多涵蓋一個時辰
+  const rangeSel = el('select', { class: 'rectify-range' }, RECTIFY_RANGES.map((x) => el('option', { value: x.id, text: x.label })));
+  const onlyBox = el('input', { type: 'checkbox', class: 'rectify-only' });
+  let last = null;
+  const rerender = () => { if (last) show(last.r, last.b); };
+  rangeSel.addEventListener('change', rerender);
+  onlyBox.addEventListener('change', rerender);
   const show = (r, b) => {
+    last = { r, b };
     const cur = r.candidates.find((c) => c.current);
+    const br = (c) => (c.shichen === '早子' || c.shichen === '晚子' ? '子' : c.shichen);
+    const rg = rangeBranches(rangeSel.value, cur ? br(cur) : null);
+    const inRange = (c) => !!rg && rg.includes(br(c));
+    const rows = rg && onlyBox.checked ? r.candidates.filter(inRange) : r.candidates;
+    const topIn = rg ? r.candidates.filter(inRange)[0] : null;
     const monthN = r.candidates.length ? r.candidates[0].month_n : 0;
     const chance = r.candidates.find((c) => c.month_chance != null);
     append(clear(out),
       r.used < RECTIFY_MIN && el('p', { class: 'notice error', text: `只用了 ${r.used} 件大事紀。件數少時，排名很容易是巧合，只供參考；建議累積到 ${RECTIFY_MIN} 件以上再看。` }),
       el('p', { class: 'hint', text: `比了 ${r.used} 件大事紀（${monthN} 件填到月份）${r.skipped ? `，${r.skipped} 件排不出判斷略過` : ''}${r.dropped ? `，超過上限的 ${r.dropped} 件沒比` : ''}。`
         + `12 個時辰平均 ${r.mean} 分。${cur ? `你目前填的${cur.label}排第 ${cur.rank}。` : '你目前沒填時間。'}` }),
+      rangeSel.value === 'confirm' && !cur && el('p', { class: 'hint', text: '你目前沒填時間，沒辦法用「知道時辰，想確認」；先選別的時段，或到上方填好時間再比。' }),
+      topIn && el('p', { class: 'hint rectify-range-note' }, `你選的時段（${rg.join('、')}）裡，分數最高的是${topIn.label}，在 12 個時辰裡排第 ${topIn.rank}。`,
+        topIn.rank > 1 ? '時段外有分數更高的時辰，可能是時段記錯，也可能只是件數還不夠；不用急著改。' : ''),
       el('div', { class: 'tscroll' }, el('table', { class: 'stat-table rectify-table' },
         el('thead', {}, el('tr', {}, ['排名', '時辰', '命宮', '吻合分', '當年對上', `當月對上${chance ? `（隨機約 ${pct(chance.month_chance)}）` : ''}`, ''].map((t) => el('th', { text: t })))),
-        el('tbody', {}, r.candidates.map((c) => el('tr', { class: c.current ? 'current' : '' },
+        el('tbody', {}, rows.map((c) => el('tr', { class: [c.current ? 'current' : '', inRange(c) ? 'in-range' : ''].filter(Boolean).join(' ') || null },
           el('td', { text: c.rank }),
-          el('td', {}, c.label, c.current && el('span', { class: 'tag-now', text: '目前' })),
+          el('td', {}, c.label, c.current && el('span', { class: 'tag-now', text: '目前' }), inRange(c) && !c.current && el('span', { class: 'tag-range', text: '時段內' })),
           el('td', { text: `${c.life_branch}宮` }),
           el('td', { text: `${c.score} / ${c.max}（${pct(c.rate)}）` }),
           el('td', { text: `${c.year_hit} / ${c.year_n}` }),
@@ -4445,6 +4480,9 @@ function rectifyCard(mine) {
     el('summary', {}, el('b', { text: '🕰 用大事紀比對出生時辰（紫微）' }), el('span', { class: 'hint', text: `可比對 ${evs.length} 件` })),
     el('p', { class: 'hint', text: '出生時間不確定時用：把這個人填了年月、性質和事項的大事紀，用 12 個時辰各排一張紫微盤，看哪個時辰的程式判斷最對得上。只排盤、不叫 AI、不扣次數，也不存在伺服器。' }),
     evs.length < mine.filter((e) => e.type === 'event').length && el('p', { class: 'hint', text: '沒選性質、或看不出事項的大事紀不會拿來比。' }),
+    el('div', { class: 'rectify-range-row' }, el('label', {}, '你大概知道多少？ ', rangeSel),
+      el('label', { class: 'rectify-only-label' }, onlyBox, ' 只看這個時段')),
+    el('p', { class: 'hint', text: '選了時段，分數還是 12 個時辰全算，只是把時段裡的標出來；時段前後各多算一個時辰，免得記憶差一點就漏掉。' }),
     el('div', {}, btn), out, trial);
 }
 

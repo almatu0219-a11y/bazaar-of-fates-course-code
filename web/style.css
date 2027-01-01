@@ -1028,6 +1028,12 @@ button.ptn { background: none; font-size: inherit; line-height: inherit; cursor:
 .rectify summary { cursor: pointer; display: flex; gap: 10px; align-items: baseline; }
 .rectify-table tr.current td { background: var(--gold-soft); }
 .rectify-table .tag-now { margin-left: 6px; padding: 0 5px; border-radius: 6px; font-size: 0.66rem; color: var(--cinnabar); border: 1px solid var(--cinnabar); }
+.rectify-table tr.in-range td:first-child { box-shadow: inset 4px 0 0 #2e7d32; }
+.rectify-table .tag-range { margin-left: 6px; padding: 0 5px; border-radius: 6px; font-size: 0.66rem; color: #2e7d32; border: 1px solid #2e7d32; }
+.rectify-range-row { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; margin: 6px 0 2px; }
+.rectify-range { max-width: 100%; }
+.rectify-range-row .rectify-only-label { display: inline-flex; align-items: center; gap: 6px; margin: 0; }
+.rectify-range-row .rectify-only { width: auto; margin: 0; }
 .rectify-trial-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 12px 0 6px; }
 .backtest .stat-table td.good { color: #2e7d32; font-weight: 600; }
 .backtest .stat-table td.bad { color: var(--cinnabar); }
