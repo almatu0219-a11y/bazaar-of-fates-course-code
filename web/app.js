@@ -22,6 +22,8 @@ const API = {
   journalJudge: '/api/journal/judge',
   journalRectify: '/api/journal/rectify',
   luckDate: '/api/luck/date',
+  today: '/api/today',
+  todayAi: '/api/today/ai',
   schools: '/api/schools',
   llmBackends: '/api/llm/backends',
   llmModels: '/api/llm/models',
@@ -1437,6 +1439,93 @@ function pickCandidate(c) {
 }
 
 // ------------------------------------------------------------------ 排盤：流程
+// ------------------------------------------------------------------ 今日卡片（使用者 2027-01-01：照目前排盤的人；問句標題仿參考網站）
+const todayState = { day: 'today', date: null, cache: new Map(), ai: new Map() };
+const addDays = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return localDay(d); };
+function todayWord(date) {
+  if (date === localDay()) return '今天';
+  if (date === addDays(1)) return '明天';
+  return `${Number(date.slice(5, 7))}/${Number(date.slice(8, 10))}`;
+}
+const todayKey = (date) => `${state.castKey}|${date}`;
+/** 星曜特性「巨門化祿（言語溝通…）＝靠溝通談成…」→ 白話後半段；星名放括號小字 */
+const traitPlain = (it) => (it.trait && it.trait.includes('＝') ? it.trait.split('＝').slice(1).join('＝') : '');
+function renderToday() {
+  const area = $('#today-area');
+  if (!area) return;
+  clear(area);
+  const birth = state.castBirth;
+  if (!birth || !state.charts.bazi) return;
+  const date = todayState.date || localDay();
+  const word = todayWord(date);
+  const card = el('div', { class: 'card today-card' });
+  const head = el('div', { class: 'today-head' });
+  head.append(el('h3', { text: `${birth.name || (birth.kind === 'company' ? '公司' : '命主')}的${word}運勢` }));
+  const seg = el('div', { class: 'seg today-seg' });
+  for (const [k, label, d] of [['today', '今天', localDay()], ['tomorrow', '明天', addDays(1)]]) {
+    const b = el('button', { type: 'button', class: `seg-btn${date === d ? ' active' : ''}`, text: label });
+    b.addEventListener('click', () => { todayState.date = d; renderToday(); });
+    seg.append(b);
+  }
+  const pick = el('input', { type: 'date', class: 'today-date', value: date, 'aria-label': '選日期' });
+  pick.addEventListener('change', () => { if (pick.value) { todayState.date = pick.value; renderToday(); } });
+  seg.append(pick);
+  head.append(seg);
+  card.append(head);
+  const body = el('div', { class: 'today-body' });
+  card.append(body);
+  area.append(card);
+  const key = todayKey(date);
+  const show = (d) => {
+    clear(body);
+    body.append(el('p', { class: 'hint', text: `${d.date}・${d.lunar}` }));
+    const sec = (q, ...kids) => { const b = el('div', { class: 'today-q' }); b.append(el('h4', { text: q }), ...kids); body.append(b); };
+    const bz = d.bazi || {};
+    if (bz.grade) {
+      sec(`${word}對我順不順？`, el('p', {}, [el('span', { class: `today-grade g-${bz.grade}`, text: bz.grade }),
+        el('small', { class: 'hint', text: `　依據：${(bz.why || []).join('、')}` })]));
+    }
+    const zw = d.ziwei;
+    if (zw) {
+      sec(`${word}心思會放在哪？`, el('p', { text: zw.focus.area }));
+      const good = zw.good.map((g) => el('li', {}, [el('b', { text: g.area }), document.createTextNode(traitPlain(g) ? `：${traitPlain(g)}` : ''),
+        el('small', { class: 'hint', text: `（${g.star}${g.hua}）` })]));
+      sec(`${word}什麼事比較順？`, good.length ? el('ul', {}, good) : el('p', { text: '沒有特別順的方面，照平常步調就好。' }));
+      if (zw.bad) {
+        const b = zw.bad;
+        sec(`${word}要留意哪件事？`, el('p', {}, [el('b', { text: b.area }), document.createTextNode(traitPlain(b) ? `：${traitPlain(b)}` : ''),
+          el('small', { class: 'hint', text: `（${b.star}化忌）` })]));
+      }
+    } else {
+      body.append(el('p', { class: 'hint', text: `${d.ziwei_error || '紫微排不出來'}，所以只看八字的部分；補上出生時辰才看得到${word}的焦點、順的事和要留意的事。` }));
+    }
+    if (bz.color && bz.color.length) sec(`${word}穿什麼顏色？`, el('p', { text: bz.color.map((c) => c.colors).join('；') + `（用神${bz.color.map((c) => c.element).join('、')}）` }));
+    // AI 白話（選用）
+    const aiBox = el('div', { class: 'today-ai' });
+    const cached = todayState.ai.get(key);
+    if (cached) aiBox.append(el('p', { class: 'today-ai-text', text: cached }));
+    else {
+      const btn = el('button', { type: 'button', class: 'btn small', text: '請 AI 寫成一段白話（用自己的金鑰，約不到 1 元）' });
+      btn.addEventListener('click', async () => {
+        setBusy(btn, true, 'AI 寫作中…');
+        try {
+          const r = await request(API.todayAi, { method: 'POST', body: { birth: serverBirth(birth), date, day_word: word, ...schoolPayload(), ...llmPayload() } });
+          todayState.ai.set(key, r.text);
+          if (todayKey(todayState.date || localDay()) === key) show(d);
+        } catch (e) { notice(explainError(e), 'error'); setBusy(btn, false); }
+      });
+      aiBox.append(btn);
+    }
+    body.append(aiBox);
+  };
+  const hit = todayState.cache.get(key);
+  if (hit) { show(hit); return; }
+  body.append(el('p', { class: 'hint', text: '計算中…' }));
+  request(API.today, { method: 'POST', body: { birth: serverBirth(birth), date, ...schoolPayload() } })
+    .then((d) => { todayState.cache.set(key, d); if (todayKey(todayState.date || localDay()) === key) show(d); })
+    .catch((e) => { clear(body).append(el('p', { class: 'hint', text: explainError(e) })); });
+}
+
 // ------------------------------------------------------------------ 犯太歲（使用者 2027-01-01 審定：立春換年，說明文字照草稿）
 const TS_BR = '子丑寅卯辰巳午未申酉戌亥', TS_STEM = '甲乙丙丁戊己庚辛壬癸';
 const TS_ANIMAL = { 子: '鼠', 丑: '牛', 寅: '虎', 卯: '兔', 辰: '龍', 巳: '蛇', 午: '馬', 未: '羊', 申: '猴', 酉: '雞', 戌: '狗', 亥: '豬' };
@@ -1530,6 +1619,7 @@ function renderTaisui() {
   area.append(card);
 }
 function renderChartArea() {
+  renderToday();
   renderTaisui();
   const area = clear($('#chart-area'));
   const sys = state.chartSystem;

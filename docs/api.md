@@ -274,6 +274,13 @@
 - 每個大限多 `flow`：大限祿存、擎羊、陀羅（依大限宮干）。
 - 網頁：「大限 → 流年」面板可切「流年｜小限」，小限模式點流年卡疊本命＋大限＋小限（大限組，含大限與小限祿羊陀）；流年卡多一行「小限在X宮」。點任一宮標三方四正（本宮、對宮、三合）並列宮干飛化。
 
+### 今日卡片 `POST /api/today`、`POST /api/today/ai`（2027-01-01 使用者同意）
+
+請求：`{birth, date: "YYYY-MM-DD", day_word?: "今天"|"明天"|…, school?, overrides?, llm?}`。
+
+- `/api/today`：只排盤、不叫 AI、不扣次數。回傳 `bazi`（流日干支、`grade` 較順／平／要留意與 `why`、用神與 `color` 穿搭顏色）、`ziwei`（`focus` 流日命宮落在本命哪宮與生活領域；`good` 流日化祿權科、`bad` 流日化忌，宮名用流日那一層、附星曜特性 `trait`）、`ziwei_error`（沒時辰）與 `lines`（畫面與 AI 共用的白話重點）。不做「幾點做什麼」（流時暫緩）。
+- `/api/today/ai`：選用，一次 AI 呼叫，只把 `lines` 改寫成一段 150–250 字白話，不可加新判斷；扣一次次數，自帶金鑰照常記花費。
+
 ### 排盤疊流月、流日 `POST /api/luck/date`（2026-12-18 使用者同意）
 
 請求 `{birth, date: "YYYY-MM-DD", school?, overrides?}`，只排盤、不叫 AI、不扣次數。回 `{date, lunar, bazi: {year, month_gz, day_gz}, ziwei, ziwei_error}`：

@@ -399,6 +399,58 @@ def api_luck_date(req: LuckDateRequest):
     return out
 
 
+class TodayRequest(SchoolMixin):
+    birth: BirthInput
+    date: str                                                    # 國曆 YYYY-MM-DD
+    day_word: str = Field(default="今天", max_length=10)          # 今天／明天／某日（AI 白話用）
+
+
+def _today_day(req: TodayRequest):
+    from datetime import date as _date
+    try:
+        day = _date.fromisoformat(req.date)
+    except ValueError:
+        return None, _err(400, "bad_date", "日期格式要是 YYYY-MM-DD")
+    born = _date.fromisoformat(str(req.birth.birth_date))
+    if not (_date(1900, 1, 1) <= day <= _date(2100, 12, 31)) or day < born:
+        return None, _err(400, "bad_date", "日期要在出生（成立）之後、2100 年以前")
+    if req.birth.is_question:
+        return None, _err(400, "bad_request", "問事不看今日卡片")
+    return day, None
+
+
+@app.post("/api/today")
+def api_today(req: TodayRequest):
+    """今日卡片（使用者 2027-01-01）：照這個人的命盤，程式算一天的重點；不叫 AI、不扣次數。"""
+    from fortune.reading import today as T
+    day, bad = _today_day(req)
+    if bad:
+        return bad
+    d = T.card(req.birth, day, _school(req))
+    d["lines"] = T.lines(d)
+    return d
+
+
+@app.post("/api/today/ai")
+def api_today_ai(req: TodayRequest, request: Request):
+    """今日卡片的 AI 白話（選用，一次呼叫、用自己的金鑰）：只把程式算好的重點改寫成一段話。"""
+    from fortune.reading import today as T
+    day, bad = _today_day(req)
+    if bad:
+        return bad
+    if (r := _count(request)):
+        return r
+    d = T.card(req.birth, day, _school(req))
+    try:
+        with _LLMCtx(req.llm):
+            res = T.ai_text(d, req.day_word)
+    except AIFailed as e:
+        return _ai_failed(request, e)
+    limits.add_cost(res.cost_usd, kind="today", backend=res.backend, model=res.model, byok=res.byok,
+                    input_tokens=res.input_tokens, output_tokens=res.output_tokens, cache_read_tokens=res.cache_read_tokens)
+    return {"date": d["date"], "text": res.text, "backend": res.backend, "model": res.model, "byok": res.byok, "cost_usd": res.cost_usd}
+
+
 @app.post("/api/journal/basis")
 def api_journal_basis(req: JournalBasisRequest):
     """驗證日誌：某一年盤上的相關依據（只排盤，不呼叫 AI）。日誌存在使用者的瀏覽器，這裡不保存。"""

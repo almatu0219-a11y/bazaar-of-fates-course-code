@@ -1193,3 +1193,19 @@ button.ptn { background: none; font-size: inherit; line-height: inherit; cursor:
 .taisui-sub { margin: 12px 0 4px; font-weight: bold; }
 .taisui-pick { display: flex; flex-wrap: wrap; gap: 6px; }
 .preset-q-btn.active { border-color: var(--gold); background: rgba(212,175,55,.12); }
+
+/* 今日卡片（2027-01-01） */
+.today-area { margin-top: 16px; }
+.today-head { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; }
+.today-head h3 { margin: 0; color: var(--gold); }
+.today-seg { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.today-date { max-width: 150px; }
+.today-q { margin: 12px 0; padding-left: 10px; border-left: 2px solid var(--line); }
+.today-q h4 { margin: 0 0 4px; font-size: 1em; color: var(--gold); }
+.today-q p, .today-q ul { margin: 2px 0; }
+.today-q ul { padding-left: 1.2em; }
+.today-grade { display: inline-block; padding: 1px 12px; border-radius: 999px; border: 1px solid var(--line); font-weight: bold; }
+.today-grade.g-較順 { color: #7fd18b; border-color: #7fd18b; }
+.today-grade.g-要留意 { color: #ff8a80; border-color: #ff8a80; }
+.today-ai { margin-top: 12px; }
+.today-ai-text { line-height: 1.8; }
