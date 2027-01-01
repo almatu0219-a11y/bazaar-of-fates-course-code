@@ -1769,6 +1769,40 @@ function todayWord(date) {
 }
 const todayKey = (date) => `${state.castKey}|${date}`;
 /** 星曜特性「巨門化祿（言語溝通…）＝靠溝通談成…」→ 白話後半段；星名放括號小字 */
+// 幾點做什麼比較好（使用者 2027-01-02 同意）：最適合的時辰放最上面，今天另外標出現在的時辰；全部 13 段可展開
+const hoursCache = new Map();
+function fetchHours(birth, date) {
+  const key = `${JSON.stringify(serverBirth(birth))}|${date}|${JSON.stringify(schoolPayload())}`;
+  if (!hoursCache.has(key)) hoursCache.set(key, request('/api/today/hours', { method: 'POST', body: { birth: serverBirth(birth), date, ...schoolPayload() } })
+    .catch((e) => { hoursCache.delete(key); throw e; }));
+  return hoursCache.get(key);
+}
+function nowSlotName() {
+  const h = new Date().getHours();
+  return h === 0 ? '早子時' : h === 23 ? '晚子時' : `${'子丑寅卯辰巳午未申酉戌亥'[Math.floor((h + 1) / 2)]}時`;
+}
+function hoursBlock(r, date) {
+  const isToday = date === localDay();
+  const now = isToday ? nowSlotName() : null;
+  const line = (h, tag) => el('li', { class: `hour-row${h.name === now ? ' now' : ''}` },
+    tag && el('span', { class: 'hour-tag', text: tag }),
+    el('b', { text: `${h.name} ${h.range}` }), ' ',
+    el('span', { class: `today-grade g-${h.grade}`, text: h.grade }),
+    h.good && el('span', { class: 'hour-good' }, `　適合：${h.good.area}${h.good.trait ? `（${h.good.trait}）` : ''}`),
+    h.bad && el('span', { class: 'hour-bad' }, `　留意：${h.bad.area}${h.bad.trait ? `（${h.bad.trait}）` : ''}`),
+    el('small', { class: 'hint' }, `　依據：${h.gz}時・${(h.why || []).join('、')}${h.good ? `・${h.good.star}${h.good.hua}` : ''}${h.bad ? `・${h.bad.star}${h.bad.hua}` : ''}`));
+  const by = (n) => r.hours.find((h) => h.name === n);
+  const top = [];
+  if (now && by(now)) top.push(line(by(now), '現在'));
+  for (const n of r.best || []) if (n !== now) top.push(line(by(n), '推薦'));
+  return el('div', { class: 'hours-block' },
+    (r.best || []).length ? null : el('p', { class: 'hint', text: '這天沒有特別順的時辰，重要的事挑「平」的時段、避開「要留意」的就好。' }),
+    top.length ? el('ul', { class: 'hours-list' }, top) : null,
+    el('details', { class: 'hours-all' }, el('summary', { text: '看全部 13 個時段' }), el('ul', { class: 'hours-list' }, r.hours.map((h) => line(h)))),
+    r.ziwei_error && el('p', { class: 'hint', text: `${r.ziwei_error}，所以只有順不順，沒有「適合、留意」。` }),
+    el('p', { class: 'hint', text: r.note }));
+}
+
 const traitPlain = (it) => (it.trait && it.trait.includes('＝') ? it.trait.split('＝').slice(1).join('＝') : '');
 function renderToday() {
   const area = $('#today-area');
@@ -1820,6 +1854,10 @@ function renderToday() {
       body.append(el('p', { class: 'hint', text: `${d.ziwei_error || '紫微排不出來'}，所以只看八字的部分；補上出生時辰才看得到${word}的焦點、順的事和要留意的事。` }));
     }
     if (bz.color && bz.color.length) sec(`${word}穿什麼顏色？`, el('p', { text: bz.color.map((c) => c.colors).join('；') + `（用神${bz.color.map((c) => c.element).join('、')}）` }));
+    const hoursBox = el('div', {}, el('p', { class: 'hint', text: '計算中…' }));
+    sec(`${word}幾點做什麼比較好？`, hoursBox);
+    fetchHours(birth, date).then((r) => { clear(hoursBox).append(hoursBlock(r, date)); })
+      .catch((e) => { clear(hoursBox).append(el('p', { class: 'hint', text: explainError(e) })); });
     // AI 白話（選用）
     const aiBox = el('div', { class: 'today-ai' });
     const cached = todayState.ai.get(key);
@@ -2100,6 +2138,25 @@ async function renderCalDetail(day) {
       row('星宿', a.xiu && `${a.xiu}（${a.xiu_luck}）`), row('宜', a.yi), row('忌', a.ji), row('吉神', a.jishen), row('凶煞', a.xiongsha),
       row('方位', a.positions && Object.entries(a.positions).map(([k, v]) => `${k}${v}`).join('　')), row('胎神', a.taishen), row('彭祖', a.pengzu)),
     el('p', { class: 'hint', text: d.note }));
+  const hrs = el('details', { class: 'cal-hours' }, el('summary', { text: '十二時辰宜忌（通用黃曆，人人一樣）' }));
+  let hrsLoaded = false;
+  hrs.addEventListener('toggle', async () => {
+    if (!hrs.open || hrsLoaded) return;
+    hrsLoaded = true;
+    const wrap = el('div', {}, el('p', { class: 'hint', text: '載入中…' }));
+    hrs.append(wrap);
+    try {
+      const r = await calGet(`h|${day}`, () => request('/api/calendar/hours', { method: 'POST', body: { date: day } }));
+      clear(wrap).append(el('div', { class: 'tscroll' }, el('table', { class: 'cal-hours-table' },
+        el('thead', {}, el('tr', {}, ['時辰', '干支', '值神', '沖煞', '宜', '忌'].map((t) => el('th', { text: t })))),
+        el('tbody', {}, r.hours.map((h) => el('tr', { class: h.huangdao === '黃道' ? 'huang' : 'hei' },
+          el('td', {}, el('b', { text: h.name }), el('br'), el('small', { text: h.range })), el('td', { text: h.gz }),
+          el('td', { text: `${h.tianshen}（${h.huangdao}）` }), el('td', { text: `${h.chong} ${h.sha}` }),
+          el('td', { text: h.yi.join('、') || '—' }), el('td', { text: h.ji.join('、') || '—' })))))),
+        el('p', { class: 'hint', text: '晚子時（23 點後）黃曆算隔天的子時；時段是台灣時鐘時間。' }));
+    } catch (e) { hrsLoaded = false; clear(wrap).append(el('p', { class: 'empty', text: explainError(e) })); }
+  });
+  card.insertBefore(hrs, card.lastChild);
   clear(box).append(card);
   const p = calTab.person ? profileById(calTab.person) : null;
   if (!p) return;
@@ -2112,6 +2169,8 @@ async function renderCalDetail(day) {
     if (calTab.sel !== day) return;
     clear(mine).append(el('h4', { class: 'dtitle' }, `這天對「${p.name}」`, el('small', { class: 'hint', text: '（個人的，和今日卡片同一套算法）' })),
       el('ul', { class: 'cal-mine-lines' }, (t.lines || []).map((x) => el('li', { text: x.replaceAll('今天', '這天') }))),
+      el('h4', { class: 'dtitle', text: '這天幾點做什麼比較好？' }),
+      await fetchHours(birth, day).then((r) => hoursBlock(r, day)).catch((e) => el('p', { class: 'hint', text: explainError(e) })),
       ...(t.ziwei_error ? [el('p', { class: 'hint', text: `紫微部分：${t.ziwei_error}` })] : []));
   } catch (e) { clear(mine).append(el('p', { class: 'empty', text: explainError(e) })); }
 }

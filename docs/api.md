@@ -288,6 +288,12 @@
 - `/api/today`：只排盤、不叫 AI、不扣次數。回傳 `bazi`（流日干支、`grade` 較順／平／要留意與 `why`、用神與 `color` 穿搭顏色）、`ziwei`（`focus` 流日命宮落在本命哪宮與生活領域；`good` 流日化祿權科、`bad` 流日化忌，宮名用流日那一層、附星曜特性 `trait`）、`ziwei_error`（沒時辰）與 `lines`（畫面與 AI 共用的白話重點）。不做「幾點做什麼」（流時暫緩）。
 - `/api/today/ai`：選用，一次 AI 呼叫，只把 `lines` 改寫成一段 150–250 字白話，不可加新判斷；扣一次次數，自帶金鑰照常記花費。
 
+### 流時：`POST /api/today/hours`、`POST /api/calendar/hours`（2027-01-02 使用者同意）
+
+- `today/hours`：body 同 `/api/today`。回 13 段（早子、丑…亥、晚子）`{name, range, gz, grade, score, why, good, bad}` 與 `best`（最多 3 個較順）。時段是台灣時鐘時間；晚子換日照流派（八字 `bazi.late_zi`、紫微 `ziwei.late_zi`；時干兩派都依隔日日干）。順不順＝時辰干支套流月流日同一套加減分（`month_grade.grade`，me＝流時）；`good`／`bad`＝紫微流時化祿、化忌（流時命宮＝流日命宮起子時順行，時干四化，宮名用流時那一層，附星曜特性）。只疊流月、流日、流時三層；不進日誌與計分。沒時辰只有八字。
+- `calendar/hours`：`{date}` → 13 段通用黃曆（干支、值神與黃道黑道、沖煞、宜忌），lunar-python 轉繁體。
+- 前端：今日卡片「幾點做什麼比較好？」（現在＋推薦在上、全部可展開）；萬年曆點開某天有「十二時辰宜忌」，選了人另有這天的時辰建議。
+
 ### 萬年曆 `POST /api/calendar/month`、`POST /api/calendar/day`、`GET /api/calendar/terms`（2027-01-01 使用者同意）
 
 只顯示、不給 AI、不扣次數（`fortune/calendar/month.py`）。

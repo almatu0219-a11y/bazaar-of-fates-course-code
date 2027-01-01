@@ -143,3 +143,22 @@ def day_detail(d: date) -> dict[str, Any]:
         "almanac": almanac_day(d),
         "note": "年柱以立春換年、月柱以節氣換月（以當天中午判斷）；黃曆是通用的，人人一樣。",
     }
+
+
+def day_hours_almanac(d: date) -> list[dict[str, Any]]:
+    """十二時辰宜忌（通用黃曆，使用者 2027-01-02 同意）：一天 13 段（早子、丑…亥、晚子），lunar-python 轉繁體。"""
+    from lunar_python import Solar
+
+    from fortune.bazi.almanac_zh_tw import tw
+    if not date(1901, 1, 1) <= d <= date(2099, 12, 31):
+        raise CalendarRangeError("萬年曆只能看 1901–2099 年")
+    out = []
+    for i, t in enumerate(Solar.fromYmd(d.year, d.month, d.day).getLunar().getTimes()):
+        chong = tw(t.getChongDesc())
+        br = t.getGanZhi()[1]
+        name = "早子時" if i == 0 else ("晚子時" if i == 12 else f"{tw(br)}時")
+        out.append({"name": name, "range": f"{t.getMinHm()}–{t.getMaxHm()}", "gz": tw(t.getGanZhi()),
+                    "huangdao": tw(t.getTianShenType()), "tianshen": tw(t.getTianShen()),
+                    "chong": f"沖{chong.split(')')[-1]}" if ")" in chong else f"沖{chong}", "sha": f"煞{tw(t.getSha())}",
+                    "yi": [x for x in tw(t.getYi()) if x != "無"], "ji": [x for x in tw(t.getJi()) if x != "無"]})
+    return out

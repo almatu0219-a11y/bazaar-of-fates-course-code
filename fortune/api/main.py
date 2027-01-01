@@ -497,6 +497,22 @@ def api_calendar_day(req: CalendarDayRequest):
         return _err(400, "bad_date", str(e))
 
 
+@app.post("/api/calendar/hours")
+def api_calendar_hours(req: CalendarDayRequest):
+    """十二時辰宜忌（通用黃曆，使用者 2027-01-02 同意）：早子、丑…亥、晚子 13 段的干支、黃道黑道、沖煞、宜忌。"""
+    from datetime import date as _date
+
+    from fortune.calendar import month as CM
+    try:
+        d = _date.fromisoformat(req.date)
+    except ValueError:
+        return _err(400, "bad_date", "日期格式要是 YYYY-MM-DD")
+    try:
+        return {"date": d.isoformat(), "hours": CM.day_hours_almanac(d)}
+    except CM.CalendarRangeError as e:
+        return _err(400, "bad_date", str(e))
+
+
 @app.get("/api/calendar/terms")
 def api_calendar_terms(year: int):
     """節氣年表：國曆 year 年 24 節氣的交節時刻（台灣 +8），標出八字換年、換月的「節」。"""
@@ -554,6 +570,16 @@ def api_today(req: TodayRequest):
     d = T.card(req.birth, day, _school(req))
     d["lines"] = T.lines(d)
     return d
+
+
+@app.post("/api/today/hours")
+def api_today_hours(req: TodayRequest):
+    """幾點做什麼比較好（使用者 2027-01-02 同意）：13 個時段的八字順不順＋紫微流時化祿、化忌。程式算，不叫 AI、不扣次數。"""
+    from fortune.reading import today as T
+    day, bad = _today_day(req)
+    if bad:
+        return bad
+    return T.hours(req.birth, day, _school(req))
 
 
 @app.post("/api/today/ai")

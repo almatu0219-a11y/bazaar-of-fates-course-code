@@ -1332,3 +1332,18 @@ button.ptn { background: none; font-size: inherit; line-height: inherit; cursor:
 .png-hide { display: inline-flex; align-items: center; gap: 4px; font-size: 0.8rem; color: var(--ink-soft); cursor: pointer; }
 .png-hide input { width: auto; margin: 0; accent-color: var(--gold); }
 .png-private [data-private] { display: none !important; }
+
+/* 幾點做什麼比較好、十二時辰宜忌（2027-01-02） */
+.hours-list { list-style: none; margin: 4px 0; padding: 0; }
+.hour-row { padding: 5px 0; border-bottom: 1px dotted var(--line-soft); line-height: 1.6; font-size: 0.9rem; }
+.hour-row.now { background: var(--gold-soft); border-radius: 4px; padding-left: 4px; }
+.hour-tag { display: inline-block; margin-right: 6px; padding: 0 6px; border-radius: 999px; background: var(--gold); color: #1a1a1a; font-size: 0.72rem; }
+.hour-good { color: #7fcf95; }
+.hour-bad { color: #e0a070; }
+.hours-all summary, .cal-hours summary { cursor: pointer; color: var(--gold); font-size: 0.85rem; margin: 6px 0; }
+.cal-hours { margin: 10px 0; }
+.cal-hours-table { width: 100%; border-collapse: collapse; font-size: 0.8rem; min-width: 560px; }
+.cal-hours-table th, .cal-hours-table td { padding: 4px 5px; border-bottom: 1px dotted var(--line-soft); vertical-align: top; text-align: left; }
+.cal-hours-table tr.huang td:nth-child(3) { color: var(--gold); }
+.cal-hours-table tr.hei td:nth-child(3) { color: var(--ink-mute); }
+.cal-hours-table td:nth-child(-n+4), .cal-hours-table th { white-space: nowrap; }
