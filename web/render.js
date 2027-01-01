@@ -447,7 +447,7 @@ function renderBazi(chart, { order = 'ymdh', onOrder = null, luckDate = null } =
   );
 }
 
-/** 黃曆（lunar-python 提供，文字為簡體照顯示）：有 almanac 才渲染 */
+/** 出生那天的黃曆（lunar-python 提供，已轉繁體）：有 almanac 才渲染 */
 function renderAlmanac(a) {
   if (!nonEmpty(a)) return null;
   const tags = (list, cls) => hasItems(list) && el('div', { class: 'alm-tags' }, list.map((t) => el('span', { class: `stag ${cls}`, text: t })));
@@ -465,7 +465,7 @@ function renderAlmanac(a) {
   ].filter(Boolean);
   if (!rows.length) return null;
   return [
-    el('h4', { class: 'dtitle' }, '黃曆', el('small', { class: 'hint', text: '（lunar-python 提供）' })),
+    el('h4', { class: 'dtitle' }, '出生那天的黃曆', el('small', { class: 'hint', text: '（通用黃曆，人人一樣；只供參考）' })),
     el('div', { class: 'dkv almanac' }, rows),
     a.source && el('p', { class: 'hint source', text: `來源：${a.source}` }),
   ];

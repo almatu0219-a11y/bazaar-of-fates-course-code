@@ -234,7 +234,14 @@
           <button class="btn" id="export-png" disabled>匯出 PNG</button>
           <button class="btn" id="print-chart" disabled>列印／存 PDF</button>
           <button class="btn" id="report-btn" title="開新分頁：八字＋紫微＋解讀的一頁式報告，可直接存成 PDF">一頁式報告</button>
+          <button class="btn" id="copy-ai" disabled title="把目前這張盤整理成一段文字（不含姓名和生日），貼到 Gemini 等 AI 就能免費問">複製給 AI 的文字</button>
         </div>
+      </div>
+      <!-- 複製給 AI 的文字（使用者 2027-01-01）：瀏覽器不讓程式寫剪貼簿時，放在這裡讓使用者自己複製 -->
+      <div class="copy-ai-box" id="copy-ai-box" hidden>
+        <textarea id="copy-ai-text" rows="6" readonly></textarea>
+        <div class="profile-paste-actions"><small class="hint" id="copy-ai-hint"></small>
+          <button type="button" class="btn small" id="copy-ai-close">關閉</button></div>
       </div>
       <!-- 紫微「先看這張盤說什麼」（使用者 2027-01-01 審定）：程式照盤寫，不花錢 -->
       <div id="zw-overview-area" class="zw-overview-area"></div>

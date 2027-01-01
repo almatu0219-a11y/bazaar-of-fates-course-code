@@ -1948,7 +1948,7 @@ function renderChartArea() {
   const chart = state.charts[sys];
   if (state.companyOnly && !['bazi', 'ziwei'].includes(sys)) {   // 公司盤：八字、紫微照常顯示
     area.append(el('p', { class: 'empty', text: state.companyOnly }));
-    $('#export-png').disabled = true; $('#print-chart').disabled = true;
+    $('#export-png').disabled = true; $('#print-chart').disabled = true; $('#copy-ai').disabled = true;
     return;
   }
   if (chart) area.append(sys === 'bazi' ? renderBazi(chart, { order: state.pillarOrder, onOrder: setPillarOrder, luckDate: luckDateCtx() }) : renderZiwei(chart, { luckDate: luckDateCtx() }));
@@ -1957,6 +1957,55 @@ function renderChartArea() {
   const has = Boolean(chart);
   $('#export-png').disabled = !has;
   $('#print-chart').disabled = !has;
+  $('#copy-ai').disabled = !has;
+}
+
+// 複製給 AI 的文字（使用者 2027-01-01，參考網站的「提示詞」）：目前這張盤的所有程式事實整理成一段文字，
+// 前面加本流派的重點規則；不含姓名和出生日期時間。使用者自己貼到外面的 AI，本站不送出、不花錢
+const AI_COPY_RULES = {
+  ziwei: [
+    '亮度只論太陽、太陰，其他星不論廟旺。',
+    '空宮借對宮主星；空宮裡有擎羊、陀羅、火星、鈴星或文昌、文曲就不借；運限的擎羊、陀羅落進空宮，那段時間也不借。',
+    '運限每次只疊三層（例如本命＋大限＋流年，或大限＋流年＋流月）。',
+    '吉凶看三方四正與四化，不只看單一宮。',
+  ],
+  bazi: ['年柱以立春換年、月柱以節氣換月。'],
+};
+function aiCopyText(chart, sys) {
+  const birth = state.castBirth || {};
+  const company = birth.kind === 'company';
+  const sysZh = sys === 'bazi' ? '八字' : '紫微斗數';
+  const head = [
+    `以下是${company ? '一家公司' : '我'}的${sysZh}命盤資料，是程式照我的流派排好的。`,
+    '請只根據這些資料回答，說出你根據哪幾條；不要自己重新排盤，資料沒有的就說看不出來。',
+    '用白話回答，缺點直接說，不要用「一定」「絕對」這類字眼；健康只當提醒、不是診斷。',
+    company ? '這是公司盤：宮位用公司的意思解讀。' : (birth.gender ? `性別：${birth.gender === 'male' ? '男' : '女'}。` : ''),
+    ...(AI_COPY_RULES[sys] || []).map((r) => `流派規則：${r}`),
+  ].filter(Boolean);
+  const groups = new Map();
+  for (const f of chart.facts || []) {
+    if (!groups.has(f.group)) groups.set(f.group, []);
+    groups.get(f.group).push(`- ${f.label}：${f.value}${f.note ? `（${f.note}）` : ''}`);
+  }
+  const body = [...groups].map(([g, lines]) => `【${g}】\n${lines.join('\n')}`).join('\n\n');
+  return `${head.join('\n')}\n\n=== 命盤資料 ===\n${body}\n\n=== 我的問題 ===\n（在這裡寫下你想問的事）`;
+}
+async function copyForAI() {
+  const sys = state.chartSystem;
+  const chart = state.charts[sys];
+  if (!chart) { notice('請先排盤。', 'error'); return; }
+  const text = aiCopyText(chart, sys);
+  const box = $('#copy-ai-box');
+  try {
+    await navigator.clipboard.writeText(text);
+    box.hidden = true;
+    notice(`已複製${sys === 'bazi' ? '八字' : '紫微'}盤的文字（約 ${text.length} 字，不含姓名和生日）。貼到 Gemini 後，把最後一行換成你的問題。`, 'ok');
+  } catch {
+    box.hidden = false;
+    const ta = $('#copy-ai-text');
+    ta.value = text; ta.focus(); ta.select();
+    $('#copy-ai-hint').textContent = '瀏覽器不讓程式直接複製：文字已經全選，請自己按「複製」。不含姓名和生日。';
+  }
 }
 
 // 紫微「先看這張盤說什麼」（使用者 2027-01-01 審定）：個性、這一年的重心、比較順、要留意；下面接 4 個捷徑按鈕跳到預設問題
@@ -4468,6 +4517,8 @@ function init() {
 
   // 匯出／列印
   $('#export-png').addEventListener('click', exportPng);
+  $('#copy-ai').addEventListener('click', copyForAI);
+  $('#copy-ai-close').addEventListener('click', () => { $('#copy-ai-box').hidden = true; });
   $('#print-chart').addEventListener('click', () => { switchTab('cast'); window.print(); });
   $('#print-reading').addEventListener('click', () => { switchTab('reading'); window.print(); });
 
