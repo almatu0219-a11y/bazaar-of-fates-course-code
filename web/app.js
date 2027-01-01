@@ -893,7 +893,7 @@ function setupProfileBar(form) {
 }
 
 // ------------------------------------------------------------------ 曆法小工具（使用者 2027-01-01，參考網站）
-// 陽曆陰曆換算、現在時間與年月日時微調、四柱反查：只改第一個表單的欄位，不自動排盤；換算由後端（/api/calendar/*）做
+// 陽曆陰曆換算、年月日時微調、四柱反查（「現在時間」2027-01-02 拿掉）：只改第一個表單的欄位，不自動排盤；換算由後端（/api/calendar/*）做
 const CAL_API = { lunar: '/api/calendar/lunar', pillars: '/api/calendar/pillars' };
 const CAL_MONTH = ['正月', '二月', '三月', '四月', '五月', '六月', '七月', '八月', '九月', '十月', '冬月', '臘月'];
 const CAL_DAY = ['初一', '初二', '初三', '初四', '初五', '初六', '初七', '初八', '初九', '初十', '十一', '十二', '十三', '十四', '十五',
@@ -1037,15 +1037,6 @@ function setupTimeTools(form) {
     const b = e.target.closest('[data-step]');
     if (!b) return;
     const k = b.dataset.step;
-    if (k === 'now') {
-      const now = new Date();
-      setDateField(form, now);
-      form.elements.shichen.value = '';
-      form.elements.birth_time.value = `${pad2(now.getHours())}:${pad2(now.getMinutes())}`;
-      touch(form.elements.birth_time);
-      notice('已填入現在的日期與時間；按「排盤」就用這個時間起盤。', 'ok');
-      return;
-    }
     const unit = k[0], dir = k.endsWith('-1') ? -1 : 1;
     if (unit === 'h') stepShichen(form, dir); else stepDate(form, unit, dir);
   });

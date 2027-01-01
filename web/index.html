@@ -85,14 +85,13 @@
         </div>
         <label>出生時間 <input name="birth_time" type="time"><small class="hint">不知道可留空</small></label>
         <label>或只知道時辰 <select name="shichen" class="shichen-select"></select><small class="hint">選了就照這個時辰排，不換算真太陽時</small></label>
-        <!-- 現在時間與微調（使用者 2027-01-01）：只改欄位，不自動排盤 -->
+        <!-- 年月日時辰微調（使用者 2027-01-01）：只改欄位，不自動排盤。「現在時間」2027-01-02 使用者決定拿掉：此刻起盤用問事分頁的「用現在的時間」 -->
         <div class="time-tools" id="time-tools">
-          <button type="button" class="btn small" data-step="now" title="填入此刻的日期與時間（問事、紫占起盤用）">現在時間</button>
           <span class="stepper">年<button type="button" class="btn tiny" data-step="y-1" aria-label="年減一">−</button><button type="button" class="btn tiny" data-step="y1" aria-label="年加一">＋</button></span>
           <span class="stepper">月<button type="button" class="btn tiny" data-step="m-1" aria-label="月減一">−</button><button type="button" class="btn tiny" data-step="m1" aria-label="月加一">＋</button></span>
           <span class="stepper">日<button type="button" class="btn tiny" data-step="d-1" aria-label="日減一">−</button><button type="button" class="btn tiny" data-step="d1" aria-label="日加一">＋</button></span>
           <span class="stepper">時辰<button type="button" class="btn tiny" data-step="h-1" aria-label="前一個時辰">−</button><button type="button" class="btn tiny" data-step="h1" aria-label="下一個時辰">＋</button></span>
-          <small class="hint">改完按「排盤」；時辰一次跳一個（兩小時）</small>
+          <small class="hint">改完按「排盤」；時辰一次跳一個（兩小時）。要用此刻起盤，請到「問事」分頁按「用現在的時間」</small>
         </div>
         <!-- 四柱反查（使用者 2027-01-01）：只知道八字時，找出可能的國曆生日 -->
         <details class="pillar-search" id="pillar-search">
