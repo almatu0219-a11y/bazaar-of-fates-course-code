@@ -288,6 +288,14 @@
 - `/api/today`：只排盤、不叫 AI、不扣次數。回傳 `bazi`（流日干支、`grade` 較順／平／要留意與 `why`、用神與 `color` 穿搭顏色）、`ziwei`（`focus` 流日命宮落在本命哪宮與生活領域；`good` 流日化祿權科、`bad` 流日化忌，宮名用流日那一層、附星曜特性 `trait`）、`ziwei_error`（沒時辰）與 `lines`（畫面與 AI 共用的白話重點）。不做「幾點做什麼」（流時暫緩）。
 - `/api/today/ai`：選用，一次 AI 呼叫，只把 `lines` 改寫成一段 150–250 字白話，不可加新判斷；扣一次次數，自帶金鑰照常記花費。
 
+### 曆法小工具 `POST /api/calendar/lunar`、`POST /api/calendar/pillars`（2027-01-01 使用者同意）
+
+只換算、不排盤、不扣次數（程式在 `fortune/calendar/convert.py`）。
+
+- `lunar`：給 `{"solar":"YYYY-MM-DD"}` 換成農曆（`year/month/day/leap/year_gz/text/leap_month`）；給 `{"year","month","day","leap"}` 換成國曆（同一格式，多 `solar`）；只給 `year` 回那年的閏月（0＝沒有）。範圍農曆 1900–2099；不存在的日子（沒有的閏月、只有 29 天的月份寫三十）回 400 `bad_date`。
+- `pillars`：四柱反查。給 `year/month/day`（干支兩字）與選填的 `hour`、`start/end`（1900–2100），回 `matches: [{date, lunar, hour, time_range}]` 與 `notes`。年柱以立春換年、月柱以節換月（台灣 +8）；時段是時鐘時間，不換算真太陽時、不扣日光節約；子時只列早子。月干、時干和年干、日干配不起來回 400 `bad_pillars`。
+- 前端：國曆日期下方顯示農曆、可改用農曆輸入；「現在時間」與年／月／日／時辰微調（只改欄位不排盤）；「四柱反查生日」；排盤後的「時間校準」卡（輸入時間 → 日光節約 → 真太陽時 → 八字與紫微採用的時辰，離交界 15 分鐘內提醒）；名單的「複製備份文字」「貼上匯入」「清空全部」（都只在瀏覽器）。
+
 ### 排盤疊流月、流日 `POST /api/luck/date`（2026-12-18 使用者同意）
 
 請求 `{birth, date: "YYYY-MM-DD", school?, overrides?}`，只排盤、不叫 AI、不扣次數。回 `{date, lunar, bazi: {year, month_gz, day_gz}, ziwei, ziwei_error}`：

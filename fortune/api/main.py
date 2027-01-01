@@ -410,6 +410,55 @@ def api_luck_date(req: LuckDateRequest):
     return out
 
 
+class LunarConvertRequest(BaseModel):
+    solar: str | None = None                                     # 國曆 YYYY-MM-DD → 農曆
+    year: int | None = Field(default=None, ge=1900, le=2099)     # 農曆 → 國曆
+    month: int | None = Field(default=None, ge=1, le=12)
+    day: int | None = Field(default=None, ge=1, le=30)
+    leap: bool = False
+
+
+@app.post("/api/calendar/lunar")
+def api_calendar_lunar(req: LunarConvertRequest):
+    """陽曆陰曆換算（使用者 2027-01-01）：給 solar 換成農曆；給 year/month/day(/leap) 換成國曆。只換算、不排盤。"""
+    from datetime import date as _date
+
+    from fortune.calendar import convert as CV
+    try:
+        if req.solar:
+            try:
+                d = _date.fromisoformat(req.solar)
+            except ValueError:
+                return _err(400, "bad_date", "日期格式要是 YYYY-MM-DD")
+            return CV.solar_to_lunar(d)
+        if req.year and req.month and req.day:
+            return CV.lunar_to_solar(req.year, req.month, req.day, req.leap)
+        if req.year:
+            return {"year": req.year, "leap_month": CV.leap_month_of(req.year)}
+    except CV.CalendarError as e:
+        return _err(400, "bad_date", str(e))
+    return _err(400, "bad_request", "要給國曆日期，或農曆的年月日")
+
+
+class PillarsSearchRequest(BaseModel):
+    year: str = Field(min_length=2, max_length=2)
+    month: str = Field(min_length=2, max_length=2)
+    day: str = Field(min_length=2, max_length=2)
+    hour: str | None = Field(default=None, max_length=2)
+    start: int = Field(default=1900, ge=1900, le=2100)
+    end: int = Field(default=2100, ge=1900, le=2100)
+
+
+@app.post("/api/calendar/pillars")
+def api_calendar_pillars(req: PillarsSearchRequest):
+    """四柱反查（使用者 2027-01-01）：給年月日（時）柱，找 1900–2100 之間符合的國曆日期與時段。只換算、不排盤。"""
+    from fortune.calendar import convert as CV
+    try:
+        return CV.pillars_search(req.year, req.month, req.day, req.hour or None, req.start, req.end)
+    except CV.CalendarError as e:
+        return _err(400, "bad_pillars", str(e))
+
+
 class TodayRequest(SchoolMixin):
     birth: BirthInput
     date: str                                                    # 國曆 YYYY-MM-DD

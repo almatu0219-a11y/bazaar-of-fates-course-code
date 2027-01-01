@@ -774,11 +774,16 @@ function deleteProfile(sel) {
   }
 }
 
+/** 備份內容（檔案與「複製備份文字」共用同一份格式） */
+function backupData() {
+  return { type: 'bof-profiles', version: 3, exported_at: new Date().toISOString(), profiles: loadProfiles(), journal: loadJournal(), byok_spend: loadSpend() };
+}
+
 function exportProfiles() {
   const list = loadProfiles();
   if (!list.length) { notice('名單是空的，沒有東西可以匯出。', 'error'); return; }
-  const journal = loadJournal();
-  const data = { type: 'bof-profiles', version: 3, exported_at: new Date().toISOString(), profiles: list, journal, byok_spend: loadSpend() };
+  const data = backupData();
+  const journal = data.journal;
   const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
   const a = el('a', { href: url, download: `命盤名單-${new Date().toISOString().slice(0, 10)}.json` });
   document.body.append(a);
@@ -791,7 +796,7 @@ function exportProfiles() {
 /** 匯入：同 id 覆蓋；舊格式（沒有 id）用姓名＋出生資料比對名單裡的人，比得到就接上，否則新增；舊日誌用稱呼接到對應的 id */
 function importProfiles(text) {
   let raw;
-  try { raw = JSON.parse(text); } catch { notice('這個檔案不是命盤名單的備份檔。', 'error'); return; }
+  try { raw = JSON.parse(String(text || '').trim()); } catch { notice('這不是命盤名單的備份（檔案或文字不完整）。', 'error'); return false; }
   const rawList = Array.isArray(raw) ? raw : (raw && Array.isArray(raw.profiles) ? raw.profiles : []);
   const list = loadProfiles();
   const byOldName = {};
@@ -805,15 +810,46 @@ function importProfiles(text) {
   }
   const logs = (raw && Array.isArray(raw.journal) ? raw.journal : []).map(cleanEntry).filter(Boolean)
     .map((e) => (e.profile_id ? e : { ...e, profile_id: byOldName[e.profile] || '' }));   // 第 2 版的日誌掛在稱呼底下
-  if (!incoming.length && !logs.length) { notice('備份檔裡沒有可用的命盤。', 'error'); return; }
+  if (!incoming.length && !logs.length) { notice('備份裡沒有可用的命盤。', 'error'); return false; }
   const dup = incoming.filter((p) => list.some((x) => x.id === p.id)).length;
-  if (!confirm(`要匯入 ${incoming.length} 筆命盤${logs.length ? `、${logs.length} 筆驗證日誌` : ''}嗎？${dup ? `其中 ${dup} 筆是名單裡已有的人，會用備份檔的資料更新。` : ''}${logs.length ? '同一筆日誌（編號相同）會用備份檔的覆蓋。' : ''}`)) return;
+  if (!confirm(`要匯入 ${incoming.length} 筆命盤${logs.length ? `、${logs.length} 筆驗證日誌` : ''}嗎？${dup ? `其中 ${dup} 筆是名單裡已有的人，會用備份檔的資料更新。` : ''}${logs.length ? '同一筆日誌（編號相同）會用備份檔的覆蓋。' : ''}`)) return false;
   for (const p of incoming) { const i = list.findIndex((x) => x.id === p.id); if (i >= 0) list[i] = p; else list.push(p); }
   if (saveProfiles(list)) {
     if (logs.length) { const cur = loadJournal(); for (const e of logs) { const i = cur.findIndex((x) => x.id === e.id); if (i >= 0) cur[i] = e; else cur.push(e); } saveJournal(cur); }
     if (raw && raw.byok_spend) mergeSpend(raw.byok_spend);   // 自帶金鑰花費：同一天同模型取較大的，不會重複加
     renderProfileSelects(); renderJournal();
     notice(`已匯入 ${incoming.length} 筆命盤${logs.length ? `、${logs.length} 筆驗證日誌` : ''}。`, 'ok');
+    return true;
+  }
+  return false;
+}
+
+/** 複製備份文字（使用者 2027-01-01）：整份名單變成一段文字，手機換裝置時貼到 LINE「與自己聊天」或備忘錄再貼回來 */
+async function copyBackup(bar) {
+  if (!loadProfiles().length) { notice('名單是空的，沒有東西可以複製。', 'error'); return; }
+  const text = JSON.stringify(backupData());
+  const warn = '裡面有家人朋友的姓名、生辰與個案紀錄，只貼給自己，不要傳給別人。';
+  try {
+    await navigator.clipboard.writeText(text);
+    notice(`已複製備份文字（${loadProfiles().length} 筆命盤、${loadJournal().length} 筆驗證日誌）。${warn}`, 'ok');
+  } catch {                                           // 瀏覽器不讓程式寫剪貼簿：放進文字框讓使用者自己複製
+    const box = $('.profile-paste', bar), ta = $('.profile-paste-text', bar);
+    box.hidden = false; ta.value = text; ta.focus(); ta.select();
+    $('.profile-paste-hint', bar).textContent = `瀏覽器不讓程式直接複製：文字已經全選，請自己按「複製」。${warn}`;
+  }
+}
+
+/** 清空全部命例（使用者 2027-01-01）：確認兩次；日誌另外問要不要一起刪 */
+function clearAllProfiles(sel) {
+  const list = loadProfiles();
+  if (!list.length) { notice('名單已經是空的。', 'ok'); return; }
+  if (!confirm(`確定要清空全部 ${list.length} 筆命盤嗎？\n清空後沒辦法復原，建議先按「匯出備份」或「複製備份文字」。`)) return;
+  const n = loadJournal().length;
+  const dropLog = n > 0 && confirm(`也要一起刪除 ${n} 筆驗證日誌嗎？\n按「取消」會保留日誌（統計裡仍算得到，只是看不到是誰）。`);
+  if (saveProfiles([])) {
+    if (dropLog) saveJournal([]);
+    renderProfileSelects(sel, ''); renderJournal();
+    notice(`已清空名單${dropLog ? '和驗證日誌' : ''}。`, 'ok');
   }
 }
 
@@ -839,6 +875,11 @@ function setupProfileBar(form) {
     else if (act === 'delete') deleteProfile(sel);
     else if (act === 'export') exportProfiles();
     else if (act === 'import') { const f = $('.profile-file', bar); if (f) f.click(); }
+    else if (act === 'copy') copyBackup(bar);
+    else if (act === 'clear') clearAllProfiles(sel);
+    else if (act === 'paste') { const box = $('.profile-paste', bar); box.hidden = false; $('.profile-paste-text', bar).value = ''; $('.profile-paste-hint', bar).textContent = '把整段備份文字貼進來，再按「匯入這段文字」。'; $('.profile-paste-text', bar).focus(); }
+    else if (act === 'paste-close') $('.profile-paste', bar).hidden = true;
+    else if (act === 'paste-go') { if (importProfiles($('.profile-paste-text', bar).value)) { $('.profile-paste-text', bar).value = ''; $('.profile-paste', bar).hidden = true; } }
   });
   const file = $('.profile-file', bar);
   if (file) {
@@ -848,6 +889,280 @@ function setupProfileBar(form) {
       if (f) importProfiles(await f.text());
     });
   }
+}
+
+// ------------------------------------------------------------------ 曆法小工具（使用者 2027-01-01，參考網站）
+// 陽曆陰曆換算、現在時間與年月日時微調、四柱反查：只改第一個表單的欄位，不自動排盤；換算由後端（/api/calendar/*）做
+const CAL_API = { lunar: '/api/calendar/lunar', pillars: '/api/calendar/pillars' };
+const CAL_MONTH = ['正月', '二月', '三月', '四月', '五月', '六月', '七月', '八月', '九月', '十月', '冬月', '臘月'];
+const CAL_DAY = ['初一', '初二', '初三', '初四', '初五', '初六', '初七', '初八', '初九', '初十', '十一', '十二', '十三', '十四', '十五',
+  '十六', '十七', '十八', '十九', '二十', '廿一', '廿二', '廿三', '廿四', '廿五', '廿六', '廿七', '廿八', '廿九', '三十'];
+const lunarCache = new Map();
+const pad2 = (n) => String(n).padStart(2, '0');
+const ymd = (d) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+const parseYmd = (v) => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v || ''); return m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : null; };
+
+/** 程式改了欄位：發 input/change，讓日光節約提示、名單等既有的監聽照常更新 */
+function touch(input) { input.dispatchEvent(new Event('input', { bubbles: true })); input.dispatchEvent(new Event('change', { bubbles: true })); }
+
+function lunarOf(solar) {
+  if (!lunarCache.has(solar)) {
+    lunarCache.set(solar, requestRaw(CAL_API.lunar, { method: 'POST', body: { solar } }).catch((e) => { lunarCache.delete(solar); throw e; }));
+  }
+  return lunarCache.get(solar);
+}
+
+let lunarSeq = 0;
+/** 國曆日期底下顯示農曆（例：農曆己巳年冬月廿七） */
+async function updateLunarReadout(form) {
+  const out = $('#lunar-readout');
+  if (!out) return;
+  const v = form.elements.birth_date.value;
+  const seq = ++lunarSeq;
+  if (MOCK) { out.textContent = '（離線示範版沒有農曆換算）'; return; }
+  if (!v) { out.textContent = '農曆：填了國曆日期就會顯示'; return; }
+  try {
+    const d = await lunarOf(v);
+    if (seq === lunarSeq) out.textContent = `${d.text}${d.leap ? '（閏月）' : ''}`;
+  } catch (e) { if (seq === lunarSeq) out.textContent = `農曆：${explainError(e)}`; }
+}
+
+/** 農曆月份選單：有閏月的年份在那個月後面多一個「閏X月」；值寫成 "5" 或 "5L" */
+async function fillLunarMonths(keep) {
+  const yr = Number($('#lunar-year').value);
+  const sel = $('#lunar-month');
+  let leap = 0;
+  if (yr >= 1900 && yr <= 2099 && !MOCK) {
+    try { leap = (await requestRaw(CAL_API.lunar, { method: 'POST', body: { year: yr } })).leap_month || 0; } catch { leap = 0; }
+  }
+  const opts = [];
+  CAL_MONTH.forEach((m, i) => {
+    opts.push(el('option', { value: String(i + 1), text: m }));
+    if (leap === i + 1) opts.push(el('option', { value: `${i + 1}L`, text: `閏${m}` }));
+  });
+  clear(sel).append(...opts);
+  if (keep && [...sel.options].some((o) => o.value === keep)) sel.value = keep;
+}
+
+function setupLunarTools(form) {
+  const tools = $('#lunar-tools');
+  if (!tools) return;
+  clear($('#lunar-day')).append(...CAL_DAY.map((t, i) => el('option', { value: String(i + 1), text: t })));
+  fillLunarMonths();
+  form.elements.birth_date.addEventListener('change', () => updateLunarReadout(form));
+  form.elements.birth_date.addEventListener('input', () => updateLunarReadout(form));
+  $('#lunar-year').addEventListener('change', () => fillLunarMonths($('#lunar-month').value));
+  $('#lunar-toggle').addEventListener('click', async () => {
+    const box = $('#lunar-input');
+    box.hidden = !box.hidden;
+    $('#lunar-toggle').textContent = box.hidden ? '用農曆輸入' : '收起農曆輸入';
+    if (box.hidden || MOCK) return;
+    const v = form.elements.birth_date.value;          // 已有國曆日期：先把對應的農曆帶進來，方便核對
+    if (v) {
+      try {
+        const d = await lunarOf(v);
+        $('#lunar-year').value = d.year;
+        await fillLunarMonths(`${d.month}${d.leap ? 'L' : ''}`);
+        $('#lunar-day').value = String(d.day);
+      } catch { /* 換算失敗就讓使用者自己填 */ }
+    }
+  });
+  $('#lunar-apply').addEventListener('click', async () => {
+    const msg = $('#lunar-msg');
+    msg.classList.remove('bad');
+    if (MOCK) { msg.textContent = '離線示範版沒有農曆換算。'; return; }
+    const year = Number($('#lunar-year').value), mv = $('#lunar-month').value, day = Number($('#lunar-day').value);
+    if (!(year >= 1900 && year <= 2099)) { msg.textContent = '農曆年要填 1900–2099（民國年請加 1911）。'; msg.classList.add('bad'); return; }
+    try {
+      const d = await requestRaw(CAL_API.lunar, { method: 'POST', body: { year, month: parseInt(mv, 10), day, leap: mv.endsWith('L') } });
+      form.elements.birth_date.value = d.solar;
+      touch(form.elements.birth_date);
+      msg.textContent = `已填入國曆 ${d.solar.replaceAll('-', '/')}（${d.text}）。`;
+    } catch (e) { msg.textContent = explainError(e); msg.classList.add('bad'); }
+  });
+  updateLunarReadout(form);
+}
+
+/** 時辰一格一格跳：一天的順序是 早子、丑…亥、晚子；晚子和隔天的早子是同一個時辰，所以跳過 */
+const SC_DAY = ['早子', '丑', '寅', '卯', '辰', '巳', '午', '未', '申', '酉', '戌', '亥', '晚子'];
+function stepShichen(form, dir) {
+  const date = parseYmd(form.elements.birth_date.value);
+  const sel = form.elements.shichen, t = form.elements.birth_time.value;
+  if (!date) { notice('請先填出生日期。', 'error'); return; }
+  if (sel.value) {
+    let i = SC_DAY.indexOf(sel.value);
+    if (dir > 0) { if (i === 12) { date.setDate(date.getDate() + 1); i = 1; } else i += 1; }        // 晚子的下一個是隔天丑時
+    else if (i === 0) { date.setDate(date.getDate() - 1); i = 11; } else i -= 1;                    // 早子的上一個是前一天亥時
+    setDateField(form, date);
+    sel.value = SC_DAY[i];
+    touch(sel);
+    return;
+  }
+  if (t) {
+    const [h, m] = t.split(':').map(Number);
+    const dt = new Date(date.getFullYear(), date.getMonth(), date.getDate(), h, m + dir * 120);
+    setDateField(form, dt);
+    form.elements.birth_time.value = `${pad2(dt.getHours())}:${pad2(dt.getMinutes())}`;
+    touch(form.elements.birth_time);
+    return;
+  }
+  notice('先填出生時間或選一個時辰，才能一格一格調。', 'error');
+}
+
+function setDateField(form, d) {
+  if (d.getFullYear() < 1900 || d.getFullYear() > 2100) { notice('日期要在 1900–2100 年之間。', 'error'); return false; }
+  const v = ymd(d);
+  if (form.elements.birth_date.value !== v) { form.elements.birth_date.value = v; touch(form.elements.birth_date); }
+  return true;
+}
+
+function stepDate(form, unit, dir) {
+  const d = parseYmd(form.elements.birth_date.value);
+  if (!d) { notice('請先填出生日期。', 'error'); return; }
+  if (unit === 'd') d.setDate(d.getDate() + dir);
+  else {                                               // 年、月：日子超過那個月的天數就停在月底（1/31 → 2/28）
+    const day = d.getDate();
+    d.setDate(1);
+    if (unit === 'y') d.setFullYear(d.getFullYear() + dir); else d.setMonth(d.getMonth() + dir);
+    d.setDate(Math.min(day, new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate()));
+  }
+  setDateField(form, d);
+}
+
+function setupTimeTools(form) {
+  const box = $('#time-tools');
+  if (!box) return;
+  box.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-step]');
+    if (!b) return;
+    const k = b.dataset.step;
+    if (k === 'now') {
+      const now = new Date();
+      setDateField(form, now);
+      form.elements.shichen.value = '';
+      form.elements.birth_time.value = `${pad2(now.getHours())}:${pad2(now.getMinutes())}`;
+      touch(form.elements.birth_time);
+      notice('已填入現在的日期與時間；按「排盤」就用這個時間起盤。', 'ok');
+      return;
+    }
+    const unit = k[0], dir = k.endsWith('-1') ? -1 : 1;
+    if (unit === 'h') stepShichen(form, dir); else stepDate(form, unit, dir);
+  });
+}
+
+// 四柱反查：月柱選項依年干（五虎遁）、時柱選項依日干（五鼠遁）縮小，少選錯
+const jiazi = () => Array.from({ length: 60 }, (_, i) => TS_STEM[i % 10] + TS_BR[i % 12]);   // 用函式：TS_STEM 定義在檔案後面
+function psMonths(yearStem) {
+  const yin = (2 + 2 * (TS_STEM.indexOf(yearStem) % 5)) % 10;          // 寅月天干
+  return Array.from({ length: 12 }, (_, k) => TS_STEM[(yin + k) % 10] + TS_BR[(2 + k) % 12]);
+}
+function psHours(dayStem) {
+  const zi = (2 * (TS_STEM.indexOf(dayStem) % 5)) % 10;
+  return Array.from({ length: 12 }, (_, k) => TS_STEM[(zi + k) % 10] + TS_BR[k]);
+}
+function psFill(sel, list, first) {
+  const keep = sel.value;
+  clear(sel).append(el('option', { value: '', text: first }), ...list.map((g) => el('option', { value: g, text: g })));
+  if (list.includes(keep)) sel.value = keep;
+}
+
+function setupPillarSearch(form) {
+  const box = $('#pillar-search');
+  if (!box) return;
+  const f = (k) => $(`[data-ps="${k}"]`, box);
+  psFill(f('year'), jiazi(), '選年柱');
+  psFill(f('month'), jiazi(), '選月柱');
+  psFill(f('day'), jiazi(), '選日柱');
+  psFill(f('hour'), jiazi(), '不知道');
+  f('year').addEventListener('change', () => psFill(f('month'), f('year').value ? psMonths(f('year').value[0]) : jiazi(), '選月柱'));
+  f('day').addEventListener('change', () => psFill(f('hour'), f('day').value ? psHours(f('day').value[0]) : jiazi(), '不知道'));
+  $('#ps-btn').addEventListener('click', async () => {
+    const out = clear($('#ps-result'));
+    if (MOCK) { out.append(el('p', { class: 'bad', text: '離線示範版沒有四柱反查。' })); return; }
+    const body = { year: f('year').value, month: f('month').value, day: f('day').value, hour: f('hour').value || null,
+      start: Number(f('start').value) || 1900, end: Number(f('end').value) || 2100 };
+    if (!body.year || !body.month || !body.day) { out.append(el('p', { class: 'bad', text: '年柱、月柱、日柱都要選；時柱可以不選。' })); return; }
+    const btn = $('#ps-btn');
+    btn.disabled = true;
+    try {
+      const r = await requestRaw(CAL_API.pillars, { method: 'POST', body });
+      const hits = r.matches || [];
+      out.append(el('p', { text: hits.length ? `${r.range[0]}–${r.range[1]} 年之間找到 ${hits.length} 個：` : `${r.range[0]}–${r.range[1]} 年之間沒有這組八字。` }));
+      for (const m of hits) {
+        out.append(el('div', { class: 'ps-hit' },
+          el('b', { text: m.date.replaceAll('-', '/') }),
+          el('span', { text: m.lunar }),
+          el('span', { text: m.hour ? `${m.hour} ${m.time_range}` : m.time_range }),
+          el('button', { type: 'button', class: 'btn small', text: '帶入', onclick: () => {
+            form.elements.birth_date.value = m.date; touch(form.elements.birth_date);
+            if (m.hour) {
+              const br = m.hour[0];
+              form.elements.birth_time.value = '';
+              form.elements.shichen.value = br === '子' ? '早子' : br;
+              touch(form.elements.shichen);
+            }
+            notice(`已帶入 ${m.date.replaceAll('-', '/')}${m.hour ? ` ${m.hour}` : '（時辰請自己補）'}；按「排盤」看盤。`, 'ok');
+          } })));
+      }
+      for (const n of r.notes || []) out.append(el('small', { class: 'hint', text: n }));
+    } catch (e) {
+      out.append(el('p', { class: 'bad', text: explainError(e) }));
+    } finally { btn.disabled = false; }
+  });
+}
+
+// 時間校準（使用者 2027-01-01）：排盤後說明「你輸入的時間 → 日光節約 → 真太陽時 → 採用的時辰」，離時辰交界太近會提醒
+const SC_RANGE = { 子: [23, 1], 丑: [1, 3], 寅: [3, 5], 卯: [5, 7], 辰: [7, 9], 巳: [9, 11], 午: [11, 13], 未: [13, 15], 申: [15, 17], 酉: [17, 19], 戌: [19, 21], 亥: [21, 23] };
+const branchAt = (min) => TS_BR[Math.floor(((min + 60) % 1440) / 120)];
+function renderTimeCal() {
+  const area = $('#timecal-area');
+  if (!area) return;
+  clear(area);
+  const birth = state.castBirth;
+  if (!birth || !birth.birth_time) return;
+  const bazi = state.charts.bazi, zw = state.charts.ziwei;
+  const hourP = bazi && bazi.payload && (bazi.payload.pillars || []).find((p) => p.name === '時柱');
+  const zwBr = zw && zw.payload && zw.payload.hour_branch;
+  const steps = [];
+  let warn = '';
+  if (birth.shichen) {
+    steps.push(`你選的是「${shichenName(birth.shichen)}」：直接照這個時辰排，不換算真太陽時、也不看日光節約時間。`);
+  } else {
+    const [h, m] = birth.birth_time.split(':').map(Number);
+    let clock = h * 60 + m;
+    steps.push(`你輸入：${birth.birth_date.replaceAll('-', '/')} ${birth.birth_time}${birth.place ? `（${birth.place}${birth.longitude != null ? `，經度 ${birth.longitude}` : ''}）` : (birth.longitude != null ? `（經度 ${birth.longitude}）` : '')}`);
+    const dstBox = $('#birth-form').elements.dst;
+    const dstYear = dstBox && !dstBox.closest('.dst-check').hidden;
+    if (birth.dst_hours) { clock -= 60 * birth.dst_hours; steps.push(`日光節約時間：你勾了要扣，先減一小時 → ${pad2(Math.floor(((clock % 1440) + 1440) % 1440 / 60))}:${pad2(((clock % 60) + 60) % 60)}`); }
+    else if (dstYear) steps.push('日光節約時間：這一年有實施，照本站預設不扣（照證件時間排）。');
+    let used = clock, usedWord = '手錶時間';
+    const tst = bazi && bazi.payload && bazi.payload.true_solar_time;
+    if (tst) {
+      const cm = bazi.payload.solar_correction_min;
+      const [th, tm] = tst.split(':').map(Number);
+      used = th * 60 + tm; usedWord = '真太陽時';
+      steps.push(`真太陽時：依出生地經度與當天的均時差修正${cm != null ? ` ${cm > 0 ? '+' : ''}${Math.round(cm)} 分` : ''} → ${tst}`);
+    } else {
+      steps.push('真太陽時：沒有換算（流派設定用手錶時間，或沒有出生地經度）。');
+    }
+    const br = branchAt(used);
+    const [a, b] = SC_RANGE[br];
+    const t = ((used % 1440) + 1440) % 1440;
+    const toStart = ((t - a * 60) + 1440) % 1440, toEnd = ((b * 60 - t) + 1440) % 1440;
+    const near = Math.min(toStart, toEnd);
+    if (near <= 15) {
+      const other = toStart <= toEnd ? TS_BR[(TS_BR.indexOf(br) + 11) % 12] : TS_BR[(TS_BR.indexOf(br) + 1) % 12];
+      warn = `${usedWord} ${pad2(Math.floor(t / 60))}:${pad2(t % 60)} 離${br}時和${other}時的交界只差 ${near} 分鐘，出生時間只要差一點就會換時辰；建議用「驗證日誌」的比對時辰，或把${other}時也排來看。`;
+    }
+  }
+  const picked = [];
+  if (hourP) picked.push(`八字時柱 ${hourP.gz}（${hourP.branch}時）`);
+  if (zwBr) picked.push(`紫微用${zwBr}時`);
+  if (picked.length) steps.push(`採用：${picked.join('；')}${hourP && zwBr && hourP.branch !== zwBr ? '（兩邊不同：紫微和八字的時辰設定不一樣，可以到「進階：流派」核對真太陽時開關）' : ''}`);
+  area.append(el('div', { class: 'card timecal-card' },
+    el('h3', { text: '時間校準：時辰怎麼定出來的' }),
+    el('ol', {}, steps.map((t) => el('li', { text: t }))),
+    warn ? el('p', { class: 'warn', text: `⚠ ${warn}` }) : null));
 }
 
 // ------------------------------------------------------------------ 流派面板（進階）
@@ -1623,6 +1938,7 @@ function renderTaisui() {
   area.append(card);
 }
 function renderChartArea() {
+  renderTimeCal();
   renderToday();
   renderTaisui();
   const area = clear($('#chart-area'));
@@ -3959,6 +4275,7 @@ function init() {
   setupPlaceField(formB);
   loadCities();
   setupShichen(formA); setupShichen(formB);
+  setupLunarTools(formA); setupTimeTools(formA); setupPillarSearch(formA);   // 曆法小工具（2027-01-01）：只在第一個表單
   formA.elements.kind.addEventListener('change', () => { applyKind(formA); updatePeriodRow(); });   // 先放好時辰選項，restoreForm 才填得回去；公司盤不給主題選單
   restoreForm(formA, 'bof.birth.a');
   restoreForm(formB, 'bof.birth.b');

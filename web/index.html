@@ -36,7 +36,19 @@
             <button type="button" class="btn small" data-profile="delete">刪除</button>
             <button type="button" class="btn small" data-profile="export">匯出備份</button>
             <button type="button" class="btn small" data-profile="import">匯入備份</button>
+            <button type="button" class="btn small" data-profile="copy" title="把整份名單複製成一段文字，貼到 LINE 的「與自己聊天」或備忘錄，換手機時再貼回來">複製備份文字</button>
+            <button type="button" class="btn small" data-profile="paste">貼上匯入</button>
+            <button type="button" class="btn small danger" data-profile="clear">清空全部</button>
             <input type="file" class="profile-file" accept=".json,application/json" hidden>
+          </div>
+          <!-- 複製／貼上備份（使用者 2027-01-01，手機換裝置用） -->
+          <div class="profile-paste" hidden>
+            <textarea class="profile-paste-text" rows="5" placeholder="把「複製備份文字」得到的整段文字貼在這裡"></textarea>
+            <div class="profile-paste-actions">
+              <button type="button" class="btn small primary" data-profile="paste-go">匯入這段文字</button>
+              <button type="button" class="btn small" data-profile="paste-close">關閉</button>
+              <small class="hint profile-paste-hint"></small>
+            </div>
           </div>
           <!-- 分組與備註（使用者 2026-12-31）：只存在這個瀏覽器，不送伺服器、不給 AI -->
           <div class="profile-meta">
@@ -59,8 +71,46 @@
         </label>
         <label>姓名 <input name="name" maxlength="20" placeholder="例：陳美玲"><small class="hint name-hint">名字只留在這台電腦，排盤、解讀、對話都不會送出；只用來在名單裡認人。</small></label>
         <label>出生日期 <input name="birth_date" type="date" required min="1900-01-01" max="2100-12-31"></label>
+        <!-- 陽曆陰曆換算（使用者 2027-01-01）：國曆日期下方顯示農曆；也可以用農曆輸入，換成國曆填入 -->
+        <div class="lunar-tools" id="lunar-tools">
+          <div class="lunar-line"><span class="lunar-readout" id="lunar-readout"></span>
+            <button type="button" class="btn small" id="lunar-toggle">用農曆輸入</button></div>
+          <div class="lunar-input" id="lunar-input" hidden>
+            <label>農曆年 <input id="lunar-year" type="number" min="1900" max="2099" inputmode="numeric" placeholder="例：1989"></label>
+            <label>月 <select id="lunar-month"></select></label>
+            <label>日 <select id="lunar-day"></select></label>
+            <button type="button" class="btn small primary" id="lunar-apply">換成國曆填入</button>
+            <small class="hint" id="lunar-msg">農曆年照「國曆的年份數字」填，例如民國 43 年填 1954。</small>
+          </div>
+        </div>
         <label>出生時間 <input name="birth_time" type="time"><small class="hint">不知道可留空</small></label>
         <label>或只知道時辰 <select name="shichen" class="shichen-select"></select><small class="hint">選了就照這個時辰排，不換算真太陽時</small></label>
+        <!-- 現在時間與微調（使用者 2027-01-01）：只改欄位，不自動排盤 -->
+        <div class="time-tools" id="time-tools">
+          <button type="button" class="btn small" data-step="now" title="填入此刻的日期與時間（問事、紫占起盤用）">現在時間</button>
+          <span class="stepper">年<button type="button" class="btn tiny" data-step="y-1" aria-label="年減一">−</button><button type="button" class="btn tiny" data-step="y1" aria-label="年加一">＋</button></span>
+          <span class="stepper">月<button type="button" class="btn tiny" data-step="m-1" aria-label="月減一">−</button><button type="button" class="btn tiny" data-step="m1" aria-label="月加一">＋</button></span>
+          <span class="stepper">日<button type="button" class="btn tiny" data-step="d-1" aria-label="日減一">−</button><button type="button" class="btn tiny" data-step="d1" aria-label="日加一">＋</button></span>
+          <span class="stepper">時辰<button type="button" class="btn tiny" data-step="h-1" aria-label="前一個時辰">−</button><button type="button" class="btn tiny" data-step="h1" aria-label="下一個時辰">＋</button></span>
+          <small class="hint">改完按「排盤」；時辰一次跳一個（兩小時）</small>
+        </div>
+        <!-- 四柱反查（使用者 2027-01-01）：只知道八字時，找出可能的國曆生日 -->
+        <details class="pillar-search" id="pillar-search">
+          <summary>只知道八字？四柱反查生日</summary>
+          <div class="ps-row">
+            <label>年柱 <select data-ps="year"></select></label>
+            <label>月柱 <select data-ps="month"></select></label>
+            <label>日柱 <select data-ps="day"></select></label>
+            <label>時柱 <select data-ps="hour"></select></label>
+          </div>
+          <div class="ps-row">
+            <label>年份 <input data-ps="start" type="number" min="1900" max="2100" value="1900" inputmode="numeric"></label>
+            <label>到 <input data-ps="end" type="number" min="1900" max="2100" value="2100" inputmode="numeric"></label>
+            <button type="button" class="btn small primary" id="ps-btn">查詢</button>
+          </div>
+          <small class="hint">月柱、時柱的選項會照年干、日干自動縮小（五虎遁、五鼠遁）。查到後按「帶入」，會填日期和時辰。</small>
+          <div class="ps-result" id="ps-result"></div>
+        </details>
         <label>性別
           <select name="gender">
             <option value="">未填</option>
@@ -189,6 +239,8 @@
       <div id="chart-area" class="chart-area">
         <p class="empty">填好出生資料後按「排盤」。</p>
       </div>
+      <!-- 時間校準（使用者 2027-01-01）：你輸入的時間 → 日光節約 → 真太陽時 → 採用的時辰 -->
+      <div id="timecal-area" class="timecal-area"></div>
       <!-- 今日卡片（使用者 2027-01-01：照目前排盤的人，程式算、不花錢；AI 白話選用） -->
       <div id="today-area" class="today-area"></div>
       <!-- 犯太歲（使用者 2027-01-01 審定：立春換年）：排盤後顯示這個人今年、明年；下方生肖按鈕不用排盤也能查 -->
