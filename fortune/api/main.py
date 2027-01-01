@@ -232,6 +232,17 @@ class SynastryRequest(SchoolMixin):
     relation: Literal["love", "friend", "family", "work", "money", "team"] = "love"   # 關係類型（紫微北派飛化，第六章）
 
 
+class GroupMember(BaseModel):
+    label: str = Field(..., pattern=r"^成員[A-E]$")               # 代號；人名留在瀏覽器
+    birth: BirthInput
+
+
+class GroupSynastryRequest(SchoolMixin):
+    """多人合盤（使用者 2027-01-01）：3–5 人"""
+    people: list[GroupMember] = Field(..., min_length=3, max_length=5)
+    relation: Literal["love", "friend", "family", "work", "money", "team"] = "family"
+
+
 class ChatRequest(SchoolMixin):
     session_id: str | None = None
     birth: BirthInput | None = None
@@ -642,6 +653,45 @@ async def api_synastry(req: SynastryRequest, request: Request):
         except AIFailed as e:
             return _ai_failed(request, e)
     return await _cancellable(request, work)
+
+
+def _group_people(req: GroupSynastryRequest):
+    labels = [m.label for m in req.people]
+    if len(set(labels)) != len(labels):
+        return None, _err(400, "bad_request", "成員代號重複")
+    if any(m.birth.is_question or m.birth.is_company for m in req.people):
+        return None, _err(400, "bad_request", "多人合盤只看個人盤")
+    return [(m.label, m.birth) for m in req.people], None
+
+
+@app.post("/api/synastry/group")
+def api_synastry_group(req: GroupSynastryRequest):
+    """多人合盤的程式比對（飛化表＋每一對的比對項目）：只排盤、不叫 AI、不扣次數。"""
+    from fortune.bazi.synastry_group import group
+    people, bad = _group_people(req)
+    if bad:
+        return bad
+    return group(people, school=_school(req), relation=req.relation)
+
+
+@app.post("/api/synastry/group/ai")
+def api_synastry_group_ai(req: GroupSynastryRequest, request: Request):
+    """多人合盤的 AI 整體互動（選用，一次呼叫）。"""
+    from fortune.bazi.synastry_group import group, group_reading
+    people, bad = _group_people(req)
+    if bad:
+        return bad
+    if (r := _count(request)):
+        return r
+    g = group(people, school=_school(req), relation=req.relation)
+    try:
+        with _LLMCtx(req.llm):
+            text, res = group_reading(g)
+    except AIFailed as e:
+        return _ai_failed(request, e)
+    limits.add_cost(res.cost_usd, kind="synastry_group", backend=res.backend, model=res.model, byok=res.byok,
+                    input_tokens=res.input_tokens, output_tokens=res.output_tokens, cache_read_tokens=res.cache_read_tokens)
+    return {"text": text, "backend": res.backend, "model": res.model, "byok": res.byok, "cost_usd": res.cost_usd}
 
 
 @app.post("/api/chat")

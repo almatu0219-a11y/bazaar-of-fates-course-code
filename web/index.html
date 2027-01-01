@@ -281,7 +281,31 @@
 
     <!-- 3. 合盤 -->
     <section class="tab-panel" id="tab-synastry" role="tabpanel">
-      <details class="panel" open>
+      <!-- 多人合盤（使用者 2027-01-01）：兩人／多人切換 -->
+      <div class="seg syn-mode-seg" id="syn-mode-seg">
+        <button type="button" class="seg-btn active" data-mode="pair">兩人</button>
+        <button type="button" class="seg-btn" data-mode="group">多人（3–5 人）</button>
+      </div>
+      <div class="syn-group" id="syn-group" hidden>
+        <div class="panel">
+          <p class="hint">從名單勾 3 到 5 個人（沒有的先到上方「出生資料」存進名單）。名字只留在這台電腦，送出時換成代號。</p>
+          <div id="syn-group-people" class="syn-group-people"></div>
+          <label>這群人的關係
+            <select id="syn-group-relation">
+              <option value="family" selected>家人</option>
+              <option value="friend">朋友</option>
+              <option value="team">夥伴、下屬</option>
+              <option value="work">工作上的朋友</option>
+              <option value="money">借錢、投資往來</option>
+              <option value="love">情人、伴侶</option>
+            </select></label>
+          <div class="form-actions">
+            <button type="button" class="btn primary" id="syn-group-btn">開始比對（免費）</button>
+          </div>
+        </div>
+        <div id="syn-group-area" class="synastry-area"></div>
+      </div>
+      <details class="panel syn-pair-only" open>
         <summary>第二個人的出生資料</summary>
         <form id="birth-form-b" class="birth-form" autocomplete="off">
           <!-- 命盤名單：跟第一個人共用同一份名單 -->
@@ -339,7 +363,7 @@
           </div>
         </form>
       </details>
-      <div id="synastry-area" class="synastry-area">
+      <div id="synastry-area" class="synastry-area syn-pair-only">
         <p class="empty">上方填第一個人、這裡填第二個人，按「合盤」。</p>
       </div>
     </section>

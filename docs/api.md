@@ -166,6 +166,13 @@
 | GET | `/api/persona` | 人設公開欄位（名字、開場白） |
 | GET | `/api/usage` | 今日用量與上限 |
 
+### 多人合盤 `POST /api/synastry/group`、`POST /api/synastry/group/ai`（2027-01-01 使用者同意）
+
+請求：`{people: [{label: "成員A"…"成員E", birth}]（3–5 人，只收代號、只收個人盤）, relation, school?, overrides?, llm?}`。人名留在瀏覽器，畫面把代號換回名字。
+
+- `/api/synastry/group`：只排盤、不叫 AI、不扣次數。回傳 `members`（代號、有沒有紫微盤）、`flows`（每個人的生年祿權科忌飛進其他人本命哪一宮，附星曜特性）、`pairs`（每一對的八字 `items` 與紫微 `ziwei_items`，和兩人合盤相同）。不打分數、不排名、不判合不合。
+- `/api/synastry/group/ai`：選用，一次 AI 呼叫，只送飛化表，寫「整體互動、照顧者與凝聚的人、要多磨合的幾對、相處建議」四段；扣一次次數。
+
 ### 合盤 `Synastry`
 
 ```json

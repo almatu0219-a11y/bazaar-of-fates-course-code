@@ -1221,3 +1221,17 @@ button.ptn { background: none; font-size: inherit; line-height: inherit; cursor:
 .cards-name { text-align: left; }
 .cards-name.open { border-color: var(--gold); }
 .cards-slot .evidence-detail { margin-top: 6px; }
+
+/* 多人合盤（2027-01-01） */
+.syn-mode-seg { margin-bottom: 12px; }
+.syn-group-people { display: flex; flex-direction: column; gap: 6px; margin: 8px 0; }
+.syn-group-row { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; }
+.syn-group-pick { display: inline-flex; align-items: center; gap: 2px; white-space: nowrap; }
+.syn-matrix-wrap { overflow-x: auto; }
+.syn-matrix { border-collapse: collapse; font-size: .85em; min-width: 100%; }
+.syn-matrix th, .syn-matrix td { border: 1px solid var(--line); padding: 4px 6px; vertical-align: top; text-align: left; }
+.syn-matrix th { color: var(--gold); white-space: nowrap; font-weight: normal; }
+.syn-matrix td.self { text-align: center; opacity: .4; }
+.syn-matrix .flow { white-space: nowrap; }
+.syn-pair { margin: 6px 0; }
+.syn-pair-slot .card { margin-top: 6px; }

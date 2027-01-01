@@ -23,6 +23,8 @@ const API = {
   journalJudge: '/api/journal/judge',
   journalRectify: '/api/journal/rectify',
   luckDate: '/api/luck/date',
+  synGroup: '/api/synastry/group',
+  synGroupAi: '/api/synastry/group/ai',
   today: '/api/today',
   todayAi: '/api/today/ai',
   schools: '/api/schools',
@@ -2351,6 +2353,143 @@ async function requestSynastry() {
   }
 }
 
+// ------------------------------------------------------------------ 多人合盤（使用者 2027-01-01）：從名單挑 3–5 人；程式比對免費，AI 整體互動選用
+const GROUP_LABELS = ['成員A', '成員B', '成員C', '成員D', '成員E'];
+const synGroup = { data: null, names: null, ids: null, body: null, ai: null };
+function setupSynGroup() {
+  const seg = $('#syn-mode-seg');
+  if (!seg) return;
+  $$('.seg-btn', seg).forEach((b) => b.addEventListener('click', () => {
+    const group = b.dataset.mode === 'group';
+    $$('.seg-btn', seg).forEach((x) => x.classList.toggle('active', x === b));
+    $('#syn-group').hidden = !group;
+    $$('.syn-pair-only').forEach((x) => { x.hidden = group; });
+    if (group) renderGroupPicker();
+  }));
+  $('#syn-group-btn').addEventListener('click', runSynGroup);
+}
+function renderGroupPicker() {
+  const box = clear($('#syn-group-people'));
+  const list = loadProfiles().filter((p) => p.kind !== 'company');
+  if (list.length < 3) { box.append(el('p', { class: 'empty', text: `名單裡的個人盤只有 ${list.length} 個，至少要 3 個。請先在上方「出生資料」存進名單。` })); return; }
+  const cur = ($('#birth-form .profile-select') || {}).value;
+  const keep = new Set(synGroup.ids || (cur ? [cur] : []));
+  for (const g of [...PROFILE_GROUPS, NO_GROUP]) {
+    const ps = list.filter((p) => profileGroup(p) === g);
+    if (!ps.length) continue;
+    const row = el('div', { class: 'syn-group-row' }, el('span', { class: 'hint', text: `${g}：` }));
+    for (const p of ps) {
+      const cb = el('input', { type: 'checkbox', value: p.id });
+      cb.checked = keep.has(p.id);
+      cb.addEventListener('change', () => {
+        const n = $$('#syn-group-people input:checked').length;
+        if (n > 5) { cb.checked = false; notice('最多 5 個人。', 'error'); }
+      });
+      row.append(el('label', { class: 'syn-group-pick' }, cb, ` ${p.name}${p.birth_time || p.shichen ? '' : '（無時辰）'}`));
+    }
+    box.append(row);
+  }
+}
+/** 代號 → 名字（成員A → 媽媽） */
+function groupName(text) {
+  let t = String(text ?? '');
+  (synGroup.names || []).forEach((n, i) => { t = t.split(GROUP_LABELS[i]).join(n); });
+  return t;
+}
+async function runSynGroup() {
+  const ids = $$('#syn-group-people input:checked').map((x) => x.value);
+  if (ids.length < 3 || ids.length > 5) { notice('請勾 3 到 5 個人。', 'error'); return; }
+  const btn = $('#syn-group-btn');
+  setBusy(btn, true, '比對中…');
+  notice('');
+  try {
+    const ps = ids.map(profileById).filter(Boolean);
+    const people = [];
+    for (let i = 0; i < ps.length; i++) people.push({ label: GROUP_LABELS[i], birth: await birthFromProfile(ps[i]) });
+    const body = { people, relation: $('#syn-group-relation').value, ...schoolPayload() };
+    const data = await request(API.synGroup, { method: 'POST', body });
+    Object.assign(synGroup, { data, names: ps.map((p) => p.name), ids, body, ai: null });
+    renderSynGroup();
+  } catch (e) { notice(explainError(e), 'error'); } finally { setBusy(btn, false); }
+}
+function renderSynGroup() {
+  const area = clear($('#syn-group-area'));
+  const d = synGroup.data;
+  if (!d) return;
+  const labels = d.members.map((m) => m.label);
+  const nm = (lb) => groupName(lb);
+  // 1. 誰對誰飛化表
+  const table = el('table', { class: 'syn-matrix' });
+  table.append(el('tr', {}, el('th', { text: '給 ＼ 收' }), labels.map((lb) => el('th', { text: nm(lb) }))));
+  for (const g of labels) {
+    const tr = el('tr', {}, el('th', { text: nm(g) }));
+    for (const r of labels) {
+      if (g === r) { tr.append(el('td', { class: 'self', text: '—' })); continue; }
+      const fs = d.flows.filter((f) => f.giver === g && f.receiver === r);
+      tr.append(el('td', {}, fs.length ? fs.map((f) => el('div', { class: `flow flow-${f.hua[1]}`, title: f.trait || '' },
+        el('span', { class: `hua hua-${f.hua[1]}`, text: f.hua[1] }), ` ${f.palace.replace('宮', '')}`)) : el('span', { class: 'hint', text: '—' })));
+    }
+    table.append(tr);
+  }
+  const noZw = d.members.filter((m) => !m.has_ziwei).map((m) => nm(m.label));
+  append(area, el('div', { class: 'card' },
+    el('h3', { text: '誰對誰：生年四化飛進對方哪一宮' }),
+    el('p', { class: 'hint', text: '橫列是給的人、直欄是收的人。祿＝照顧、好處；權＝督促、掌控；科＝面子、關注；忌＝牽掛、需要或壓力。不打分數、不判合不合。' }),
+    noZw.length && el('p', { class: 'hint', text: `${noZw.join('、')}沒有出生時辰，沒有紫微飛化，表上那一列、那一欄是空的。` }),
+    el('div', { class: 'syn-matrix-wrap' }, table)));
+  // 飛化明細（含星曜特性）
+  const detail = el('details', { class: 'card' }, el('summary', { text: `飛化明細（${d.flows.length} 條，含星曜特性）` }),
+    el('ul', {}, d.flows.map((f) => el('li', { text: `${nm(f.giver)}的${f.star}${f.hua} → ${nm(f.receiver)}的${f.palace}` + (f.trait ? `：${f.trait.split('＝').slice(1).join('＝')}` : '') }))));
+  area.append(detail);
+  // 2. 每一對
+  const pairBox = el('div', { class: 'card' }, el('h3', { text: '每一對的比對項目' }), el('p', { class: 'hint', text: '點一對展開，和兩人合盤看到的項目一樣。' }));
+  for (const p of d.pairs) {
+    const btn = el('button', { type: 'button', class: 'ptn', text: `${nm(p.a)} × ${nm(p.b)}` });
+    const slot = el('div', { class: 'syn-pair-slot' });
+    btn.addEventListener('click', () => {
+      if (slot.firstChild) { clear(slot); btn.classList.remove('open'); return; }
+      btn.classList.add('open');
+      const items = [...p.items, ...p.ziwei_items];
+      append(slot, items.map((it) => el('div', { class: `card item k-${it.kind}` },
+        el('h3', {}, el('span', { class: `kind kind-${it.kind}`, text: it.kind }), groupName(it.title)), el('p', { class: 'text', text: groupName(it.text) }))),
+        !p.ziwei_items.length && el('p', { class: 'hint', text: '其中一人沒有出生時辰，沒有紫微比對。' }),
+        el('button', { type: 'button', class: 'btn small', text: '這一對做完整合盤（AI，照兩人合盤的價錢）', onclick: () => pairToFull(p) }));
+    });
+    pairBox.append(el('div', { class: 'syn-pair' }, btn, slot));
+  }
+  area.append(pairBox);
+  // 3. AI 整體互動（選用）
+  const aiCard = el('div', { class: 'card' }, el('h3', { text: 'AI 看整體互動' }));
+  if (synGroup.ai) aiCard.append(el('p', { class: 'text serif', style: 'white-space: pre-wrap', text: groupName(synGroup.ai) }));
+  else {
+    const b = el('button', { type: 'button', class: 'btn', text: `請 AI 看整體互動（用自己的金鑰，${labels.length} 人約 1–3 元）` });
+    b.addEventListener('click', async () => {
+      if (!llmGuard()) return;
+      setBusy(b, true, 'AI 寫作中…');
+      try {
+        const r = await request(API.synGroupAi, { method: 'POST', body: { ...synGroup.body, ...llmPayload() } });
+        synGroup.ai = r.text;
+        renderSynGroup();
+      } catch (e) { notice(explainError(e), 'error'); setBusy(b, false); }
+    });
+    aiCard.append(b);
+  }
+  area.append(aiCard);
+}
+/** 某一對 → 兩人合盤：上方填第一人、第二個人填第二人，切回「兩人」後照原本流程合盤 */
+async function pairToFull(p) {
+  const ia = GROUP_LABELS.indexOf(p.a), ib = GROUP_LABELS.indexOf(p.b);
+  const pa = profileById(synGroup.ids[ia]), pb = profileById(synGroup.ids[ib]);
+  if (!pa || !pb) { notice('名單裡找不到這兩個人。', 'error'); return; }
+  const fa = $('#birth-form'), fb = $('#birth-form-b');
+  await fillFormFromProfile(fa, pa); $('.profile-select', fa).value = pa.id;
+  noteFirstPerson();
+  await fillFormFromProfile(fb, pb); $('.profile-select', fb).value = pb.id;
+  const rel = $('#syn-relation'); if (rel) rel.value = $('#syn-group-relation').value;
+  $('#syn-mode-seg [data-mode="pair"]').click();
+  requestSynastry();
+}
+
 // ------------------------------------------------------------------ 對話
 const ACTION_LABEL = { answer: '直接回答', recast: '重算流年', lookup: '查知識卡', refuse: '婉拒' };
 const DEFAULT_SUGGESTIONS = ['我的性格有什麼特質？', '最近有桃花嗎？', '明年適合換工作嗎？', '我的財運怎麼看？', '正官是什麼意思？'];
@@ -3795,6 +3934,7 @@ function init() {
   $$('.tab').forEach((t) => t.addEventListener('click', () => switchTab(t.dataset.tab)));
   setupAsk();                                             // 問事分頁
   setupCardsTab();                                        // 知識卡分頁（2027-01-01）
+  setupSynGroup();                                        // 多人合盤（2027-01-01）
   // 排盤系統切換
   $$('#chart-system-seg .seg-btn').forEach((b) => b.addEventListener('click', () => {
     state.chartSystem = b.dataset.system;
