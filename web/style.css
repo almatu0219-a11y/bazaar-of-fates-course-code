@@ -1209,3 +1209,15 @@ button.ptn { background: none; font-size: inherit; line-height: inherit; cursor:
 .today-grade.g-要留意 { color: #ff8a80; border-color: #ff8a80; }
 .today-ai { margin-top: 12px; }
 .today-ai-text { line-height: 1.8; }
+
+/* 知識卡分頁（2027-01-01） */
+.cards-tools { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; }
+.cards-tools input[type=search] { width: 100%; }
+.cards-tools .seg { flex-wrap: wrap; }
+.cards-group { margin: 6px 0; border-bottom: 1px solid var(--line); padding-bottom: 6px; }
+.cards-group > summary { cursor: pointer; color: var(--gold); font-family: var(--serif); padding: 4px 0; }
+.cards-names { display: flex; flex-direction: column; gap: 4px; margin: 6px 0 4px; }
+.cards-item { display: block; }
+.cards-name { text-align: left; }
+.cards-name.open { border-color: var(--gold); }
+.cards-slot .evidence-detail { margin-top: 6px; }

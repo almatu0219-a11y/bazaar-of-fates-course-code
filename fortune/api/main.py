@@ -705,7 +705,10 @@ def api_consistency(req: ConsistencyRequest, request: Request):
 
 
 @app.get("/api/cards")
-def api_cards() -> list[dict[str, Any]]:
+def api_cards(full: bool = False) -> list[dict[str, Any]]:
+    """卡片清單；full=1 連關鍵字與全文一起給（知識卡分頁用，2027-01-01，約 400 KB）。"""
+    if full:
+        return [c.as_dict() for c in load_cards().values()]
     return [{"id": c.id, "name": c.name, "type": c.type, "system": c.system} for c in load_cards().values()]
 
 

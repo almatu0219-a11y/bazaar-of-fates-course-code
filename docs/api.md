@@ -162,7 +162,7 @@
 | GET | `/api/cities` | 離線城市表（約 100 城，中／英／日別名） |
 | GET | `/api/schools` | 流派清單、站台預設、所有開關與選項 |
 | GET／POST | `/api/llm/backends`・`/api/llm/models` | 自帶金鑰：可用後端；驗證金鑰並列出模型 |
-| GET | `/api/cards` `/api/cards/{id}` | 知識卡清單／單張 |
+| GET | `/api/cards` `/api/cards/{id}` | 知識卡清單／單張；`/api/cards?full=1` 連關鍵字與全文一次給（知識卡分頁，2027-01-01） |
 | GET | `/api/persona` | 人設公開欄位（名字、開場白） |
 | GET | `/api/usage` | 今日用量與上限 |
 

@@ -39,3 +39,14 @@ def test_api_today_and_ai(monkeypatch):
     r = c.post("/api/today/ai", json={"birth": B, "date": "2027-01-02", "day_word": "明天"})
     assert r.status_code == 200 and r.json()["text"]
     assert "缺點直接說" in T.AI_SYSTEM and "不可加入清單裡沒有的判斷" in T.AI_SYSTEM
+
+
+def test_api_cards_full_for_card_tab():
+    """知識卡分頁（使用者 2027-01-01）：full=1 一次給全文；不帶照舊只給清單。"""
+    c = TestClient(app)
+    short = c.get("/api/cards").json()
+    full = c.get("/api/cards?full=1").json()
+    assert len(short) == len(full) > 200
+    assert "body" not in short[0] and {"keywords", "body", "sections", "source"} <= set(full[0])
+    lucun = next(x for x in full if x["id"] == "fuxing.lucun")
+    assert "羊陀夾命" in lucun["body"]

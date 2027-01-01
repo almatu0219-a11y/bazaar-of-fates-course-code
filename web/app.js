@@ -15,6 +15,7 @@ const API = {
   chat: '/api/chat',
   cards: '/api/cards',
   card: (id) => `/api/cards/${encodeURIComponent(id)}`,
+  cardsFull: '/api/cards?full=1',
   persona: '/api/persona',
   consistency: '/api/consistency',
   usage: '/api/usage',
@@ -116,6 +117,7 @@ function switchTab(name) {
   $$('.tab').forEach((t) => { const on = t.dataset.tab === name; t.classList.toggle('active', on); t.setAttribute('aria-selected', on); });
   $$('.tab-panel').forEach((p) => p.classList.toggle('active', p.id === `tab-${name}`));
   if (name === 'journal') renderJournal();
+  if (name === 'cards') openCardsTab();
 }
 
 function setBusy(btn, busy, label) {
@@ -1740,6 +1742,68 @@ function factDetail(fact, who) {
       el('div', { class: 'alts-head' }, el('span', { class: 'school-tag', text: '流派' }), '流派歧見'),
       el('ul', {}, fact.alternatives.map((a) => el('li', {}, el('span', { class: 'alt-label', text: a.label || a.option || a.switch || '' }), '：', el('span', { class: 'alt-value', text: String(a.value ?? '') }))))),
     el('div', { class: 'meta', text: fact.id }));
+}
+
+// ------------------------------------------------------------------ 知識卡分頁（使用者 2027-01-01）：搜尋、依系統與類別翻閱，點卡名就地展開
+const cardsTab = { list: null, system: '', q: '', loading: null };
+const CARD_SYS_ORDER = ['ziwei', 'bazi', 'meihua', 'xiaoliuren', 'liuren'];
+function openCardsTab() {
+  if (cardsTab.list || cardsTab.loading) return;
+  cardsTab.loading = request(API.cardsFull).then((list) => {
+    cardsTab.list = (Array.isArray(list) ? list : []).map((c) => ({
+      ...c, hay: [c.name, c.type, ...(c.keywords || []), c.body || ''].join('\n').toLowerCase() }));
+    renderCardsTab();
+  }).catch((e) => { cardsTab.loading = null; clear($('#cards-list')).append(el('p', { class: 'empty', text: explainError(e) })); });
+}
+function renderCardsTab() {
+  const box = clear($('#cards-list'));
+  if (!cardsTab.list) return;
+  const q = cardsTab.q.trim().toLowerCase();
+  const words = q.split(/\s+/).filter(Boolean);
+  const hits = cardsTab.list.filter((c) => (!cardsTab.system || c.system === cardsTab.system) && words.every((w) => c.hay.includes(w)));
+  $('#cards-count').textContent = `${hits.length} 張${q ? `（搜尋「${cardsTab.q.trim()}」）` : ''}`;
+  if (!hits.length) { box.append(el('p', { class: 'empty', text: '找不到符合的卡片，換個字試試。' })); return; }
+  const groups = new Map();
+  for (const c of hits) {
+    const k = `${c.system}|${c.type}`;
+    if (!groups.has(k)) groups.set(k, []);
+    groups.get(k).push(c);
+  }
+  const sysName = (s) => ({ ziwei: '紫微', bazi: '八字', meihua: '梅花', xiaoliuren: '小六壬', liuren: '大六壬' }[s] || s);
+  const keys = [...groups.keys()].sort((a, b) => {
+    const [sa] = a.split('|'), [sb] = b.split('|');
+    return (CARD_SYS_ORDER.indexOf(sa) - CARD_SYS_ORDER.indexOf(sb)) || a.localeCompare(b, 'zh-Hant');
+  });
+  for (const k of keys) {
+    const cs = groups.get(k).sort((a, b) => a.id.localeCompare(b.id));
+    const [sys, type] = k.split('|');
+    const det = el('details', { class: 'cards-group' });
+    if (q || hits.length <= 30) det.open = true;                        // 有搜尋或結果少時直接攤開
+    det.append(el('summary', { text: `${cardsTab.system ? '' : sysName(sys) + '・'}${type}（${cs.length}）` }));
+    const ul = el('div', { class: 'cards-names' });
+    for (const c of cs) {
+      const btn = el('button', { type: 'button', class: 'ptn cards-name', text: c.name });
+      const slot = el('div', { class: 'cards-slot' });
+      btn.addEventListener('click', () => {
+        if (slot.firstChild) { clear(slot); btn.classList.remove('open'); return; }
+        slot.append(cardDetail(c)); btn.classList.add('open');
+      });
+      ul.append(el('div', { class: 'cards-item' }, btn, slot));
+    }
+    det.append(ul);
+    box.append(det);
+  }
+}
+function setupCardsTab() {
+  const input = $('#cards-search');
+  if (!input) return;
+  let t = null;
+  input.addEventListener('input', () => { clearTimeout(t); t = setTimeout(() => { cardsTab.q = input.value; renderCardsTab(); }, 150); });
+  $$('#cards-system-seg .seg-btn').forEach((b) => b.addEventListener('click', () => {
+    cardsTab.system = b.dataset.system;
+    $$('#cards-system-seg .seg-btn').forEach((x) => x.classList.toggle('active', x === b));
+    renderCardsTab();
+  }));
 }
 
 function cardDetail(card) {
@@ -3730,6 +3794,7 @@ function init() {
   // 分頁
   $$('.tab').forEach((t) => t.addEventListener('click', () => switchTab(t.dataset.tab)));
   setupAsk();                                             // 問事分頁
+  setupCardsTab();                                        // 知識卡分頁（2027-01-01）
   // 排盤系統切換
   $$('#chart-system-seg .seg-btn').forEach((b) => b.addEventListener('click', () => {
     state.chartSystem = b.dataset.system;

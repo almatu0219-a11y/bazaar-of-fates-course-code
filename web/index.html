@@ -169,6 +169,7 @@
       <button class="tab" role="tab" data-tab="chat">對話</button>
       <button class="tab" role="tab" data-tab="journal" title="每個個案的大事紀與問事追蹤：記下當時的依據，日後回填有沒有發生">日誌</button>
       <button class="tab" role="tab" data-tab="ask" title="針對一件事起卦：梅花易數、小六壬、大六壬、紫占">問事</button>
+      <button class="tab" role="tab" data-tab="cards" title="翻閱、搜尋網站用的知識卡（流派補充也在這裡）">知識卡</button>
     </nav>
 
     <!-- 1. 排盤 -->
@@ -424,6 +425,23 @@
         <small class="hint">紀錄只存在這個瀏覽器，不會上傳；可以在每一筆寫下「後來結果」，日後對照準不準。清除瀏覽器資料前請先匯出備份。</small>
         <div id="ask-history-list"></div>
       </details>
+    </section>
+
+    <!-- 7. 知識卡（使用者 2027-01-01）：翻閱、搜尋全部知識卡；只能看，不能在網頁上改 -->
+    <section class="tab-panel" id="tab-cards" role="tabpanel">
+      <div class="cards-tools">
+        <input type="search" id="cards-search" autocomplete="off" placeholder="搜尋卡名、關鍵字或內文，例：化忌、羊陀夾命">
+        <div class="seg" id="cards-system-seg">
+          <button type="button" class="seg-btn active" data-system="">全部</button>
+          <button type="button" class="seg-btn" data-system="ziwei">紫微</button>
+          <button type="button" class="seg-btn" data-system="bazi">八字</button>
+          <button type="button" class="seg-btn" data-system="meihua">梅花</button>
+          <button type="button" class="seg-btn" data-system="xiaoliuren">小六壬</button>
+          <button type="button" class="seg-btn" data-system="liuren">大六壬</button>
+        </div>
+        <small class="hint" id="cards-count"></small>
+      </div>
+      <div id="cards-list" class="cards-list"><p class="empty">載入中…</p></div>
     </section>
   </main>
 
