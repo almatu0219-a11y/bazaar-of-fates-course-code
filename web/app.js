@@ -2357,6 +2357,8 @@ async function castAll(birth) {
 /** 匯出 PNG：第一次點才載 html2canvas */
 async function exportPng() {
   const btn = $('#export-png');
+  let hide = false;
+  const swaps = [];
   setBusy(btn, true, '擷取中…');
   try {
     if (!window.html2canvas) {
@@ -2364,14 +2366,25 @@ async function exportPng() {
     }
     const target = $('#chart-area .card');
     const bg = getComputedStyle(document.body).backgroundColor;
+    hide = $('#png-hide').checked;
+    if (hide) {                                          // 隱藏姓名和生日（使用者 2027-01-01）：暫時換字、藏起看得出生日的欄位，擷取完還原
+      const who = state.castBirth && state.castBirth.kind === 'company' ? '公司' : '命主';
+      target.classList.add('png-private');
+      for (const n of $$('.subject, .who', target)) { swaps.push([n, n.textContent]); n.textContent = who; }
+    }
     const canvas = await window.html2canvas(target, { backgroundColor: bg, scale: 2, useCORS: true });
-    const a = el('a', { href: canvas.toDataURL('image/png'), download: `${state.chartSystem}-${(state.charts[state.chartSystem].birth || {}).birth_date || 'chart'}.png` });
+    const birthDate = (state.charts[state.chartSystem].birth || {}).birth_date;
+    const a = el('a', { href: canvas.toDataURL('image/png'), download: hide || !birthDate ? `${state.chartSystem}-chart.png` : `${state.chartSystem}-${birthDate}.png` });
     document.body.append(a); a.click(); a.remove();
   } catch (e) {
     notice('匯出失敗：' + e.message, 'error');
   } finally {
+    for (const [n, t] of swaps) n.textContent = t;
+    const t = $('#chart-area .card');
+    if (t) t.classList.remove('png-private');
     setBusy(btn, false);
   }
+  if (hide) notice('已匯出，圖上沒有姓名、生日、出生時間與地點。提醒：盤面本身（例如八字四柱、大限歲數）懂命理的人還是推得出大概的出生日期。', 'ok');
 }
 
 // ------------------------------------------------------------------ 依據標籤（事實 / 知識卡）：解讀、合盤、對話共用
@@ -4652,6 +4665,8 @@ function init() {
 
   // 匯出／列印
   $('#export-png').addEventListener('click', exportPng);
+  $('#png-hide').checked = localStorage.getItem('bof.pngHide') === '1';   // 記住上次的選擇
+  $('#png-hide').addEventListener('change', () => { try { localStorage.setItem('bof.pngHide', $('#png-hide').checked ? '1' : '0'); } catch { /* 無痕模式存不了就算了 */ } });
   $('#copy-ai').addEventListener('click', copyForAI);
   $('#copy-ai-close').addEventListener('click', () => { $('#copy-ai-box').hidden = true; });
   $('#print-chart').addEventListener('click', () => { switchTab('cast'); window.print(); });

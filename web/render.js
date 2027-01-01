@@ -246,7 +246,7 @@ function currentDayun(chart) {
 function renderBaziKv(chart, current, strengthBlock) {
   const p = chart.payload || {};
   const s = p.strength || {};
-  const kv = (label, value, factId) => el('div', {}, el('b', { text: label }, factId && schoolMark(chart, factId)), el('span', { text: value ?? '—' }));
+  const kv = (label, value, factId, priv = false) => el('div', { 'data-private': priv || null }, el('b', { text: label }, factId && schoolMark(chart, factId)), el('span', { text: value ?? '—' }));
   const strengthKv = el('div', { class: strengthBlock ? 'kv-toggle' : '', role: strengthBlock ? 'button' : null, tabindex: strengthBlock ? '0' : null, title: strengthBlock ? '點開看旺衰判定依據' : null },
     el('b', { text: '旺衰' }, schoolMark(chart, 'bazi.strength')), el('span', { text: s.label ?? '—' }),
     strengthBlock && el('small', { class: 'kv-more', text: '依據 ▾' }));
@@ -264,7 +264,7 @@ function renderBaziKv(chart, current, strengthBlock) {
       : (p.dayun && p.dayun.length && p.age < p.dayun[0].start_age)
         ? `尚未起運（${p.dayun[0].start_age} 歲起運，第一步 ${p.dayun[0].gz}）`   // 起運前：不是資料不足
         : '資料不足', 'bazi.dayun.current'),
-    p.true_solar_time && kv('真太陽時', `${p.true_solar_time}${p.solar_correction_min != null ? `（${p.solar_correction_min > 0 ? '+' : ''}${Math.round(p.solar_correction_min)} 分）` : ''}`),
+    p.true_solar_time && kv('真太陽時', `${p.true_solar_time}${p.solar_correction_min != null ? `（${p.solar_correction_min > 0 ? '+' : ''}${Math.round(p.solar_correction_min)} 分）` : ''}`, null, true),   // 看得出出生時間：匯出勾隱藏時拿掉
     p.month_term && kv('月令', p.month_term),
   );
 }
@@ -484,7 +484,8 @@ function renderBaziDetail(chart, currentDayunObj, pillarOrder = 'ymdh') {
 
   // 1. 基本：農曆、節氣、起運、胎元、命宮
   const basics = [];
-  const row = (label, value, factId) => value && basics.push(el('div', { class: 'drow' }, el('b', { text: label }, factId && schoolMark(chart, factId)), el('span', { text: value })));
+  const PRIVATE_ROWS = new Set(['農曆', '節氣']);      // 匯出 PNG 勾「隱藏姓名和生日」時拿掉（看得出出生日期）
+  const row = (label, value, factId) => value && basics.push(el('div', { class: 'drow', 'data-private': PRIVATE_ROWS.has(label) || null }, el('b', { text: label }, factId && schoolMark(chart, factId)), el('span', { text: value })));
   row('農曆', p.lunar && p.lunar.text, 'bazi.lunar');
   if (p.terms && (p.terms.prev || p.terms.next)) {
     const t = (x) => x && x.name ? `${x.name} ${shortTime(x.time)}`.trim() : null;
@@ -578,7 +579,7 @@ function renderBaziDetail(chart, currentDayunObj, pillarOrder = 'ymdh') {
 
   // 8. 黃曆（可選）
   const alm = renderAlmanac(p.almanac);
-  if (alm) blocks.push(...alm.filter(Boolean));
+  if (alm) blocks.push(...alm.filter(Boolean).map((n) => { n.setAttribute('data-private', ''); return n; }));   // 出生那天的黃曆：隱藏時拿掉
 
   if (!blocks.length) return null;
   return el('details', { class: 'detail', open: true }, el('summary', { text: '詳細盤面' }), el('div', { class: 'detail-body' }, blocks));
@@ -920,9 +921,10 @@ function renderLuckPanel(luck, { year = null, overlay = null } = {}) {
       if (!on) { c.classList.remove('open'); const g = c.querySelector('.ln-gods'); if (g) g.hidden = true; }
     });
   });
-  const meta = [luck.forward === true ? '順行' : luck.forward === false ? '逆行' : null, luck.start_age != null ? `${luck.start_age} 歲起第一大限` : null, luck.age_now != null ? `今年虛歲 ${luck.age_now}` : null].filter(Boolean).join('・');
+  const meta = [luck.forward === true ? '順行' : luck.forward === false ? '逆行' : null, luck.start_age != null ? `${luck.start_age} 歲起第一大限` : null].filter(Boolean).join('・');
   return el('div', { class: 'luck' },
     el('h4', { class: 'dtitle' }, '大限 → 流年', meta && el('small', { class: 'hint', text: meta }),
+      luck.age_now != null && el('small', { class: 'hint', 'data-private': true, text: `${meta ? '・' : ''}今年虛歲 ${luck.age_now}` }),   // 匯出勾隱藏時拿掉
       overlay && el('span', { class: 'seg xx-mode', role: 'group', 'aria-label': '點流年卡疊哪一層' }, el('small', { class: 'hint', text: '點流年卡疊：' }), modeBtns.liunian, modeBtns.xiaoxian)),
     row, lnArea,
     el('p', { class: 'hint', text: overlay ? '點大限：把大限疊到命盤上，並列出十個流年；點流年卡：再疊上那一年的流年（或切到「小限」疊那一年的小限，照大限組：本命＋大限＋小限），同時展開歲前／將前十二神；再點一次或按「只看本命」取消。' : '點大限看十個流年；點流年卡看歲前／將前十二神。' }));
@@ -949,7 +951,7 @@ function renderZiweiGrid(chart, { compact = false } = {}) {
   const bodyPalace = (p.palaces || []).find((x) => x.is_body);
   const laiyin = (p.palaces || []).find((x) => x.is_laiyin);
   const cur = chart.facts.find((f) => f.id === 'ziwei.daxian.current');
-  const row = (...pairs) => el('div', { class: 'row' }, pairs.filter(([, v]) => v != null && v !== '').map(([k, v, id]) => el('span', {}, el('b', { text: k }, id && schoolMark(chart, id)), v)));
+  const row = (...pairs) => el('div', { class: 'row' }, pairs.filter(([, v]) => v != null && v !== '').map(([k, v, id]) => el('span', { 'data-private': ['農曆', '虛歲'].includes(k) || null }, el('b', { text: k }, id && schoolMark(chart, id)), v)));   // 農曆生日、虛歲：匯出勾隱藏時拿掉
   const huaAlts = huaAltTitles(chart);
   const huaTag = (h) => el('span', { class: `hua hua-${h}${huaAlts['化' + h] ? ' alt' : ''}`, text: h, title: huaAlts['化' + h] || null });
   const flyLine = el('div', { class: 'fly-line', hidden: true });

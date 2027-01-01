@@ -1327,3 +1327,8 @@ button.ptn { background: none; font-size: inherit; line-height: inherit; cursor:
 .cal-terms-table td { padding: 4px 6px; border-bottom: 1px dotted var(--line-soft); }
 .cal-terms-table tr.jie td:first-child { color: var(--gold); font-weight: bold; }
 @media (max-width: 520px) { .cal-cell { min-height: 66px; padding: 3px 2px; } .cal-gz { display: none; } .cal-top { gap: 2px; } .cal-day { font-size: 0.9rem; } .cal-hd { font-size: 0.58rem; padding: 0 2px; } .cal-dot { width: 7px; height: 7px; } }
+
+/* 匯出 PNG 隱藏姓名和生日（2027-01-01） */
+.png-hide { display: inline-flex; align-items: center; gap: 4px; font-size: 0.8rem; color: var(--ink-soft); cursor: pointer; }
+.png-hide input { width: auto; margin: 0; accent-color: var(--gold); }
+.png-private [data-private] { display: none !important; }
