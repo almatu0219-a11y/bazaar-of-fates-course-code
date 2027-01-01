@@ -1267,3 +1267,23 @@ button.ptn { background: none; font-size: inherit; line-height: inherit; cursor:
 .timecal-card h3 { margin: 0 0 6px; font-size: 0.95rem; color: var(--gold); }
 .timecal-card ol { margin: 0; padding-left: 1.3em; font-size: 0.85rem; line-height: 1.6; }
 .timecal-card .warn { color: #e0b25a; }
+
+/* 紫微「先看這張盤說什麼」與這張盤的知識卡（2027-01-01） */
+.zw-ov-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.zw-ov-head h3 { margin: 0; }
+.seg.small .seg-btn { padding: 4px 10px; font-size: 0.8rem; }
+.zw-ov-sec h4 { margin: 12px 0 4px; color: var(--gold); font-size: 0.95rem; }
+.zw-ov-sec p { margin: 2px 0; line-height: 1.7; }
+.zw-ov-basis { margin-top: 10px; color: var(--ink-mute); font-size: 0.75rem; line-height: 1.5; }
+.zw-ov-shortcuts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 12px; padding-top: 10px; border-top: 1px dashed var(--line-soft); }
+.zw-card-group { border-top: 1px solid var(--line-soft); padding: 8px 0; }
+.zw-card-group summary { cursor: pointer; }
+.zw-card-item { display: flex; width: 100%; justify-content: space-between; align-items: center; gap: 8px; background: none; border: none; border-bottom: 1px dotted var(--line-soft); padding: 7px 2px; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.zw-card-item:hover span:first-child { color: var(--gold); }
+.zw-card-arrow { color: var(--gold); transition: transform .15s; }
+.zw-card-item.open .zw-card-arrow { transform: rotate(90deg); }
+.zw-card-detail { padding: 6px 0 10px 8px; }
+.zw-card-detail[hidden] { display: none; }
+.zw-glossary { margin: 6px 0 0; font-size: 0.85rem; line-height: 1.6; }
+.zw-glossary dt { color: var(--gold); margin-top: 6px; }
+.zw-glossary dd { margin: 0 0 0 1em; }

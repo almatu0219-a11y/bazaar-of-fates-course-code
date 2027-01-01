@@ -1939,6 +1939,8 @@ function renderTaisui() {
 }
 function renderChartArea() {
   renderTimeCal();
+  renderZwOverview();
+  renderZwCards();
   renderToday();
   renderTaisui();
   const area = clear($('#chart-area'));
@@ -1955,6 +1957,147 @@ function renderChartArea() {
   const has = Boolean(chart);
   $('#export-png').disabled = !has;
   $('#print-chart').disabled = !has;
+}
+
+// 紫微「先看這張盤說什麼」（使用者 2027-01-01 審定）：個性、這一年的重心、比較順、要留意；下面接 4 個捷徑按鈕跳到預設問題
+const overviewCache = new Map();
+const zwOverview = { year: null };
+const OVERVIEW_SHORTCUTS = { person: ['財運', '感情', '換工作', '健康'], company: ['營運', '現金流', '客戶合作', '人事'] };
+
+/** 捷徑：切到解讀分頁、紫微、不選主題與時段，按下對應的預設問題（只填入不送出） */
+function goPreset(label) {
+  const zwBtn = $('#reading-system-seg .seg-btn[data-system="ziwei"]');
+  if (zwBtn && !zwBtn.classList.contains('active')) zwBtn.click();
+  $('#topic-select').value = '';
+  $('#period-mode').value = '';
+  updatePeriodRow();
+  switchTab('reading');
+  const b = [...$$('#preset-q .preset-q-btn')].find((x) => x.textContent === label);   // 只找解讀分頁的按鈕（捷徑本身也是同一個樣式）
+  if (b) { b.click(); b.scrollIntoView({ block: 'center', behavior: 'smooth' }); notice(`已填入「${b.title}」，確認後按「開始解讀」。`, 'ok'); }
+}
+
+async function renderZwOverview() {
+  const area = $('#zw-overview-area');
+  if (!area) return;
+  clear(area);
+  const chart = state.charts.ziwei;
+  const birth = state.castBirth;
+  if (state.chartSystem !== 'ziwei' || !chart || !birth || MOCK || (chart.payload && chart.payload.zizhan)) return;
+  const y0 = new Date().getFullYear();
+  const year = zwOverview.year && [y0, y0 + 1].includes(zwOverview.year) ? zwOverview.year : y0;
+  const company = birth.kind === 'company';
+  const card = el('div', { class: 'card zw-overview' });
+  const seg = el('div', { class: 'seg small' }, [y0, y0 + 1].map((y) => el('button', {
+    type: 'button', class: `seg-btn${y === year ? ' active' : ''}`, text: y === y0 ? `今年 ${y}` : `明年 ${y}`,
+    onclick: () => { zwOverview.year = y; renderZwOverview(); } })));
+  card.append(el('div', { class: 'zw-ov-head' }, el('h3', { text: '先看這張盤說什麼' }), seg),
+    el('p', { class: 'hint', text: '免費。照盤上的位置寫的，當作提醒，不是定論。' }));
+  const body = el('div', { class: 'zw-ov-body' }, el('p', { class: 'hint', text: '計算中…' }));
+  card.append(body);
+  const sc = OVERVIEW_SHORTCUTS[company ? 'company' : 'person'];
+  card.append(el('div', { class: 'zw-ov-shortcuts' }, el('span', { class: 'hint', text: '接著想問：' }),
+    sc.map((label) => el('button', { type: 'button', class: 'preset-q-btn', text: label, title: '跳到解讀分頁，填入這個預設問題（不會自動送出）', onclick: () => goPreset(label) }))));
+  area.append(card);
+  const key = `${state.castSeq}|${year}`;
+  if (!overviewCache.has(key)) {
+    overviewCache.set(key, request('/api/ziwei/overview', { method: 'POST', body: { birth: serverBirth(birth), year, ...schoolPayload() } })
+      .catch((e) => { overviewCache.delete(key); throw e; }));
+  }
+  try {
+    const d = await overviewCache.get(key);
+    clear(body);
+    const sec = (title, lines) => lines.length && el('div', { class: 'zw-ov-sec' }, el('h4', { text: title }), lines.map((t) => el('p', { text: t })));
+    body.append(
+      sec('個性', d.personality || []),
+      sec(`${d.year} 年的重心`, [d.focus.text]),
+      sec(`${d.year} 年比較順的事`, (d.smooth || []).map((x) => x.text)),
+      sec(`${d.year} 年要留意`, (d.watch || []).map((x) => x.text)),
+      el('p', { class: 'zw-ov-basis', text: `依據：${d.basis}` }));
+  } catch (e) { clear(body).append(el('p', { class: 'empty', text: explainError(e) })); }
+}
+
+// 這張盤對應的知識卡（使用者 2027-01-01）：照紫微盤列主星、生年四化、吉煞星、雜曜、格局、宮位，最後是名詞說明；全部用現有知識卡
+const ZW_GLOSSARY = [
+  ['大限', '每十年一段的運勢，盤上寫的歲數就是那一宮管的年紀。'],
+  ['小限', '每年一宮的參考，本站只用在感情、子女、健康。'],
+  ['流年、流月、流日', '那一年、那一月、那一天的盤，疊在本命上看（每次只疊三層）。'],
+  ['生年四化', '出生年的天干讓四顆星變成化祿（順）、化權（掌握）、化科（名聲、貴人）、化忌（卡、在意）。'],
+  ['身宮', '中年以後越來越重要的宮位。'],
+  ['來因宮', '這輩子特別在意、花力氣的地方。'],
+  ['五行局', '決定大限從幾歲起算。'],
+  ['命主、身主', '輔助參考的兩顆星。'],
+  ['廟旺', '星曜的亮度；本站只看太陽、太陰的亮度。'],
+  ['三方四正', '本宮、對宮加兩個三合宮，一起看才準。'],
+  ['空宮', '沒有主星的宮，照規則借對宮的星（宮內有四煞或文昌、文曲就不借）。'],
+  ['長生十二神、博士十二神', '宮位角落的小字，輔助參考。'],
+];
+
+function zwCardIndex(company) {
+  const idx = new Map();
+  for (const c of cardsTab.list || []) {
+    if (c.system !== 'ziwei' || c.id.startsWith('jk.')) continue;
+    const qiye = c.id.startsWith('qiye.');
+    if (qiye && !company) continue;                      // 企業宮位卡只給公司盤，而且蓋過個人宮位卡
+    for (const k of [c.name, ...(c.keywords || [])]) if (k && (!idx.has(k) || qiye)) idx.set(k, c);
+  }
+  for (const c of cardsTab.list || []) {                 // 卡名完全相同的優先（別的卡的關鍵字剛好是星名時不搶）
+    if (c.system === 'ziwei' && !c.id.startsWith('jk.') && !c.id.startsWith('qiye.') && !(company && idx.get(c.name) && idx.get(c.name).id.startsWith('qiye.'))) idx.set(c.name, c);
+  }
+  return idx;
+}
+
+function zwChartCardGroups(chart, company) {
+  const idx = zwCardIndex(company);
+  const pal = (chart.payload && chart.payload.palaces) || [];
+  const groups = [];
+  const add = (title, items) => { const ok = items.filter((x) => x.cards.length); if (ok.length) groups.push([title, ok]); };
+  const cardsOf = (...names) => names.map((n) => idx.get(n)).filter(Boolean);
+  add('主星', pal.flatMap((p) => (p.major || []).map((s) => ({ label: `${s}在${p.name}`, cards: cardsOf(s) }))));
+  add('生年四化', pal.flatMap((p) => Object.entries(p.hua || {}).map(([s, h]) => ({ label: `${s}${h}在${p.name}`, cards: cardsOf(h, s) }))));
+  add('吉星與煞星', pal.flatMap((p) => [...(p.lucky || []), ...(p.unlucky || []), ...(p.other || [])].map((s) => ({ label: `${s}在${p.name}`, cards: cardsOf(s) }))));
+  const seen = new Set();
+  add('雜曜', pal.flatMap((p) => (p.adjective_stars || []).map((s) => {
+    const c = idx.get(s);
+    if (!c || seen.has(`${c.id}|${p.name}`)) return { cards: [] };
+    seen.add(`${c.id}|${p.name}`);
+    return { label: `${s}在${p.name}`, cards: [c] };
+  })));
+  add('這張盤的格局', (chart.facts || []).filter((f) => f.id.startsWith('ziwei.geju.')).map((f) => ({ label: f.value, cards: cardsOf(f.id.slice('ziwei.geju.'.length)) })));
+  add('宮位', pal.map((p) => ({ label: `${p.name}（${p.branch}）${p.is_body ? '・身宮' : ''}${p.is_laiyin ? '・來因宮' : ''}`,
+    cards: [...cardsOf(p.name), ...(p.is_laiyin ? cardsOf('來因宮') : [])] })));
+  return groups;
+}
+
+async function renderZwCards() {
+  const area = $('#zw-cards-area');
+  if (!area) return;
+  clear(area);
+  const chart = state.charts.ziwei;
+  if (state.chartSystem !== 'ziwei' || !chart || MOCK || (chart.payload && chart.payload.zizhan)) return;
+  if (!cardsTab.list) {
+    openCardsTab();
+    if (cardsTab.loading) { try { await cardsTab.loading; } catch { return; } }
+    if (state.charts.ziwei !== chart) return;            // 等的時候換了盤
+    clear(area);
+  }
+  const company = state.castBirth && state.castBirth.kind === 'company';
+  const card = el('div', { class: 'card zw-cards' }, el('h3', { text: '這張盤對應的知識卡' }),
+    el('p', { class: 'hint', text: '照這張盤列出來；點一項就在下面展開知識卡全文，再點一次收起。' }));
+  const item = (label, cards) => {
+    const box = el('div', { class: 'zw-card-detail', hidden: true });
+    const btn = el('button', { type: 'button', class: 'zw-card-item', onclick: () => {
+      if (!box.childElementCount) box.append(...cards.map((c) => cardDetail(c)));
+      box.hidden = !box.hidden; btn.classList.toggle('open', !box.hidden);
+    } }, el('span', { text: label }), el('span', { class: 'zw-card-arrow', text: '›' }));
+    return el('div', {}, btn, box);
+  };
+  for (const [title, items] of zwChartCardGroups(chart, company)) {
+    card.append(el('details', { class: 'zw-card-group' }, el('summary', {}, el('b', { text: title }), el('span', { class: 'hint', text: ` ${items.length} 項` })),
+      items.map((x) => item(x.label, x.cards))));
+  }
+  card.append(el('details', { class: 'zw-card-group' }, el('summary', {}, el('b', { text: '看不懂這張盤？名詞說明' })),
+    el('dl', { class: 'zw-glossary' }, ZW_GLOSSARY.flatMap(([k, v]) => [el('dt', { text: k }), el('dd', { text: v })]))));
+  area.append(card);
 }
 
 // 流月／流日（使用者 2026-12-18）：日期預設今天，八字的流月柱流日柱與紫微的疊流月疊流日共用；

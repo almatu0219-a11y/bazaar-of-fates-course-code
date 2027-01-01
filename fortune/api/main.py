@@ -459,6 +459,23 @@ def api_calendar_pillars(req: PillarsSearchRequest):
         return _err(400, "bad_pillars", str(e))
 
 
+class OverviewRequest(SchoolMixin):
+    birth: BirthInput
+    year: int = Field(ge=1900, le=2100)
+
+
+@app.post("/api/ziwei/overview")
+def api_ziwei_overview(req: OverviewRequest):
+    """紫微「先看這張盤說什麼」（使用者 2027-01-01 審定）：個性、這一年的重心、比較順、要留意。程式算，不叫 AI、不扣次數。"""
+    from fortune.reading.overview import overview
+    if req.birth.is_question:
+        return _err(400, "bad_request", "問事盤不看概況")
+    try:
+        return overview(req.birth, req.year, _school(req))
+    except NeedsBirthTime:
+        return _err(422, "needs_birth_time", "紫微斗數需要出生時辰")
+
+
 class TodayRequest(SchoolMixin):
     birth: BirthInput
     date: str                                                    # 國曆 YYYY-MM-DD
