@@ -220,6 +220,7 @@
       <button class="tab" role="tab" data-tab="journal" title="每個個案的大事紀與問事追蹤：記下當時的依據，日後回填有沒有發生">日誌</button>
       <button class="tab" role="tab" data-tab="ask" title="針對一件事起卦：梅花易數、小六壬、大六壬、紫占">問事</button>
       <button class="tab" role="tab" data-tab="cards" title="翻閱、搜尋網站用的知識卡（流派補充也在這裡）">知識卡</button>
+      <button class="tab" role="tab" data-tab="calendar" title="月曆：農曆、干支、節氣、黃道黑道、黃曆宜忌；可選一個人看每天順不順">萬年曆</button>
     </nav>
 
     <!-- 1. 排盤 -->
@@ -515,6 +516,28 @@
     </section>
 
     <!-- 7. 知識卡（使用者 2027-01-01）：翻閱、搜尋全部知識卡；只能看，不能在網頁上改 -->
+    <!-- 萬年曆（使用者 2027-01-01 同意的畫面規劃）：黃曆是通用的；選了人才加個人的順不順。程式算、不花錢 -->
+    <section class="tab-panel" id="tab-calendar" role="tabpanel">
+      <div class="cal-tools">
+        <div class="cal-nav">
+          <button type="button" class="btn small" id="cal-prev" aria-label="上一個月">◀</button>
+          <input type="month" id="cal-month" min="1901-01" max="2099-12" aria-label="年月">
+          <button type="button" class="btn small" id="cal-next" aria-label="下一個月">▶</button>
+          <button type="button" class="btn small" id="cal-today">今天</button>
+        </div>
+        <label class="cal-person">看誰的順不順
+          <select id="cal-person"></select>
+        </label>
+      </div>
+      <div class="cal-legend hint" id="cal-legend"></div>
+      <div class="cal-grid" id="cal-grid"><p class="empty">載入中…</p></div>
+      <div class="cal-detail" id="cal-detail"></div>
+      <details class="cal-terms" id="cal-terms">
+        <summary>節氣年表（交節時刻、八字換年換月）</summary>
+        <div id="cal-terms-body"></div>
+      </details>
+    </section>
+
     <section class="tab-panel" id="tab-cards" role="tabpanel">
       <div class="cards-tools">
         <input type="search" id="cards-search" autocomplete="off" placeholder="搜尋卡名、關鍵字或內文，例：化忌、羊陀夾命">

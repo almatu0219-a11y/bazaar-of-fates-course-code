@@ -120,6 +120,7 @@ function switchTab(name) {
   $$('.tab-panel').forEach((p) => p.classList.toggle('active', p.id === `tab-${name}`));
   if (name === 'journal') renderJournal();
   if (name === 'cards') openCardsTab();
+  if (name === 'calendar') openCalendarTab();
 }
 
 function setBusy(btn, busy, label) {
@@ -2006,6 +2007,139 @@ async function copyForAI() {
     ta.value = text; ta.focus(); ta.select();
     $('#copy-ai-hint').textContent = '瀏覽器不讓程式直接複製：文字已經全選，請自己按「複製」。不含姓名和生日。';
   }
+}
+
+// 萬年曆分頁（使用者 2027-01-01 同意的畫面規劃）：格子有國曆、農曆、日干支、節氣或節日、黃道／黑道；
+// 選了名單裡的人，格子多一個點（八字流日綜合判定：較順／平／要留意），點開某天另列「這天對他」（今日卡片同一套）
+const calTab = { y: null, m: null, person: '', sel: null, seq: 0 };
+const calCache = new Map();
+const calGet = (key, fn) => { if (!calCache.has(key)) calCache.set(key, fn().catch((e) => { calCache.delete(key); throw e; })); return calCache.get(key); };
+const CAL_GRADE = { 較順: 'good', 平: 'mid', 要留意: 'bad' };
+
+function openCalendarTab() {
+  if (calTab.y == null) { const t = new Date(); calTab.y = t.getFullYear(); calTab.m = t.getMonth() + 1; calTab.sel = localDay(); }
+  renderCalPersonSelect();
+  renderCalendar();
+}
+
+function renderCalPersonSelect() {
+  const sel = $('#cal-person');
+  const list = loadProfiles();
+  clear(sel).append(el('option', { value: '', text: '不看（只看通用黃曆）' }), ...list.map((p) => el('option', { value: p.id, text: p.name })));
+  sel.value = list.some((p) => p.id === calTab.person) ? calTab.person : '';
+  calTab.person = sel.value;
+}
+
+function calShift(n) {
+  let m = calTab.m + n, y = calTab.y;
+  if (m < 1) { m = 12; y -= 1; } else if (m > 12) { m = 1; y += 1; }
+  if (y < 1901 || y > 2099) return;
+  calTab.y = y; calTab.m = m;
+  renderCalendar();
+}
+
+async function renderCalendar() {
+  const grid = $('#cal-grid');
+  $('#cal-month').value = `${calTab.y}-${pad2(calTab.m)}`;
+  if (MOCK) { clear(grid).append(el('p', { class: 'empty', text: '離線示範版沒有萬年曆。' })); return; }
+  const seq = ++calTab.seq;
+  const p = calTab.person ? profileById(calTab.person) : null;
+  let birth = null;
+  if (p) { try { birth = await birthFromProfile(p); } catch { birth = null; } }
+  $('#cal-legend').textContent = `格子：國曆日、農曆（初一寫月份）、日干支、節氣或節日；黃＝黃道、黑＝黑道（通用黃曆，人人一樣）。${p ? `圓點是這天對「${p.name}」順不順：綠＝較順、灰＝平、紅＝要留意（八字流日，和今日卡片同一套）。` : ''}`;
+  const key = `m|${calTab.y}-${calTab.m}|${calTab.person}|${JSON.stringify(schoolPayload())}`;
+  let data;
+  try {
+    data = await calGet(key, () => request('/api/calendar/month', { method: 'POST', body: { year: calTab.y, month: calTab.m, ...(birth ? { birth: serverBirth(birth), ...schoolPayload() } : {}) } }));
+  } catch (e) { if (seq === calTab.seq) clear(grid).append(el('p', { class: 'empty', text: explainError(e) })); return; }
+  if (seq !== calTab.seq) return;
+  const today = localDay();
+  const cells = [...'一二三四五六日'].map((w) => el('div', { class: 'cal-head', text: w }));
+  for (let i = 0; i < data.first_weekday; i++) cells.push(el('div', { class: 'cal-cell empty' }));
+  for (const d of data.days) {
+    const hd = d.huangdao === '黃道';
+    cells.push(el('button', {
+      type: 'button', class: `cal-cell${d.date === today ? ' today' : ''}${d.date === calTab.sel ? ' sel' : ''}${d.weekday === '六' || d.weekday === '日' ? ' weekend' : ''}`,
+      title: `${d.date}（${d.weekday}）${d.day_gz}日・${d.tianshen}${hd ? '黃道' : '黑道'}${d.grade ? `・對${p ? p.name : ''}：${d.grade}` : ''}`,
+      'data-date': d.date,
+      onclick: (e) => { calTab.sel = d.date; $$('#cal-grid .cal-cell.sel').forEach((x) => x.classList.remove('sel')); e.currentTarget.classList.add('sel'); renderCalDetail(d.date); },
+    },
+      el('span', { class: 'cal-top' }, el('b', { class: 'cal-day', text: String(d.day) }),
+        el('span', { class: `cal-hd ${hd ? 'huang' : 'hei'}`, text: hd ? '黃' : '黑' }),
+        d.grade && el('span', { class: `cal-dot ${CAL_GRADE[d.grade] || ''}`, 'aria-label': d.grade })),
+      el('span', { class: `cal-lunar${d.lunar_day === 1 ? ' month' : ''}`, text: d.lunar_label }),
+      el('span', { class: 'cal-gz', text: d.day_gz }),
+      (d.term || d.festival) && el('span', { class: `cal-term${d.term ? ' jq' : ''}`, text: d.term || d.festival })));
+  }
+  clear(grid).append(...cells);
+  const ym = `${calTab.y}-${pad2(calTab.m)}`;
+  if (!(calTab.sel && calTab.sel.startsWith(ym))) calTab.sel = today.startsWith(ym) ? today : data.days[0].date;   // 換月：這個月有今天就選今天，否則選 1 號
+  const selCell = $(`#cal-grid .cal-cell[data-date="${calTab.sel}"]`);
+  if (selCell) selCell.classList.add('sel');
+  renderCalDetail(calTab.sel);
+  if ($('#cal-terms').open) renderCalTerms();
+}
+
+async function renderCalDetail(day) {
+  const box = clear($('#cal-detail'));
+  const seq = calTab.seq;
+  box.append(el('p', { class: 'hint', text: '載入中…' }));
+  let d;
+  try { d = await calGet(`d|${day}`, () => request('/api/calendar/day', { method: 'POST', body: { date: day } })); }
+  catch (e) { clear(box).append(el('p', { class: 'empty', text: explainError(e) })); return; }
+  if (seq !== calTab.seq || calTab.sel !== day) return;
+  const a = d.almanac || {};
+  const row = (k, v) => v && (Array.isArray(v) ? v.length : true) && el('div', { class: 'drow' }, el('b', { text: k }), el('span', {}, Array.isArray(v) ? v.join('、') : v));
+  const card = el('div', { class: 'card cal-day-card' },
+    el('h3', { text: `${d.date.replaceAll('-', '/')}（${d.weekday}）` }),
+    el('p', { class: 'cal-day-sub', text: `${d.lunar}・${d.year_gz}年 ${d.month_gz}月 ${d.day_gz}日・屬${d.zodiac}（照立春）${a.year_zodiac && a.year_zodiac !== d.zodiac ? `／農曆年屬${a.year_zodiac}` : ''}` }),
+    (d.term || d.festival) && el('p', { class: 'cal-day-term', text: [d.term && `${d.term.name} ${d.term.time.slice(11)} 交節：${d.term.note}`, d.festival].filter(Boolean).join('；') }),
+    el('h4', { class: 'dtitle' }, '通用黃曆', el('small', { class: 'hint', text: '（人人一樣，只供參考）' })),
+    el('div', { class: 'dkv almanac' },
+      row('值神', `${a.tianshen}（${a.huangdao}）`), row('沖煞', `${a.chong}　${a.sha}`), row('建除', a.zhixing),
+      row('星宿', a.xiu && `${a.xiu}（${a.xiu_luck}）`), row('宜', a.yi), row('忌', a.ji), row('吉神', a.jishen), row('凶煞', a.xiongsha),
+      row('方位', a.positions && Object.entries(a.positions).map(([k, v]) => `${k}${v}`).join('　')), row('胎神', a.taishen), row('彭祖', a.pengzu)),
+    el('p', { class: 'hint', text: d.note }));
+  clear(box).append(card);
+  const p = calTab.person ? profileById(calTab.person) : null;
+  if (!p) return;
+  const mine = el('div', { class: 'cal-mine' }, el('h4', { class: 'dtitle', text: `這天對「${p.name}」` }), el('p', { class: 'hint', text: '計算中…' }));
+  card.append(mine);
+  try {
+    const birth = await birthFromProfile(p);
+    if (day < birth.birth_date) { clear(mine).append(el('h4', { class: 'dtitle', text: `這天對「${p.name}」` }), el('p', { class: 'hint', text: '這天在出生（成立）之前。' })); return; }
+    const t = await calGet(`t|${p.id}|${day}|${JSON.stringify(schoolPayload())}`, () => request(API.today, { method: 'POST', body: { birth: serverBirth(birth), date: day, day_word: '這天', ...schoolPayload() } }));
+    if (calTab.sel !== day) return;
+    clear(mine).append(el('h4', { class: 'dtitle' }, `這天對「${p.name}」`, el('small', { class: 'hint', text: '（個人的，和今日卡片同一套算法）' })),
+      el('ul', { class: 'cal-mine-lines' }, (t.lines || []).map((x) => el('li', { text: x.replaceAll('今天', '這天') }))),
+      ...(t.ziwei_error ? [el('p', { class: 'hint', text: `紫微部分：${t.ziwei_error}` })] : []));
+  } catch (e) { clear(mine).append(el('p', { class: 'empty', text: explainError(e) })); }
+}
+
+async function renderCalTerms() {
+  const body = $('#cal-terms-body');
+  const y = calTab.y;
+  if (body.dataset.year === String(y)) return;
+  clear(body).append(el('p', { class: 'hint', text: '載入中…' }));
+  try {
+    const r = await calGet(`terms|${y}`, () => request(`/api/calendar/terms?year=${y}`));
+    body.dataset.year = String(y);
+    clear(body).append(el('p', { class: 'hint', text: `${y} 年（台灣時間）。金色＝「節」：八字從這一刻換月；立春同時換年。出生在交節前後幾小時的人，月柱（或年柱）要看準確的出生時間。` }),
+      el('table', { class: 'cal-terms-table' }, el('tbody', {}, r.terms.map((t) => el('tr', { class: t.jie ? 'jie' : '' },
+        el('td', { text: t.name }), el('td', { text: t.time.slice(5).replace('-', '/') }), el('td', { text: t.note }))))));
+  } catch (e) { clear(body).append(el('p', { class: 'empty', text: explainError(e) })); }
+}
+
+function setupCalendarTab() {
+  $('#cal-prev').addEventListener('click', () => calShift(-1));
+  $('#cal-next').addEventListener('click', () => calShift(1));
+  $('#cal-today').addEventListener('click', () => { const t = new Date(); calTab.y = t.getFullYear(); calTab.m = t.getMonth() + 1; calTab.sel = localDay(); renderCalendar(); });
+  $('#cal-month').addEventListener('change', () => {
+    const m = /^(\d{4})-(\d{2})$/.exec($('#cal-month').value);
+    if (m && +m[1] >= 1901 && +m[1] <= 2099) { calTab.y = +m[1]; calTab.m = +m[2]; renderCalendar(); }
+  });
+  $('#cal-person').addEventListener('change', () => { calTab.person = $('#cal-person').value; renderCalendar(); });
+  $('#cal-terms').addEventListener('toggle', () => { if ($('#cal-terms').open) renderCalTerms(); });
 }
 
 // 紫微「先看這張盤說什麼」（使用者 2027-01-01 審定）：個性、這一年的重心、比較順、要留意；下面接 4 個捷徑按鈕跳到預設問題
@@ -4442,6 +4576,7 @@ function init() {
   $$('.tab').forEach((t) => t.addEventListener('click', () => switchTab(t.dataset.tab)));
   setupAsk();                                             // 問事分頁
   setupCardsTab();                                        // 知識卡分頁（2027-01-01）
+  setupCalendarTab();                                     // 萬年曆分頁（2027-01-01）
   setupSynGroup();                                        // 多人合盤（2027-01-01）
   // 排盤系統切換
   $$('#chart-system-seg .seg-btn').forEach((b) => b.addEventListener('click', () => {

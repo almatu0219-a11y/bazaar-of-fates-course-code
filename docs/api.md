@@ -288,6 +288,14 @@
 - `/api/today`：只排盤、不叫 AI、不扣次數。回傳 `bazi`（流日干支、`grade` 較順／平／要留意與 `why`、用神與 `color` 穿搭顏色）、`ziwei`（`focus` 流日命宮落在本命哪宮與生活領域；`good` 流日化祿權科、`bad` 流日化忌，宮名用流日那一層、附星曜特性 `trait`）、`ziwei_error`（沒時辰）與 `lines`（畫面與 AI 共用的白話重點）。不做「幾點做什麼」（流時暫緩）。
 - `/api/today/ai`：選用，一次 AI 呼叫，只把 `lines` 改寫成一段 150–250 字白話，不可加新判斷；扣一次次數，自帶金鑰照常記花費。
 
+### 萬年曆 `POST /api/calendar/month`、`POST /api/calendar/day`、`GET /api/calendar/terms`（2027-01-01 使用者同意）
+
+只顯示、不給 AI、不扣次數（`fortune/calendar/month.py`）。
+- `month`：`{year, month, birth?}` → `{first_weekday, days:[{date, weekday, lunar_label, day_gz, month_gz, term, term_time, festival, huangdao, tianshen, grade?}]}`。日干支、農曆、節氣用本站算法；黃道黑道用 lunar-python。節日只列農曆傳統節日與元旦（不用 lunar-python 的大陸國曆節日）。給 `birth` 才有 `grade`（八字流日綜合判定，和今日卡片同一套；出生前為 null）。
+- `day`：`{date}` → 干支、農曆、生肖（照立春）、節氣、節日與通用黃曆（值神、沖煞、建除、星宿、宜忌、吉神凶煞、方位、胎神、彭祖）。
+- `terms?year=`：24 節氣交節時刻（台灣 +8），`jie` 標出八字換月的「節」，立春另註換年。
+- 前端「萬年曆」分頁：月曆格子（黃＝黃道、黑＝黑道；選了人加綠灰紅點）、點日期看詳情與「這天對某人」（`/api/today` 的 lines）、節氣年表。十二時辰宜忌與流時最後再做。
+
 ### 複製給 AI 的文字、出生那天的黃曆（2027-01-01 使用者同意）
 
 - 排盤分頁「複製給 AI 的文字」：前端把目前這張盤（八字或紫微）的全部程式事實依分組整理成文字，前面加本流派重點規則，不含姓名與出生日期時間；使用者自己貼到外部 AI，本站不送出。

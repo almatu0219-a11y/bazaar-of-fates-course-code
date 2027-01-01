@@ -459,6 +459,54 @@ def api_calendar_pillars(req: PillarsSearchRequest):
         return _err(400, "bad_pillars", str(e))
 
 
+class CalendarMonthRequest(SchoolMixin):
+    year: int = Field(ge=1901, le=2099)
+    month: int = Field(ge=1, le=12)
+    birth: BirthInput | None = None                              # 有給就加每天對這個人順不順（八字流日綜合判定）
+
+
+@app.post("/api/calendar/month")
+def api_calendar_month(req: CalendarMonthRequest):
+    """萬年曆（使用者 2027-01-01）：一個月每天的國曆、農曆、干支、節氣、節日、黃道黑道；選了人再加較順／平／要留意。不叫 AI、不扣次數。"""
+    from fortune.calendar import month as CM
+    if req.birth is not None and req.birth.is_question:
+        return _err(400, "bad_request", "問事盤不看萬年曆")
+    try:
+        return CM.month_days(req.year, req.month, req.birth, _school(req) if req.birth is not None else None)
+    except CM.CalendarRangeError as e:
+        return _err(400, "bad_date", str(e))
+
+
+class CalendarDayRequest(BaseModel):
+    date: str
+
+
+@app.post("/api/calendar/day")
+def api_calendar_day(req: CalendarDayRequest):
+    """萬年曆點開某一天：干支、農曆、節氣、節日與通用黃曆（宜忌、沖煞、吉神凶煞、方位）。"""
+    from datetime import date as _date
+
+    from fortune.calendar import month as CM
+    try:
+        d = _date.fromisoformat(req.date)
+    except ValueError:
+        return _err(400, "bad_date", "日期格式要是 YYYY-MM-DD")
+    try:
+        return CM.day_detail(d)
+    except CM.CalendarRangeError as e:
+        return _err(400, "bad_date", str(e))
+
+
+@app.get("/api/calendar/terms")
+def api_calendar_terms(year: int):
+    """節氣年表：國曆 year 年 24 節氣的交節時刻（台灣 +8），標出八字換年、換月的「節」。"""
+    from fortune.calendar import month as CM
+    try:
+        return {"year": year, "terms": CM.year_terms(year)}
+    except CM.CalendarRangeError as e:
+        return _err(400, "bad_date", str(e))
+
+
 class OverviewRequest(SchoolMixin):
     birth: BirthInput
     year: int = Field(ge=1900, le=2100)
