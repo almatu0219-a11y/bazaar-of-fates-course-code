@@ -61,7 +61,7 @@ def test_months_differ_between_people():
 def test_day_clash_with_month_deducts():
     """流日多一項：沖當月流月 −1（2026-12-15）。"""
     g, s, why = MG.grade("乙", "酉", {"木", "金"}, [("日", "丙", "午")], liuyue=("丁", "卯"), me="流日")
-    assert why == ["五行喜用到位 +2", "沖流月 −1"] and s == 1 and g == MG.FLAT
+    assert why == ["五行喜用到位 +2", "沖流月 −1"] and s == 1 and g == MG.GOOD   # 2027-01-02 門檻放寬：≥ +1 較順
 
 
 def test_month_grade_ignores_liuyue_slot():
@@ -83,3 +83,11 @@ def test_days_differ_between_people():
         assert xs and all("綜合判定：" in x.note for x in xs)
         pats.add(tuple(MG.tone_of(x.note) for x in xs))
     assert len(pats) >= 12
+
+
+def test_thresholds_2027():
+    """門檻（使用者 2027-01-02 放寬）：≥ +1 較順、≤ −3 要留意、其他平。"""
+    g, s, _ = MG.grade("乙", "酉", {"木", "金"}, [("日", "丙", "午")], liuyue=("丁", "卯"), me="流日")
+    assert s == 1 and g == MG.GOOD
+    g, s, _ = MG.grade("甲", "寅", {"金"}, [("日", "丙", "午")])
+    assert s == -2 and g == MG.FLAT

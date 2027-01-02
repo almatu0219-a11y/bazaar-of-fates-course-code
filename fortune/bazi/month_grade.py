@@ -9,7 +9,7 @@
   ⑥ 和日支六合、三合：合出的五行是喜用 +1，不是 −1
   ⑦ 沖當時大運 −1
   ⑧ 沖流年（歲月相沖）−1
-總分 ≥ +2＝較順，≤ −2＝要留意，其他＝平。分數權重是程式依一般八字通論訂的，不是使用者老師的規則。
+總分 ≥ +1＝較順，≤ −3＝要留意，其他＝平（使用者 2027-01-02 放寬：原本 ≥ +2／≤ −2，一年只有 3–13% 的日子是較順、留意卻有 30–60%）。分數權重是程式依一般八字通論訂的，不是使用者老師的規則。
 """
 from __future__ import annotations
 
@@ -88,7 +88,7 @@ def grade(stem: str, branch: str, fav: set[str], natal: list[tuple[str, str, str
     if me != "流月" and "流月" in branch_chong:
         score -= 1
         why.append("沖流月 −1")
-    label = GOOD if score >= 2 else BAD if score <= -2 else FLAT
+    label = GOOD if score >= 1 else BAD if score <= -3 else FLAT
     return label, score, why
 
 
