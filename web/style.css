@@ -1494,3 +1494,29 @@ button.ptn { background: none; font-size: inherit; line-height: inherit; cursor:
 .zr-day-mini.bar-mid { border-left: 3px solid #5a78a8; padding-left: 8px; }
 .zr-day-mini.bar-bad { border-left: 3px solid #c0483d; padding-left: 8px; }
 .zr-more > summary .zr-dot { margin-left: 2px; }
+
+/* 萬年曆點開某天：色塊版（使用者 2027-01-02） */
+.cd-top { display: flex; gap: 12px; align-items: center; margin-bottom: 8px; }
+.cd-seal { flex: none; width: 60px; height: 60px; border-radius: 50%; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.cd-seal b { font-family: var(--serif); font-size: 1rem; line-height: 1.1; }
+.cd-seal small { font-size: 0.62rem; }
+.cd-seal.huang { background: #b8902c; color: #1a1408; }
+.cd-seal.hei { background: #5c5c66; color: #f2f2f2; }
+.cd-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.cd-date { font-size: 1.1rem; }
+.cd-dg { margin-top: 6px; }
+.cd-dg-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.cd-dg-cell { border-radius: 8px; padding: 6px 4px; display: flex; flex-direction: column; align-items: center; gap: 1px; border: 1px solid transparent; }
+.cd-dg-cell small { font-size: 0.68rem; color: var(--ink-soft); white-space: nowrap; }
+.cd-dg-cell b { font-size: 0.9rem; }
+.cd-dg-cell.dg-g1, .cd-dg-cell.dg-g2 { background: rgba(80,170,110,0.2); border-color: rgba(80,170,110,0.55); color: #7fd18b; }
+.cd-dg-cell.dg-g3 { background: rgba(80,170,110,0.1); border-color: rgba(80,170,110,0.35); color: #a8cf8e; }
+.cd-dg-cell.dg-g4 { background: rgba(255,255,255,0.04); border-color: var(--line-soft); color: var(--ink-soft); }
+.cd-dg-cell.dg-g5 { background: rgba(215,90,80,0.14); border-color: rgba(215,90,80,0.5); color: #ff8a80; }
+.hc-huang { background: rgba(212,175,55,0.16); border-color: rgba(212,175,55,0.5); }
+.hc-hei { background: rgba(120,120,130,0.16); border-color: rgba(140,140,150,0.4); }
+.ring-legend .hc-huang, .ring-cell.hc-huang .ring-grade { background: #b8902c; color: #1a1408; }
+.ring-legend .hc-hei, .ring-cell.hc-hei .ring-grade { background: #5c5c66; color: #f2f2f2; }
+.hg-huang { color: var(--gold); font-weight: 700; } .hg-hei { color: var(--ink-mute); font-weight: 700; }
+.cal-mine { margin-top: 14px; border-top: 1px dashed var(--line); padding-top: 8px; }
+.cal-mine > h4.dtitle { letter-spacing: 0.02em; } .cal-mine > h4.dtitle small { display: block; font-weight: normal; margin-top: 2px; }

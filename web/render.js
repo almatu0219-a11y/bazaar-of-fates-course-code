@@ -792,6 +792,8 @@ function flowLabel(name) {
   return '年' + short(name.replace(/^流/, ''));
 }
 const LAYER_STYLE = { 大限: ['dx', '大'], 小限: ['xx', '小'], 流年: ['ln', '年'], 流月: ['ly', '月'], 流日: ['lr', '日'] };
+/** 命盤上目前疊的層（給「複製給 AI 的文字」用，使用者 2027-01-02）：{ text, layers:[{name, life, sihua, flow}] }；只看本命時是 null */
+let zwOverlayNow = null;
 
 /** 疊盤控制器：wrap 是 renderZiweiGrid 的外框。
  *  set({dx, ln})：大限／流年面板用（dx、ln 是 luck payload 的大限、流年）；set({dx, xx, xxYear})：大限組（本命＋大限＋小限）；
@@ -817,6 +819,7 @@ function ziweiOverlay(wrap, chart) {
         ln && { key: 'ln', tag: '年', name: '流年', life: ln.branch, sihua: ln.sihua, flow: ln.flow_stars }].filter(Boolean);
       text = '本命＋' + [dx && `${dx.gz || ''}大限（${daxianAges(dx)}）`, xx && `${sel.xxYear || ''} 小限（虛歲 ${xx.age}，${xx.palace}・${xx.branch}）`, ln && `${ln.year} ${ln.gz || ''}流年`].filter(Boolean).join('＋');
     }
+    zwOverlayNow = layers.length ? { text, layers: layers.map((L) => ({ name: L.name, life: L.life, sihua: L.sihua || [], flow: L.flow || {} })) } : null;
     if (!layers.length) {
       line.hidden = true;
       listeners.forEach((fn) => fn(null));

@@ -1860,6 +1860,70 @@ function hoursRing(r, date, d, company) {
 const WEEK_ZH = '日一二三四五六';
 
 const traitPlain = (it) => (it.trait && it.trait.includes('＝') ? it.trait.split('＝').slice(1).join('＝') : '');
+/** 今日卡片的色塊（大圓章、宜忌、小方塊、時辰圈、看依據）；今日卡片與萬年曆「這天對某人」共用 */
+function todayBlocks(body, d, birth, date, word, { dateLine = true } = {}) {
+  const company = birth.kind === 'company';
+  const bz = d.bazi || {};
+  const zw = d.ziwei;
+  if (dateLine) body.append(el('p', { class: 'hint today-date-line', text: `${d.date.replaceAll('-', '/')}・${d.lunar}` }));
+  // A. 大圓章＋一句話（使用者 2027-01-02 同意的色塊改版：先給結論、術語收進「看依據」）
+  const V = TODAY_VERDICT[bz.grade];
+  if (V) {
+    body.append(el('div', { class: `today-verdict v-${V.cls}` }, el('span', { class: 'today-seal', text: V.seal }),
+      el('div', {}, el('b', { class: 'today-verdict-text', text: V.text.replace('今天', word) }),
+        zw && el('div', { class: 'today-verdict-sub', text: `心思會放在：${zw.focus.area}` }))));
+  }
+  // B. 宜／忌色塊，C. 其他順的事
+  if (zw) {
+    const main = zw.good.find((g) => g.hua === '化祿') || zw.good[0];
+    const rest = zw.good.filter((g) => g !== main);
+    const tile = (cls, label, it, empty) => el('div', { class: `today-tile ${cls}` }, el('span', { class: 'today-tile-label', text: label }),
+      it ? [el('b', { text: `${TODAY_ICON[it.palace] || ''} ${it.area}` }), traitPlain(it) && el('span', { text: traitPlain(it) })]
+        : el('span', { class: 'hint', text: empty }));
+    body.append(el('div', { class: 'today-tiles' },
+      tile('yi', '宜', main, '沒有特別順的方面，照平常步調'),
+      tile('ji', '忌', zw.bad, '沒有特別要避開的事')));
+    if (rest.length) {
+      body.append(el('div', { class: 'today-rows' }, rest.map((g) => el('div', { class: 'today-row' },
+        el('span', { class: 'today-row-icon', text: TODAY_ICON[g.palace] || '•' }),
+        el('div', {}, el('b', { text: g.area }), traitPlain(g) && el('span', { text: `：${traitPlain(g)}` }))))));
+    }
+  } else {
+    body.append(el('p', { class: 'hint', text: `${d.ziwei_error || '紫微排不出來'}，所以只看八字的部分；補上出生時辰才看得到${word}的焦點、宜忌和時辰建議。` }));
+  }
+  // D. 三個小方塊
+  const nowTile = el('div', { class: 'today-mini' }, el('small', { text: '時辰' }), el('b', { text: '計算中…' }));
+  const minis = el('div', { class: 'today-minis' });
+  if (bz.color && bz.color.length) {
+    minis.append(el('div', { class: 'today-mini' }, el('span', { class: 'today-swatches' }, bz.color.map((c) => el('i', { class: `sw sw-${c.element}` }))),
+      el('b', { text: bz.color.map((c) => c.colors).join('；') }), el('small', { text: '穿搭顏色' })),
+    el('div', { class: 'today-mini' }, el('b', { text: bz.color.map((c) => c.element).join('、') }), el('small', { text: '用神五行' })));
+  }
+  minis.append(nowTile);
+  body.append(minis);
+  // E. 時辰圈
+  const ringBox = el('div', { class: 'today-q today-hours' }, el('h4', { text: `${word}幾點做什麼比較好？` }), el('p', { class: 'hint', text: '計算中…' }));
+  body.append(ringBox);
+  // F. 看依據（術語都在這裡）
+  const basis = el('details', { class: 'today-basis' }, el('summary', { text: '看依據（星名、八字加減分、13 個時段詳細）' }),
+    bz.grade && el('p', {}, el('b', { text: `八字流日：${bz.grade}` }), el('small', { class: 'hint', text: `　${(bz.why || []).join('、')}` })),
+    zw && el('p', {}, el('b', { text: '紫微流日：' }), `命宮落在本命${zw.focus.palace}`,
+      el('small', { class: 'hint', text: `　${[...zw.good, ...(zw.bad ? [zw.bad] : [])].map((g) => `${g.star}${g.hua}→${g.palace}`).join('、')}` })),
+    bz.yongshen && el('p', { class: 'hint', text: `用神：${bz.yongshen}` }));
+  const hoursDetail = el('div', {});
+  basis.append(hoursDetail);
+  fetchHours(birth, date).then((r) => {
+    clear(ringBox).append(el('h4', { text: `${word}幾點做什麼比較好？` }), hoursRing(r, date, d, company));
+    clear(hoursDetail).append(el('h4', { class: 'dtitle', text: '13 個時段詳細' }), hoursBlock(r, date));
+    const isToday = date === localDay();
+    const cur = isToday && r.hours.find((h) => h.name === nowSlotName());
+    const H = cur && HOUR_GRADE[cur.grade];
+    clear(nowTile).append(el('small', { text: isToday ? `現在・${cur ? cur.name : ''}` : '推薦時辰' }),
+      isToday && H ? el('b', { class: `hg-${H.cls}`, text: H.label }) : el('b', { text: `${(r.best || []).length} 個` }));
+  }).catch((e) => { clear(ringBox).append(el('p', { class: 'hint', text: explainError(e) })); clear(nowTile); });
+  body.append(basis);
+}
+
 function renderToday() {
   const area = $('#today-area');
   if (!area) return;
@@ -1888,66 +1952,7 @@ function renderToday() {
   const key = todayKey(date);
   const show = (d) => {
     clear(body);
-    const company = birth.kind === 'company';
-    const bz = d.bazi || {};
-    const zw = d.ziwei;
-    body.append(el('p', { class: 'hint today-date-line', text: `${d.date.replaceAll('-', '/')}・${d.lunar}` }));
-    // A. 大圓章＋一句話（使用者 2027-01-02 同意的色塊改版：先給結論、術語收進「看依據」）
-    const V = TODAY_VERDICT[bz.grade];
-    if (V) {
-      body.append(el('div', { class: `today-verdict v-${V.cls}` }, el('span', { class: 'today-seal', text: V.seal }),
-        el('div', {}, el('b', { class: 'today-verdict-text', text: V.text.replace('今天', word) }),
-          zw && el('div', { class: 'today-verdict-sub', text: `心思會放在：${zw.focus.area}` }))));
-    }
-    // B. 宜／忌色塊，C. 其他順的事
-    if (zw) {
-      const main = zw.good.find((g) => g.hua === '化祿') || zw.good[0];
-      const rest = zw.good.filter((g) => g !== main);
-      const tile = (cls, label, it, empty) => el('div', { class: `today-tile ${cls}` }, el('span', { class: 'today-tile-label', text: label }),
-        it ? [el('b', { text: `${TODAY_ICON[it.palace] || ''} ${it.area}` }), traitPlain(it) && el('span', { text: traitPlain(it) })]
-          : el('span', { class: 'hint', text: empty }));
-      body.append(el('div', { class: 'today-tiles' },
-        tile('yi', '宜', main, '沒有特別順的方面，照平常步調'),
-        tile('ji', '忌', zw.bad, '沒有特別要避開的事')));
-      if (rest.length) {
-        body.append(el('div', { class: 'today-rows' }, rest.map((g) => el('div', { class: 'today-row' },
-          el('span', { class: 'today-row-icon', text: TODAY_ICON[g.palace] || '•' }),
-          el('div', {}, el('b', { text: g.area }), traitPlain(g) && el('span', { text: `：${traitPlain(g)}` }))))));
-      }
-    } else {
-      body.append(el('p', { class: 'hint', text: `${d.ziwei_error || '紫微排不出來'}，所以只看八字的部分；補上出生時辰才看得到${word}的焦點、宜忌和時辰建議。` }));
-    }
-    // D. 三個小方塊
-    const nowTile = el('div', { class: 'today-mini' }, el('small', { text: '時辰' }), el('b', { text: '計算中…' }));
-    const minis = el('div', { class: 'today-minis' });
-    if (bz.color && bz.color.length) {
-      minis.append(el('div', { class: 'today-mini' }, el('span', { class: 'today-swatches' }, bz.color.map((c) => el('i', { class: `sw sw-${c.element}` }))),
-        el('b', { text: bz.color.map((c) => c.colors).join('；') }), el('small', { text: '穿搭顏色' })),
-      el('div', { class: 'today-mini' }, el('b', { text: bz.color.map((c) => c.element).join('、') }), el('small', { text: '用神五行' })));
-    }
-    minis.append(nowTile);
-    body.append(minis);
-    // E. 時辰圈
-    const ringBox = el('div', { class: 'today-q today-hours' }, el('h4', { text: `${word}幾點做什麼比較好？` }), el('p', { class: 'hint', text: '計算中…' }));
-    body.append(ringBox);
-    // F. 看依據（術語都在這裡）
-    const basis = el('details', { class: 'today-basis' }, el('summary', { text: '看依據（星名、八字加減分、13 個時段詳細）' }),
-      bz.grade && el('p', {}, el('b', { text: `八字流日：${bz.grade}` }), el('small', { class: 'hint', text: `　${(bz.why || []).join('、')}` })),
-      zw && el('p', {}, el('b', { text: '紫微流日：' }), `命宮落在本命${zw.focus.palace}`,
-        el('small', { class: 'hint', text: `　${[...zw.good, ...(zw.bad ? [zw.bad] : [])].map((g) => `${g.star}${g.hua}→${g.palace}`).join('、')}` })),
-      bz.yongshen && el('p', { class: 'hint', text: `用神：${bz.yongshen}` }));
-    const hoursDetail = el('div', {});
-    basis.append(hoursDetail);
-    fetchHours(birth, date).then((r) => {
-      clear(ringBox).append(el('h4', { text: `${word}幾點做什麼比較好？` }), hoursRing(r, date, d, company));
-      clear(hoursDetail).append(el('h4', { class: 'dtitle', text: '13 個時段詳細' }), hoursBlock(r, date));
-      const isToday = date === localDay();
-      const cur = isToday && r.hours.find((h) => h.name === nowSlotName());
-      const H = cur && HOUR_GRADE[cur.grade];
-      clear(nowTile).append(el('small', { text: isToday ? `現在・${cur ? cur.name : ''}` : '推薦時辰' }),
-        isToday && H ? el('b', { class: `hg-${H.cls}`, text: H.label }) : el('b', { text: `${(r.best || []).length} 個` }));
-    }).catch((e) => { clear(ringBox).append(el('p', { class: 'hint', text: explainError(e) })); clear(nowTile); });
-    body.append(basis);
+    todayBlocks(body, d, birth, date, word);
     // AI 白話（選用）
     const aiBox = el('div', { class: 'today-ai' });
     const cached = todayState.ai.get(key);
@@ -2117,7 +2122,28 @@ function aiCopyText(chart, sys) {
     groups.get(f.group).push(`- ${f.label}：${f.value}${f.note ? `（${f.note}）` : ''}`);
   }
   const body = [...groups].map(([g, lines]) => `【${g}】\n${lines.join('\n')}`).join('\n\n');
-  return `${head.join('\n')}\n\n=== 命盤資料 ===\n${body}\n\n=== 我的問題 ===\n（在這裡寫下你想問的事）`;
+  const ov = sys === 'ziwei' ? overlayCopyText(chart) : '';
+  return `${head.join('\n')}\n\n=== 命盤資料 ===\n${body}${ov ? `\n\n${ov}` : ''}\n\n=== 我的問題 ===\n（在這裡寫下你想問的事）`;
+}
+/** 命盤上目前疊的層（使用者 2027-01-02：複製給 AI 要帶疊宮）：每層命宮、四化落宮、流曜，都對回本命宮位 */
+function overlayCopyText(chart) {
+  const ov = typeof zwOverlayNow !== 'undefined' ? zwOverlayNow : null;
+  const pals = (chart.payload && chart.payload.palaces) || [];
+  if (!ov || !pals.length) return '';
+  const natalAt = (br) => (pals.find((p) => p.branch === br) || {}).name || '';
+  const starAt = (star) => (pals.find((p) => ['major', 'lucky', 'unlucky', 'other', 'minor'].some((k) => (p[k] || []).includes(star))) || {}).branch;
+  const lines = [];
+  for (const L of ov.layers) {
+    lines.push(`- ${L.name}命宮在${L.life}＝本命${natalAt(L.life)}`);
+    const hua = (L.sihua || []).map((s) => {
+      const br = starAt(String(s).replace(/化[祿權科忌]$/, ''));
+      return br ? `${s}入${L.name}${layerPalaceName(L.life, br)}＝本命${natalAt(br)}` : `${s}（盤上沒有這顆星）`;
+    });
+    if (hua.length) lines.push(`- ${L.name}四化：${hua.join('；')}`);
+    const flow = Object.entries(L.flow || {}).map(([n, br]) => `${n}在${br}＝${L.name}${layerPalaceName(L.life, br)}＝本命${natalAt(br)}`);
+    if (flow.length) lines.push(`- ${L.name}流曜：${flow.join('；')}`);
+  }
+  return `【目前畫面上疊的層】（我在命盤上選的：${ov.text}；照每次只疊三層，請優先看這幾層）\n${lines.join('\n')}`;
 }
 async function copyForAI() {
   const sys = state.chartSystem;
@@ -2128,7 +2154,7 @@ async function copyForAI() {
   try {
     await navigator.clipboard.writeText(text);
     box.hidden = true;
-    notice(`已複製${sys === 'bazi' ? '八字' : '紫微'}盤的文字（約 ${text.length} 字，不含姓名和生日）。貼到 Gemini 後，把最後一行換成你的問題。`, 'ok');
+    notice(`已複製${sys === 'bazi' ? '八字' : '紫微'}盤的文字（約 ${text.length} 字，不含姓名和生日${text.includes('【目前畫面上疊的層】') ? '，含目前疊的層' : ''}）。貼到 Gemini 後，把最後一行換成你的問題。`, 'ok');
   } catch {
     box.hidden = false;
     const ta = $('#copy-ai-text');
@@ -2208,6 +2234,8 @@ async function renderCalendar() {
   if ($('#cal-terms').open) renderCalTerms();
 }
 
+// 萬年曆點開某天：色塊版（使用者 2027-01-02）。黃道黑道大圓章、宜忌色塊、董公 7 事項色格、小方塊、十二時辰圈；
+// 其餘黃曆與表格收進「看更多」；選了人，「這天對某人」用今日卡片同一套色塊（todayBlocks）
 async function renderCalDetail(day) {
   const box = clear($('#cal-detail'));
   const seq = calTab.seq;
@@ -2217,42 +2245,47 @@ async function renderCalDetail(day) {
   catch (e) { clear(box).append(el('p', { class: 'empty', text: explainError(e) })); return; }
   if (seq !== calTab.seq || calTab.sel !== day) return;
   const a = d.almanac || {};
+  const huang = a.huangdao === '黃道';
+  const [, mm, dd] = d.date.split('-').map(Number);
   const row = (k, v) => v && (Array.isArray(v) ? v.length : true) && el('div', { class: 'drow' }, el('b', { text: k }), el('span', {}, Array.isArray(v) ? v.join('、') : v));
+  const list = (v) => (Array.isArray(v) && v.length ? v.join('、') : '—');
   const card = el('div', { class: 'card cal-day-card' },
-    el('h3', { text: `${d.date.replaceAll('-', '/')}（${d.weekday}）` }),
-    el('p', { class: 'cal-day-sub', text: `${d.lunar}・${d.year_gz}年 ${d.month_gz}月 ${d.day_gz}日・屬${d.zodiac}（照立春）${a.year_zodiac && a.year_zodiac !== d.zodiac ? `／農曆年屬${a.year_zodiac}` : ''}` }),
-    (d.term || d.festival) && el('p', { class: 'cal-day-term', text: [d.term && `${d.term.name} ${d.term.time.slice(11)} 交節：${d.term.note}`, d.festival].filter(Boolean).join('；') }),
-    el('h4', { class: 'dtitle' }, '通用黃曆', el('small', { class: 'hint', text: '（人人一樣，只供參考）' })),
+    el('div', { class: 'cd-top' },
+      el('span', { class: `cd-seal ${huang ? 'huang' : 'hei'}` }, el('b', { text: huang ? '黃道' : '黑道' }), el('small', { text: a.tianshen || '' })),
+      el('div', { class: 'cd-main' },
+        el('b', { class: 'cd-date', text: `${mm} 月 ${dd} 日（${d.weekday}）` }),
+        el('span', { class: 'hint', text: `${d.lunar}` }),
+        el('span', { class: 'hint', text: `${d.year_gz}年 ${d.month_gz}月 ${d.day_gz}日・屬${d.zodiac}（照立春）${a.year_zodiac && a.year_zodiac !== d.zodiac ? `／農曆年屬${a.year_zodiac}` : ''}` }))),
+    (d.term || d.festival) && el('div', { class: 'zr-chips' },
+      d.term && el('span', { class: 'zr-chip huang', text: `${d.term.name} ${d.term.time.slice(11)} 交節` }),
+      d.festival && el('span', { class: 'zr-chip', text: d.festival })),
+    d.term && el('p', { class: 'hint', text: d.term.note }),
+    el('div', { class: 'today-tiles' },
+      el('div', { class: 'today-tile yi' }, el('span', { class: 'today-tile-label', text: '宜' }), el('span', { text: list(a.yi) })),
+      el('div', { class: 'today-tile ji' }, el('span', { class: 'today-tile-label', text: '忌' }), el('span', { text: list(a.ji) }))),
+    el('div', { class: 'today-minis' },
+      el('div', { class: 'today-mini' }, el('b', { text: a.chong || '—' }), el('small', { text: `沖煞　${a.sha || ''}` })),
+      el('div', { class: 'today-mini' }, el('b', { text: a.zhixing ? `${a.zhixing}日` : '—' }), el('small', { text: '建除' })),
+      el('div', { class: 'today-mini' }, el('b', { text: a.xiu ? `${a.xiu}・${a.xiu_luck || ''}` : '—' }), el('small', { text: '星宿' }))),
+    d.donggong && el('div', { class: 'cd-dg' },
+      el('h4', { class: 'dtitle' }, '董公擇日', el('small', { class: 'hint', text: `（${d.donggong.basis.replace('董公・', '')}日）` })),
+      el('div', { class: 'cd-dg-grid' }, d.donggong.items.map((it) => el('span', { class: `cd-dg-cell dg-${ZR_GRADE_CLASS[it.grade] || 'g4'}` },
+        el('small', { text: it.label }), el('b', { text: it.grade === '未提' ? '沒提' : it.grade })))),
+      d.donggong.note && el('p', { class: 'hint', text: d.donggong.note }),
+      d.donggong.flag && el('p', { class: 'hint', text: `原文這條有疑問：${d.donggong.flag.text}（暫定：${d.donggong.flag.provisional}）` }),
+      el('p', { class: 'hint' }, '要配合某人挑日子，請切到上方「挑日子」。')));
+  // 十二時辰圈（通用黃曆：黃道金、黑道灰）
+  const hrsBox = el('div', { class: 'today-q today-hours' }, el('h4', { text: '十二時辰（通用黃曆，人人一樣）' }), el('p', { class: 'hint', text: '載入中…' }));
+  card.append(hrsBox);
+  calGet(`h|${day}`, () => request('/api/calendar/hours', { method: 'POST', body: { date: day } })).then((r) => {
+    if (calTab.sel !== day) return;
+    clear(hrsBox).append(el('h4', { text: '十二時辰（通用黃曆，人人一樣）' }), almanacHoursRing(r, d));
+  }).catch((e) => { clear(hrsBox).append(el('p', { class: 'empty', text: explainError(e) })); });
+  card.append(el('details', { class: 'today-basis' }, el('summary', { text: '看更多黃曆（吉神凶煞、方位、胎神、彭祖）' }),
     el('div', { class: 'dkv almanac' },
-      row('值神', `${a.tianshen}（${a.huangdao}）`), row('沖煞', `${a.chong}　${a.sha}`), row('建除', a.zhixing),
-      row('星宿', a.xiu && `${a.xiu}（${a.xiu_luck}）`), row('宜', a.yi), row('忌', a.ji), row('吉神', a.jishen), row('凶煞', a.xiongsha),
+      row('值神', `${a.tianshen}（${a.huangdao}）`), row('吉神', a.jishen), row('凶煞', a.xiongsha),
       row('方位', a.positions && Object.entries(a.positions).map(([k, v]) => `${k}${v}`).join('　')), row('胎神', a.taishen), row('彭祖', a.pengzu)),
-    d.donggong && el('h4', { class: 'dtitle' }, '董公擇日', el('small', { class: 'hint', text: `（${d.donggong.basis.replace('董公・', '')}日；通用，人人一樣）` })),
-    d.donggong && el('div', { class: 'dg-items' }, d.donggong.items.map((it) => el('span', { class: 'dg-item' }, `${it.label} `,
-      el('span', { class: `zr-grade ${ZR_GRADE_CLASS[it.grade] || ''}`, text: it.grade === '未提' ? '沒提到' : it.grade })))),
-    d.donggong && d.donggong.note && el('p', { class: 'hint', text: d.donggong.note }),
-    d.donggong && d.donggong.flag && el('p', { class: 'hint', text: `原文這條有疑問：${d.donggong.flag.text}（暫定：${d.donggong.flag.provisional}）` }),
-    d.donggong && el('p', { class: 'hint' }, '要配合某人挑日子，請切到上方「挑日子」。'),
-    el('p', { class: 'hint', text: d.note }));
-  const hrs = el('details', { class: 'cal-hours' }, el('summary', { text: '十二時辰宜忌（通用黃曆，人人一樣）' }));
-  let hrsLoaded = false;
-  hrs.addEventListener('toggle', async () => {
-    if (!hrs.open || hrsLoaded) return;
-    hrsLoaded = true;
-    const wrap = el('div', {}, el('p', { class: 'hint', text: '載入中…' }));
-    hrs.append(wrap);
-    try {
-      const r = await calGet(`h|${day}`, () => request('/api/calendar/hours', { method: 'POST', body: { date: day } }));
-      clear(wrap).append(el('div', { class: 'tscroll' }, el('table', { class: 'cal-hours-table' },
-        el('thead', {}, el('tr', {}, ['時辰', '干支', '值神', '沖煞', '宜', '忌'].map((t) => el('th', { text: t })))),
-        el('tbody', {}, r.hours.map((h) => el('tr', { class: h.huangdao === '黃道' ? 'huang' : 'hei' },
-          el('td', {}, el('b', { text: h.name }), el('br'), el('small', { text: h.range })), el('td', { text: h.gz }),
-          el('td', { text: `${h.tianshen}（${h.huangdao}）` }), el('td', { text: `${h.chong} ${h.sha}` }),
-          el('td', { text: h.yi.join('、') || '—' }), el('td', { text: h.ji.join('、') || '—' })))))),
-        el('p', { class: 'hint', text: '晚子時（23 點後）黃曆算隔天的子時；時段是台灣時鐘時間。' }));
-    } catch (e) { hrsLoaded = false; clear(wrap).append(el('p', { class: 'empty', text: explainError(e) })); }
-  });
-  card.insertBefore(hrs, card.lastChild);
+    el('p', { class: 'hint', text: d.note })));
   clear(box).append(card);
   const p = calTab.person ? profileById(calTab.person) : null;
   if (!p) return;
@@ -2263,12 +2296,47 @@ async function renderCalDetail(day) {
     if (day < birth.birth_date) { clear(mine).append(el('h4', { class: 'dtitle', text: `這天對「${p.name}」` }), el('p', { class: 'hint', text: '這天在出生（成立）之前。' })); return; }
     const t = await calGet(`t|${p.id}|${day}|${JSON.stringify(schoolPayload())}`, () => request(API.today, { method: 'POST', body: { birth: serverBirth(birth), date: day, day_word: '這天', ...schoolPayload() } }));
     if (calTab.sel !== day) return;
-    clear(mine).append(el('h4', { class: 'dtitle' }, `這天對「${p.name}」`, el('small', { class: 'hint', text: '（個人的，和今日卡片同一套算法）' })),
-      el('ul', { class: 'cal-mine-lines' }, (t.lines || []).map((x) => el('li', { text: x.replaceAll('今天', '這天') }))),
-      el('h4', { class: 'dtitle', text: '這天幾點做什麼比較好？' }),
-      await fetchHours(birth, day).then((r) => hoursBlock(r, day)).catch((e) => el('p', { class: 'hint', text: explainError(e) })),
-      ...(t.ziwei_error ? [el('p', { class: 'hint', text: `紫微部分：${t.ziwei_error}` })] : []));
+    clear(mine).append(el('h4', { class: 'dtitle' }, `這天對「${p.name}」`, el('small', { class: 'hint', text: '（個人的，和今日卡片同一套）' })));
+    todayBlocks(mine, t, { ...birth, name: p.name }, day, '這天', { dateLine: false });
   } catch (e) { clear(mine).append(el('p', { class: 'empty', text: explainError(e) })); }
+}
+
+/** 通用黃曆的十二時辰圈：黃道金色、黑道灰色；點一格看干支、值神、沖煞、宜忌（子時格顯示早子，點開連晚子）；完整表格摺疊 */
+function almanacHoursRing(r, d) {
+  const by = (n) => r.hours.find((h) => h.name === n || h.name === `${n}時`);
+  const detail = el('div', { class: 'ring-detail' });
+  const lineOf = (h) => el('p', {}, el('b', { text: `${h.name} ${h.range}　` }),
+    el('span', { class: h.huangdao === '黃道' ? 'hg-huang' : 'hg-hei', text: `${h.tianshen}${h.huangdao}` }), `　${h.gz}・${h.chong} ${h.sha}`,
+    el('br'), `宜：${h.yi.join('、') || '—'}`, el('br'), `忌：${h.ji.join('、') || '—'}`);
+  const cells = [];
+  const grid = el('div', { class: 'ring' });
+  for (const [br, [row, col]] of Object.entries(RING_POS)) {
+    const h = br === '子' ? (by('早子') || by('子')) : by(br);
+    if (!h) continue;
+    const huang = h.huangdao === '黃道';
+    const b = el('button', { type: 'button', class: `ring-cell ${huang ? 'hc-huang' : 'hc-hei'}`, style: `grid-row:${row};grid-column:${col}`, title: `${h.name} ${h.range}` },
+      el('span', { class: 'ring-name', text: br }), el('span', { class: 'ring-grade', text: huang ? '黃' : '黑' }), el('span', { class: 'ring-word', text: h.tianshen }));
+    b.addEventListener('click', () => {
+      cells.forEach((c) => c.classList.toggle('sel', c === b));
+      const list = br === '子' ? [by('早子'), by('晚子')].filter(Boolean) : [h];
+      clear(detail).append(...list.map(lineOf));
+    });
+    cells.push(b);
+    grid.append(b);
+  }
+  const [, mm, dd] = d.date.split('-').map(Number);
+  grid.append(el('div', { class: 'ring-center' }, el('b', { text: String(dd) }), el('span', { text: `${mm} 月・週${d.weekday}` }), el('small', { text: `${d.day_gz}日` })));
+  if (d.date === localDay()) { const now = nowSlotName().replace('晚子', '早子').replace('時', ''); const c = cells.find((x) => x.title.startsWith(now)); if (c) { c.classList.add('now'); c.click(); } }
+  const table = el('details', { class: 'cal-hours' }, el('summary', { text: '看全部時辰表格' }),
+    el('div', { class: 'tscroll' }, el('table', { class: 'cal-hours-table' },
+      el('thead', {}, el('tr', {}, ['時辰', '干支', '值神', '沖煞', '宜', '忌'].map((t) => el('th', { text: t })))),
+      el('tbody', {}, r.hours.map((h) => el('tr', { class: h.huangdao === '黃道' ? 'huang' : 'hei' },
+        el('td', {}, el('b', { text: h.name }), el('br'), el('small', { text: h.range })), el('td', { text: h.gz }),
+        el('td', { text: `${h.tianshen}（${h.huangdao}）` }), el('td', { text: `${h.chong} ${h.sha}` }),
+        el('td', { text: h.yi.join('、') || '—' }), el('td', { text: h.ji.join('、') || '—' })))))));
+  return el('div', { class: 'ring-wrap' },
+    el('div', { class: 'ring-legend' }, el('span', { class: 'hc-huang', text: '黃道' }), el('span', { class: 'hc-hei', text: '黑道' }), el('small', { class: 'hint', text: '點一格看宜忌' })),
+    grid, detail, el('p', { class: 'hint', text: '晚子時（23 點後）黃曆算隔天的子時；時段是台灣時鐘時間。' }), table);
 }
 
 async function renderCalTerms() {
