@@ -1160,13 +1160,15 @@ function ziweiDateControl(overlay, luckDate) {
       msg.textContent = `排不出來：${e.message || e}`;
     }
   };
-  btns.liuyue = el('button', { type: 'button', class: 'btn small', text: '疊流月', title: '大限＋流年＋流月（每次只疊三層）', onclick: () => run('liuyue') });
-  btns.liuri = el('button', { type: 'button', class: 'btn small', text: '疊流日', title: '流年＋流月＋流日（每次只疊三層）', onclick: () => run('liuri') });
+  // 再按一次已亮的按鈕＝取消，回到本命（使用者 2027-01-02：原本再按只會重算，看起來沒反應）
+  const toggle = (m) => (mode === m ? overlay.set(null) : run(m));
+  btns.liuyue = el('button', { type: 'button', class: 'btn small', text: '疊流月', title: '大限＋流年＋流月（每次只疊三層）；再按一次取消', onclick: () => toggle('liuyue') });
+  btns.liuri = el('button', { type: 'button', class: 'btn small', text: '疊流日', title: '流年＋流月＋流日（每次只疊三層）；再按一次取消', onclick: () => toggle('liuri') });
   input.addEventListener('change', () => { if (input.value) { luckDate.onDate && luckDate.onDate(input.value); if (mode) run(mode); } });
   overlay.onChange((sel) => { if (!sel || !sel.mode) { mode = null; Object.values(btns).forEach((b) => b.classList.remove('active')); } });
   return el('div', { class: 'ov-date' },
     el('b', { text: '流月／流日' }), input, btns.liuyue, btns.liuri, msg,
-    el('p', { class: 'hint', text: '選一天，按「疊流月」看大限＋流年＋流月、按「疊流日」看流年＋流月＋流日（照每次只疊三層）；星曜位置仍是本命盤。日期和八字的流月、流日柱共用。' }));
+    el('p', { class: 'hint', text: '選一天，按「疊流月」看大限＋流年＋流月、按「疊流日」看流年＋流月＋流日（照每次只疊三層）；亮著的按鈕再按一次就取消、回到本命。星曜位置仍是本命盤。日期和八字的流月、流日柱共用。' }));
 }
 
 function renderZiwei(chart, { luckDate = null } = {}) {
