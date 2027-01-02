@@ -4,7 +4,8 @@
 每天分三層，不湊總分：
   recommend 推薦：董公大吉／上吉／吉／次吉（簽約看黃道日），沒沖到任何人，主要當事人這天不是「要留意」。
   caution 可用但要留意：董公原文沒提到或只寫「平」（簽約：黑道日）、只沖到其他勾的人、或主要當事人這天「要留意」。
-  avoid 不建議：董公不宜，或沖到主要當事人（使用者定案：沖到當事人直接不建議）。
+  avoid 不建議：董公不宜、沖到主要當事人（使用者定案：沖到當事人直接不建議），
+        或大凶日（歲破、月破、四絕、四離、楊公忌、正四廢，使用者 2027-01-02：先排除；見 xiongri.py）。
 同一層依序比：董公等第 → 主要當事人順不順（較順＞平＞要留意）→ 黃道先於黑道 → 日期。
 沖：這天的日支和某人的年支（生肖）或日柱地支六沖。推薦日另給主要當事人的好時段（八字，避開沖到他的時辰）。
 """
@@ -17,6 +18,7 @@ from typing import Any
 
 from fortune.birth import BirthInput
 from fortune.calendar import donggong as DG
+from fortune.calendar import xiongri as XR
 
 ACTS = DG.ACTS + ("簽約",)
 MAX_MONTHS = 3
@@ -91,7 +93,8 @@ def pick(act: str, main: BirthInput, others: list[BirthInput], start: date, mont
         personal = _bazi_part(main, d, sch)["grade"] if d >= born else None
         main_cl = _clashes(gz[1], "main", mp, False)
         other_cl = [c for i, p, comp in ops for c in _clashes(gz[1], i, p, comp)]
-        reasons: list[str] = []
+        xiong = XR.check(d)
+        reasons: list[str] = [f"大凶日・{x['text']}" for x in xiong]
         if act == "簽約":
             level = None
             base_ok = huangdao == "黃道"
@@ -110,7 +113,7 @@ def pick(act: str, main: BirthInput, others: list[BirthInput], start: date, mont
             reasons.append("沖到其他人")
         if personal == "要留意":
             reasons.append("主要當事人這天要留意")
-        if level == "不宜" or main_cl:
+        if level == "不宜" or main_cl or xiong:
             tier = "avoid"
         elif base_ok and not other_cl and personal != "要留意":
             tier = "recommend"
@@ -122,7 +125,7 @@ def pick(act: str, main: BirthInput, others: list[BirthInput], start: date, mont
             "officer": dg["officer"], "huangdao": huangdao, "tianshen": tw(l.getDayTianShen()),
             "donggong": level, "basis": dg["basis"] if act != "簽約" else None,
             "flag": dg["flag"] if act != "簽約" else None, "note": dg["note"] if act != "簽約" else None,
-            "personal": personal, "clash_main": main_cl, "clash_others": other_cl,
+            "personal": personal, "xiong": xiong, "clash_main": main_cl, "clash_others": other_cl,
             "tier": tier, "reasons": reasons, "best_hours": [],
         })
         d += timedelta(days=1)
@@ -144,5 +147,6 @@ def pick(act: str, main: BirthInput, others: list[BirthInput], start: date, mont
         "notes": ([] if act == "簽約" else ["董公擇日是通用的，人人一樣；本站再加上沖和個人順不順。"])
         + (["動土、起造、安葬：老師還會看房子或墓的座向，這裡沒有算座向。"] if act in ("動土", "起造", "安葬") else [])
         + (["簽約董公原文沒有，只看黃道黑道、沖和個人順不順。"] if act == "簽約" else [])
-        + ["好時段只看主要當事人的八字，並避開沖到他的時辰。"],
+        + ["歲破、月破、四絕、四離、楊公忌、正四廢這幾種大凶日，不管事項和個人，一律列不建議。",
+           "好時段只看主要當事人的八字，並避開沖到他的時辰。"],
     }

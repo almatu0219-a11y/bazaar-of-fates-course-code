@@ -2334,6 +2334,8 @@ async function renderCalDetail(day) {
       d.term && el('span', { class: 'zr-chip huang', text: `${d.term.name} ${d.term.time.slice(11)} 交節` }),
       d.festival && el('span', { class: 'zr-chip', text: d.festival })),
     d.term && el('p', { class: 'hint', text: d.term.note }),
+    (d.xiong || []).length > 0 && el('div', { class: 'cd-xiong' }, el('b', { text: '大凶日' }),
+      el('span', { text: `${d.xiong.map((x) => x.text).join('；')}。重要的事（嫁娶、搬家、動土、開張、簽約）一般避開這天。` })),
     el('div', { class: 'today-tiles' },
       el('div', { class: 'today-tile yi' }, el('span', { class: 'today-tile-label', text: '宜' }), el('span', { text: list(a.yi) })),
       el('div', { class: 'today-tile ji' }, el('span', { class: 'today-tile-label', text: '忌' }), el('span', { text: list(a.ji) }))),
@@ -2531,10 +2533,12 @@ function zeriSealText(x, r) {
   if (r.act === '簽約') return x.huangdao === '黃道' ? '黃道' : '黑道';
   return x.donggong === '未提' ? '沒提' : x.donggong;
 }
-/** 色塊月曆格子的小字：推薦寫董公等第；要留意寫「留意」；不建議寫原因（不宜／沖） */
+/** 色塊月曆格子的小字：推薦寫董公等第；要留意寫「留意」；不建議寫原因（大凶日名稱／不宜／沖） */
+const XIONG_SHORT = { 歲破: '歲破', 月破: '月破', 四絕: '四絕', 四離: '四離', 楊公忌: '楊公', 正四廢: '四廢' };
 function zeriCellWord(x, r) {
   if (x.tier === 'recommend') return zeriSealText(x, r);
   if (x.tier === 'caution') return '留意';
+  if ((x.xiong || []).length) return XIONG_SHORT[x.xiong[0].kind] || '凶';
   return x.donggong === '不宜' ? '不宜' : '沖';
 }
 /** "17:00–18:59" → "17–19 點" */
@@ -2604,7 +2608,7 @@ function zeriCalendar(all, r, mp, ops) {
     }
     wrap.append(el('div', { class: 'zr-cal-month' }, el('b', { class: 'zr-cal-title', text: `${Number(ym.slice(0, 4))} 年 ${Number(ym.slice(5, 7))} 月` }), grid));
   }
-  return el('div', {}, wrap, el('p', { class: 'hint', text: '點一格看那天的細節。綠格＝推薦，小標是董公等第（簽約是黃道）；藍格＝要留意；紅格＝不建議，「不宜」是董公不宜、「沖」是沖到主要當事人。格子下面是農曆日。' }), detail);
+  return el('div', {}, wrap, el('p', { class: 'hint', text: '點一格看那天的細節。綠格＝推薦，小標是董公等第（簽約是黃道）；藍格＝要留意；紅格＝不建議：「不宜」是董公不宜、「沖」是沖到主要當事人，「歲破、月破、四絕、四離、楊公、四廢」是人人都避開的大凶日。格子下面是農曆日。' }), detail);
 }
 
 function renderZeriResult(r, mp, ops) {

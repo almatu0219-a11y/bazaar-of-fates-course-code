@@ -30,7 +30,7 @@ def test_tier_rules(res):
     for x in res["recommend"]:
         assert x["donggong"] in good and not x["clash_main"] and not x["clash_others"] and x["personal"] != "要留意"
     for x in res["avoid"]:
-        assert x["donggong"] == "不宜" or x["clash_main"]
+        assert x["donggong"] == "不宜" or x["clash_main"] or x["xiong"]   # 2027-01-02 大凶日也不建議
     for x in res["caution"]:
         assert x["donggong"] != "不宜" and not x["clash_main"]
         assert x["donggong"] not in good or x["clash_others"] or x["personal"] == "要留意"

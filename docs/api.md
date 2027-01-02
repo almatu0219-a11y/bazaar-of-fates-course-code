@@ -292,10 +292,10 @@
 
 程式算、不叫 AI、不扣次數、不進日誌計分（`fortune/calendar/zeri.py`，等第表 `fortune/calendar/donggong.py`）。
 - body：`{act, main, others?, start, months}`。`act`＝嫁娶／入宅／動土／起造／開張／出行／安葬（董公原文有的 7 種）或簽約（原文沒有，只看黃道與沖）；`main` 主要當事人要是人（公司回 400，請選負責人）；`others` 也要避開沖到的人，最多 4 位、可以是公司，回應裡以順序 `who`（0 起）對應，不送姓名；`months` 1–3。
-- 回 `{act, act_label, start, end, total, counts, recommend[], caution[], avoid[], main_zodiac, notes[]}`；每天 `{date, weekday, lunar, day_gz, officer, huangdao, tianshen, donggong, basis, flag, note, personal, clash_main[], clash_others[], tier, reasons[], best_hours[]}`。
-- 分層（不湊總分）：avoid＝董公不宜或沖到主要當事人；recommend＝董公大吉／上吉／吉／次吉（簽約：黃道日）、沒沖到任何人、主要當事人不是「要留意」；其他是 caution。同層依董公等第 → 個人順不順 → 黃道先 → 日期。沖＝日支六沖某人的年支（生肖；公司是成立年支）或日柱地支。推薦日附 `best_hours`：主要當事人八字較順的時辰（最多 3 個，避開沖到他的時辰）。
+- 回 `{act, act_label, start, end, total, counts, recommend[], caution[], avoid[], main_zodiac, notes[]}`；每天 `{date, weekday, lunar, day_gz, officer, huangdao, tianshen, donggong, basis, flag, note, personal, xiong[], clash_main[], clash_others[], tier, reasons[], best_hours[]}`；`xiong`＝這天是哪幾種大凶日 `[{kind, text}]`。
+- 分層（不湊總分）：avoid＝董公不宜、沖到主要當事人，或大凶日（2027-01-02 使用者要求先排除：歲破＝日支沖太歲（立春換年）、月破＝日支沖月建（以節換月，等於建除破日）、四絕＝四立前一天、四離＝二分二至前一天、楊公忌 13 天（農曆，閏月同月份）、正四廢＝春庚申辛酉／夏壬子癸亥／秋甲寅乙卯／冬丙午丁巳；`fortune/calendar/xiongri.py`，人人一樣、事項不分）；recommend＝董公大吉／上吉／吉／次吉（簽約：黃道日）、沒沖到任何人、主要當事人不是「要留意」；其他是 caution。同層依董公等第 → 個人順不順 → 黃道先 → 日期。沖＝日支六沖某人的年支（生肖；公司是成立年支）或日柱地支。推薦日附 `best_hours`：主要當事人八字較順的時辰（最多 3 個，避開沖到他的時辰）。
 - 董公等第表：網路三份公開轉載比對後的 144 條 → 12 月 × 60 日 × 7 事項；以節換月、交節當天整天算新月（和黃曆建除一致）；等第 大吉＞上吉＞吉＞次吉＞平＝未提＞不宜。判讀規則與 18 條待確認格子照使用者同意的暫定，列在檔內 `POLICY`、`FLAGS`。只收等第與事項，不收原文後果描述。
-- 前端：萬年曆分頁上方「月曆｜挑日子」切換。挑日子：選事項、主要當事人（名單裡的人，公司不列）、最多 4 位避沖（可含公司）、起日與 1–3 個月；結果是色塊版（2027-01-02 使用者要求）：三個數字色塊（點了跳到該段）、色塊月曆（綠推薦、藍要留意、紅不建議，整格上色、右上實心小標＝董公等第／留意／不宜或沖、下面農曆日，點一天看卡片）、推薦卡片（大圓章＝董公等第、黃道與好時段小膠囊、依據摺疊）、要留意一行一條、不建議摺疊，沖到誰用名單名字在前端對上；按「看這天完整黃曆」跳回月曆那天。月曆點開某天多一段「董公擇日」。
+- 前端：萬年曆分頁上方「月曆｜挑日子」切換。挑日子：選事項、主要當事人（名單裡的人，公司不列）、最多 4 位避沖（可含公司）、起日與 1–3 個月；結果是色塊版（2027-01-02 使用者要求）：三個數字色塊（點了跳到該段）、色塊月曆（綠推薦、藍要留意、紅不建議，整格上色、右上實心小標＝董公等第／留意／大凶日名稱（歲破、月破、四絕、四離、楊公、四廢）或不宜、沖、下面農曆日，點一天看卡片）、推薦卡片（大圓章＝董公等第、黃道與好時段小膠囊、依據摺疊）、要留意一行一條、不建議摺疊，沖到誰用名單名字在前端對上；按「看這天完整黃曆」跳回月曆那天。月曆點開某天多一段「董公擇日」；是大凶日時上方有紅條（`/api/calendar/day` 多回 `xiong`）。
 - `calendar/day` 另回 `donggong`：`{basis, officer, note, flag, items:[{act, label, grade}]}`（通用，人人一樣）。
 
 ### 流時：`POST /api/today/hours`、`POST /api/calendar/hours`（2027-01-02 使用者同意）

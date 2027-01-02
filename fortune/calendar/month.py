@@ -140,9 +140,15 @@ def day_detail(d: date) -> dict[str, Any]:
         "date": d.isoformat(), "weekday": WEEK[d.weekday()], "lunar": lunar_text(d),
         "year_gz": E.year_pillar(by).gz, "month_gz": ms + mb, "day_gz": E.day_pillar_of(datetime.combine(d, datetime.min.time())).gz,
         "zodiac": ZODIAC[(by - 4) % 12], "term": t, "festival": _festival(d, Solar.fromYmd(d.year, d.month, d.day).getLunar()) or None,
-        "almanac": almanac_day(d), "donggong": _donggong(d),
+        "almanac": almanac_day(d), "donggong": _donggong(d), "xiong": _xiong(d),
         "note": "年柱以立春換年、月柱以節氣換月（以當天中午判斷）；黃曆是通用的，人人一樣。",
     }
+
+
+def _xiong(d: date) -> list[dict[str, str]]:
+    """大凶日（歲破、月破、四絕、四離、楊公忌、正四廢；使用者 2027-01-02）。"""
+    from fortune.calendar.xiongri import check
+    return check(d)
 
 
 def _donggong(d: date) -> dict[str, Any]:
