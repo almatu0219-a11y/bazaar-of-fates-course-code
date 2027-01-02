@@ -50,7 +50,7 @@ def test_overview_api():
 
 
 def test_palace_tables_cover_all_palaces_and_clean():
-    for t in (OV.LU_IN, OV.JI_IN, OV.FOCUS_IN, OV.LU_IN_CO, OV.JI_IN_CO, OV.FOCUS_IN_CO):
+    for t in (OV.LU_IN, OV.JI_IN, OV.FOCUS_IN, OV.LU_IN_CO, OV.JI_IN_CO, OV.FOCUS_IN_CO, OV.YANG_IN, OV.TUO_IN, OV.YANG_IN_CO, OV.TUO_IN_CO):
         assert set(t) == set(Z.PALACE_NAMES)
         assert not [w for w in BANNED if w in "".join(t.values())]
         assert len(set(t.values())) == 12                               # 每宮一句不同的話
@@ -74,3 +74,13 @@ def test_company_uses_company_tables():
         assert x["text"] == OV.LU_IN_CO[x["palace"]] and x["trait"] is None
     ji = [x for x in d["watch"] if x["hua"] == "化忌"]
     assert all(x["text"] == OV.JI_IN_CO[x["palace"]] for x in ji)
+
+
+def test_yang_tuo_by_palace():
+    a = OV.overview(BirthInput(birth_date="1983-02-15", birth_time="14:00", gender="male", longitude=121.5), 2027)
+    yang = next(x for x in a["watch"] if x["star"] == "擎羊")
+    tuo = next(x for x in a["watch"] if x["star"] == "陀羅")
+    assert yang["text"] == OV.YANG_IN[yang["palace"]] and tuo["text"] == OV.TUO_IN[tuo["palace"]]
+    c = OV.overview(BirthInput(birth_date="2015-03-10", birth_time="09:00", gender="male", kind="company", longitude=121.5), 2027)
+    cy = next(x for x in c["watch"] if x["star"] == "擎羊")
+    assert cy["text"] == OV.YANG_IN_CO[cy["palace"]]
