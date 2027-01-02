@@ -1794,6 +1794,71 @@ function hoursBlock(r, date) {
     el('p', { class: 'hint', text: r.note }));
 }
 
+// 今日卡片色塊（使用者 2027-01-02 同意的改版）：大圓章、宜忌色塊、時辰圈
+const TODAY_VERDICT = {
+  較順: { seal: '順', cls: 'good', text: '今天整體比較順' },
+  平: { seal: '平', cls: 'mid', text: '今天平平，照自己的步調' },
+  要留意: { seal: '留意', cls: 'bad', text: '今天多留意，步調放慢' },
+};
+const TODAY_ICON = { 命宮: '🧭', 兄弟宮: '🤝', 夫妻宮: '❤️', 子女宮: '🌱', 財帛宮: '💰', 疾厄宮: '🩺', 遷移宮: '🚶', 交友宮: '👥', 官祿宮: '💼', 田宅宮: '🏠', 福德宮: '☕', 父母宮: '📄' };
+const HOUR_GRADE = { 較順: { label: '吉', cls: 'good' }, 平: { label: '中', cls: 'mid' }, 要留意: { label: '避', cls: 'bad' } };
+const HOUR_SHORT = { 命宮: '自己', 兄弟宮: '朋友', 夫妻宮: '感情', 子女宮: '孩子', 財帛宮: '錢', 疾厄宮: '身體', 遷移宮: '出門', 交友宮: '人際', 官祿宮: '工作', 田宅宮: '家裡', 福德宮: '心情', 父母宮: '文書' };
+const HOUR_SHORT_CO = { 命宮: '公司', 兄弟宮: '合夥', 夫妻宮: '客戶', 子女宮: '投資', 財帛宮: '現金', 疾厄宮: '營運', 遷移宮: '市場', 交友宮: '員工', 官祿宮: '業務', 田宅宮: '資產', 福德宮: '心態', 父母宮: '文書' };
+// 時辰圈位置（4×4 外圈，順時針）：上排巳午未申、右邊酉戌、下排亥子丑寅（由右到左）、左邊卯辰
+const RING_POS = { 巳: [1, 1], 午: [1, 2], 未: [1, 3], 申: [1, 4], 酉: [2, 4], 戌: [3, 4], 亥: [4, 4], 子: [4, 3], 丑: [4, 2], 寅: [4, 1], 卯: [3, 1], 辰: [2, 1] };
+
+/** 時辰圈：12 格（子時格顯示早子，點開連晚子一起列），中間日期；點一格下面顯示細節 */
+function hoursRing(r, date, d, company) {
+  const short = company ? HOUR_SHORT_CO : HOUR_SHORT;
+  const isToday = date === localDay();
+  const now = isToday ? nowSlotName() : null;
+  const by = (n) => r.hours.find((h) => h.name === n);
+  const detail = el('div', { class: 'ring-detail' });
+  const lineOf = (h) => {
+    const H = HOUR_GRADE[h.grade] || { label: h.grade, cls: 'mid' };
+    return el('p', {}, el('b', { text: `${h.name} ${h.range}　` }), el('span', { class: `hg-${H.cls}`, text: H.label }),
+      h.good && el('span', {}, `　宜：${h.good.area}${h.good.trait ? `（${h.good.trait}）` : ''}`),
+      h.bad && el('span', {}, `　留意：${h.bad.area}${h.bad.trait ? `（${h.bad.trait}）` : ''}`),
+      !h.good && !h.bad && el('span', { class: 'hint', text: h.grade === '要留意' ? '　重要的事避開這個時段' : '　照平常做事' }));
+  };
+  const cells = [];
+  const pickCell = (b, br) => {
+    cells.forEach((c) => c.classList.toggle('sel', c === b));
+    const list = br === '子' ? [by('早子時'), by('晚子時')].filter(Boolean) : [by(`${br}時`)].filter(Boolean);
+    clear(detail).append(...list.map(lineOf));
+  };
+  const grid = el('div', { class: 'ring' });
+  for (const [br, [row, col]] of Object.entries(RING_POS)) {
+    const h = br === '子' ? by('早子時') : by(`${br}時`);
+    if (!h) continue;
+    const H = HOUR_GRADE[h.grade] || { label: h.grade, cls: 'mid' };
+    const word = h.good ? `宜${short[h.good.palace] || ''}` : h.bad ? `忌${short[h.bad.palace] || ''}` : '';
+    const isNow = now && (now === h.name || (br === '子' && now === '晚子時'));
+    const b = el('button', { type: 'button', class: `ring-cell hc-${H.cls}${isNow ? ' now' : ''}`, style: `grid-row:${row};grid-column:${col}`,
+      title: `${h.name} ${h.range}` },
+      el('span', { class: 'ring-name', text: br === '子' ? '子' : br }), el('span', { class: 'ring-grade', text: H.label }),
+      word && el('span', { class: 'ring-word', text: word }), isNow && el('span', { class: 'ring-now', text: '現在' }));
+    b.addEventListener('click', () => pickCell(b, br));
+    cells.push(b);
+    grid.append(b);
+  }
+  const [, mm, dd] = date.split('-').map(Number);
+  grid.append(el('div', { class: 'ring-center' }, el('b', { text: String(dd) }), el('span', { text: `${mm} 月・週${WEEK_ZH[new Date(date + 'T00:00').getDay()]}` }),
+    el('small', { text: (d.lunar || '').replace(/^.*?年/, '') })));
+  const best = (r.best || []).map(by).filter(Boolean);
+  const out = el('div', { class: 'ring-wrap' },
+    el('div', { class: 'ring-legend' }, el('span', { class: 'hc-good', text: '吉' }), el('span', { class: 'hc-mid', text: '中' }), el('span', { class: 'hc-bad', text: '避' }),
+      el('small', { class: 'hint', text: '點一格看細節' })),
+    grid,
+    el('p', { class: 'ring-best' }, best.length ? `推薦：${best.map((h) => `${h.name} ${h.range}`).join('、')}` : '這天沒有特別順的時辰，重要的事挑「中」的時段、避開「避」。'),
+    detail);
+  const first = cells.find((c) => c.classList.contains('now')) || (best[0] && cells.find((c) => c.title.startsWith(best[0].name)));
+  if (first) first.click();
+  if (r.ziwei_error) out.append(el('p', { class: 'hint', text: `${r.ziwei_error}，所以格子裡沒有「宜、忌」，只有吉中避。` }));
+  return out;
+}
+const WEEK_ZH = '日一二三四五六';
+
 const traitPlain = (it) => (it.trait && it.trait.includes('＝') ? it.trait.split('＝').slice(1).join('＝') : '');
 function renderToday() {
   const area = $('#today-area');
@@ -1823,32 +1888,66 @@ function renderToday() {
   const key = todayKey(date);
   const show = (d) => {
     clear(body);
-    body.append(el('p', { class: 'hint', text: `${d.date}・${d.lunar}` }));
-    const sec = (q, ...kids) => { const b = el('div', { class: 'today-q' }); b.append(el('h4', { text: q }), ...kids); body.append(b); };
+    const company = birth.kind === 'company';
     const bz = d.bazi || {};
-    if (bz.grade) {
-      sec(`${word}對我順不順？`, el('p', {}, [el('span', { class: `today-grade g-${bz.grade}`, text: bz.grade }),
-        el('small', { class: 'hint', text: `　依據：${(bz.why || []).join('、')}` })]));
-    }
     const zw = d.ziwei;
+    body.append(el('p', { class: 'hint today-date-line', text: `${d.date.replaceAll('-', '/')}・${d.lunar}` }));
+    // A. 大圓章＋一句話（使用者 2027-01-02 同意的色塊改版：先給結論、術語收進「看依據」）
+    const V = TODAY_VERDICT[bz.grade];
+    if (V) {
+      body.append(el('div', { class: `today-verdict v-${V.cls}` }, el('span', { class: 'today-seal', text: V.seal }),
+        el('div', {}, el('b', { class: 'today-verdict-text', text: V.text.replace('今天', word) }),
+          zw && el('div', { class: 'today-verdict-sub', text: `心思會放在：${zw.focus.area}` }))));
+    }
+    // B. 宜／忌色塊，C. 其他順的事
     if (zw) {
-      sec(`${word}心思會放在哪？`, el('p', { text: zw.focus.area }));
-      const good = zw.good.map((g) => el('li', {}, [el('b', { text: g.area }), document.createTextNode(traitPlain(g) ? `：${traitPlain(g)}` : ''),
-        el('small', { class: 'hint', text: `（${g.star}${g.hua}）` })]));
-      sec(`${word}什麼事比較順？`, good.length ? el('ul', {}, good) : el('p', { text: '沒有特別順的方面，照平常步調就好。' }));
-      if (zw.bad) {
-        const b = zw.bad;
-        sec(`${word}要留意哪件事？`, el('p', {}, [el('b', { text: b.area }), document.createTextNode(traitPlain(b) ? `：${traitPlain(b)}` : ''),
-          el('small', { class: 'hint', text: `（${b.star}化忌）` })]));
+      const main = zw.good.find((g) => g.hua === '化祿') || zw.good[0];
+      const rest = zw.good.filter((g) => g !== main);
+      const tile = (cls, label, it, empty) => el('div', { class: `today-tile ${cls}` }, el('span', { class: 'today-tile-label', text: label }),
+        it ? [el('b', { text: `${TODAY_ICON[it.palace] || ''} ${it.area}` }), traitPlain(it) && el('span', { text: traitPlain(it) })]
+          : el('span', { class: 'hint', text: empty }));
+      body.append(el('div', { class: 'today-tiles' },
+        tile('yi', '宜', main, '沒有特別順的方面，照平常步調'),
+        tile('ji', '忌', zw.bad, '沒有特別要避開的事')));
+      if (rest.length) {
+        body.append(el('div', { class: 'today-rows' }, rest.map((g) => el('div', { class: 'today-row' },
+          el('span', { class: 'today-row-icon', text: TODAY_ICON[g.palace] || '•' }),
+          el('div', {}, el('b', { text: g.area }), traitPlain(g) && el('span', { text: `：${traitPlain(g)}` }))))));
       }
     } else {
-      body.append(el('p', { class: 'hint', text: `${d.ziwei_error || '紫微排不出來'}，所以只看八字的部分；補上出生時辰才看得到${word}的焦點、順的事和要留意的事。` }));
+      body.append(el('p', { class: 'hint', text: `${d.ziwei_error || '紫微排不出來'}，所以只看八字的部分；補上出生時辰才看得到${word}的焦點、宜忌和時辰建議。` }));
     }
-    if (bz.color && bz.color.length) sec(`${word}穿什麼顏色？`, el('p', { text: bz.color.map((c) => c.colors).join('；') + `（用神${bz.color.map((c) => c.element).join('、')}）` }));
-    const hoursBox = el('div', {}, el('p', { class: 'hint', text: '計算中…' }));
-    sec(`${word}幾點做什麼比較好？`, hoursBox);
-    fetchHours(birth, date).then((r) => { clear(hoursBox).append(hoursBlock(r, date)); })
-      .catch((e) => { clear(hoursBox).append(el('p', { class: 'hint', text: explainError(e) })); });
+    // D. 三個小方塊
+    const nowTile = el('div', { class: 'today-mini' }, el('small', { text: '時辰' }), el('b', { text: '計算中…' }));
+    const minis = el('div', { class: 'today-minis' });
+    if (bz.color && bz.color.length) {
+      minis.append(el('div', { class: 'today-mini' }, el('span', { class: 'today-swatches' }, bz.color.map((c) => el('i', { class: `sw sw-${c.element}` }))),
+        el('b', { text: bz.color.map((c) => c.colors).join('；') }), el('small', { text: '穿搭顏色' })),
+      el('div', { class: 'today-mini' }, el('b', { text: bz.color.map((c) => c.element).join('、') }), el('small', { text: '用神五行' })));
+    }
+    minis.append(nowTile);
+    body.append(minis);
+    // E. 時辰圈
+    const ringBox = el('div', { class: 'today-q today-hours' }, el('h4', { text: `${word}幾點做什麼比較好？` }), el('p', { class: 'hint', text: '計算中…' }));
+    body.append(ringBox);
+    // F. 看依據（術語都在這裡）
+    const basis = el('details', { class: 'today-basis' }, el('summary', { text: '看依據（星名、八字加減分、13 個時段詳細）' }),
+      bz.grade && el('p', {}, el('b', { text: `八字流日：${bz.grade}` }), el('small', { class: 'hint', text: `　${(bz.why || []).join('、')}` })),
+      zw && el('p', {}, el('b', { text: '紫微流日：' }), `命宮落在本命${zw.focus.palace}`,
+        el('small', { class: 'hint', text: `　${[...zw.good, ...(zw.bad ? [zw.bad] : [])].map((g) => `${g.star}${g.hua}→${g.palace}`).join('、')}` })),
+      bz.yongshen && el('p', { class: 'hint', text: `用神：${bz.yongshen}` }));
+    const hoursDetail = el('div', {});
+    basis.append(hoursDetail);
+    fetchHours(birth, date).then((r) => {
+      clear(ringBox).append(el('h4', { text: `${word}幾點做什麼比較好？` }), hoursRing(r, date, d, company));
+      clear(hoursDetail).append(el('h4', { class: 'dtitle', text: '13 個時段詳細' }), hoursBlock(r, date));
+      const isToday = date === localDay();
+      const cur = isToday && r.hours.find((h) => h.name === nowSlotName());
+      const H = cur && HOUR_GRADE[cur.grade];
+      clear(nowTile).append(el('small', { text: isToday ? `現在・${cur ? cur.name : ''}` : '推薦時辰' }),
+        isToday && H ? el('b', { class: `hg-${H.cls}`, text: H.label }) : el('b', { text: `${(r.best || []).length} 個` }));
+    }).catch((e) => { clear(ringBox).append(el('p', { class: 'hint', text: explainError(e) })); clear(nowTile); });
+    body.append(basis);
     // AI 白話（選用）
     const aiBox = el('div', { class: 'today-ai' });
     const cached = todayState.ai.get(key);

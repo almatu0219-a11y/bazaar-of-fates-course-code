@@ -1392,3 +1392,59 @@ button.ptn { background: none; font-size: inherit; line-height: inherit; cursor:
 .dg-items { display: flex; flex-wrap: wrap; gap: 6px 12px; font-size: 0.86rem; margin: 4px 0; }
 .dg-item { white-space: nowrap; }
 .zr-line .cal-dot { margin-left: 0; display: inline-block; }
+
+/* 今日卡片色塊改版（使用者 2027-01-02 同意）：大圓章、宜忌色塊、小方塊、時辰圈 */
+.today-date-line { margin: 2px 0 10px; }
+.today-verdict { display: flex; align-items: center; gap: 14px; margin: 6px 0 12px; }
+.today-seal { flex: none; width: 58px; height: 58px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+  font-family: var(--serif); font-size: 1.35rem; font-weight: 700; color: #fff; letter-spacing: 0; }
+.today-verdict.v-good .today-seal { background: #3f9b5c; }
+.today-verdict.v-mid .today-seal { background: #5a78a8; }
+.today-verdict.v-bad .today-seal { background: #c0483d; font-size: 1.05rem; }
+.today-verdict-text { font-size: 1.05rem; display: block; }
+.today-verdict-sub { color: var(--ink-soft); font-size: 0.88rem; margin-top: 2px; }
+.today-tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 8px 0; }
+.today-tile { border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; gap: 3px; font-size: 0.88rem; line-height: 1.45; }
+.today-tile b { font-size: 0.92rem; }
+.today-tile-label { font-weight: 700; font-size: 0.8rem; }
+.today-tile.yi { background: rgba(80,170,110,0.16); border: 1px solid rgba(80,170,110,0.45); }
+.today-tile.yi .today-tile-label { color: #7fd18b; }
+.today-tile.ji { background: rgba(215,90,80,0.14); border: 1px solid rgba(215,90,80,0.45); }
+.today-tile.ji .today-tile-label { color: #ff8a80; }
+.today-rows { display: flex; flex-direction: column; gap: 6px; margin: 8px 0; }
+.today-row { display: flex; gap: 10px; align-items: flex-start; padding: 6px 10px; border-left: 3px solid #5bbf7a; background: rgba(255,255,255,0.03); border-radius: 0 8px 8px 0; font-size: 0.88rem; }
+.today-row-icon { flex: none; }
+.today-minis { display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: 8px; margin: 10px 0; }
+.today-mini { border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; display: flex; flex-direction: column; gap: 2px; font-size: 0.85rem; }
+.today-mini small { color: var(--ink-soft); font-size: 0.72rem; }
+.today-swatches { display: flex; gap: 4px; }
+.sw { width: 16px; height: 16px; border-radius: 50%; display: inline-block; border: 1px solid rgba(255,255,255,0.35); }
+.sw-木 { background: #3fa34d; } .sw-火 { background: #d9453b; } .sw-土 { background: #c8a040; } .sw-金 { background: #ececec; } .sw-水 { background: #2f5fb3; }
+.hg-good { color: #7fd18b; font-weight: 700; } .hg-mid { color: #8fb0e0; font-weight: 700; } .hg-bad { color: #ff8a80; font-weight: 700; }
+.today-hours { border-left: none; padding-left: 0; }
+.ring-legend { display: flex; gap: 6px; align-items: center; margin-bottom: 6px; }
+.ring-legend > span { padding: 0 8px; border-radius: 6px; font-size: 0.8rem; font-weight: 700; }
+.ring { display: grid; grid-template-columns: repeat(4, 1fr); grid-template-rows: repeat(4, minmax(62px, auto)); gap: 5px; }
+.ring-cell { border-radius: 8px; padding: 4px 3px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
+  font: inherit; cursor: pointer; position: relative; border: 1px solid transparent; color: var(--ink); }
+.ring-name { font-family: var(--serif); font-weight: 700; font-size: 0.95rem; }
+.ring-grade { font-size: 0.75rem; font-weight: 700; padding: 0 6px; border-radius: 4px; color: #fff; }
+.ring-word { font-size: 0.68rem; color: var(--ink-soft); white-space: nowrap; }
+.ring-now { position: absolute; top: -7px; right: -3px; font-size: 0.6rem; background: var(--gold); color: #1a1a1a; border-radius: 6px; padding: 0 4px; }
+.hc-good { background: rgba(80,170,110,0.16); border-color: rgba(80,170,110,0.5); }
+.hc-mid { background: rgba(90,120,168,0.18); border-color: rgba(110,140,200,0.5); }
+.hc-bad { background: rgba(215,90,80,0.14); border-color: rgba(215,90,80,0.5); }
+.ring-legend .hc-good, .ring-cell.hc-good .ring-grade { background: #3f9b5c; color: #fff; }
+.ring-legend .hc-mid, .ring-cell.hc-mid .ring-grade { background: #5a78a8; color: #fff; }
+.ring-legend .hc-bad, .ring-cell.hc-bad .ring-grade { background: #c0483d; color: #fff; }
+.ring-cell.now { border: 2px solid var(--gold); }
+.ring-cell.sel { box-shadow: 0 0 0 2px rgba(255,255,255,0.55) inset; }
+.ring-center { grid-row: 2 / span 2; grid-column: 2 / span 2; border: 1px solid var(--line); border-radius: 10px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; }
+.ring-center b { font-size: 2rem; line-height: 1; color: var(--gold); }
+.ring-center span, .ring-center small { font-size: 0.78rem; color: var(--ink-soft); text-align: center; }
+.ring-best { margin: 8px 0 4px; font-size: 0.88rem; }
+.ring-detail { font-size: 0.86rem; background: rgba(255,255,255,0.03); border-radius: 8px; padding: 4px 10px; }
+.ring-detail p { margin: 6px 0; }
+.today-basis { margin: 10px 0; }
+.today-basis summary { cursor: pointer; color: var(--gold); font-size: 0.85rem; }
