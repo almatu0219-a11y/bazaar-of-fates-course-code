@@ -2156,7 +2156,12 @@ function zwCopyScope(chart) {
   if (!ov) return { dx: true, year: y0, kind: '流年', text: `本命＋目前大限${curDx ? `（${curDx.palace || ''}${curDx.gz ? `・${curDx.gz}` : ''}）` : ''}${y0 ? `＋${y0} 流年` : ''}` };
   const names = ov.layers.map((L) => L.name);
   const none = { dx: false, year: null, text: ov.text };
-  if (names.includes('流日')) return none;                     // 流年＋流月＋流日：沒有大限，只留摘要
+  if (names.includes('流日')) {                                // 流年＋流月＋流日：沒有大限這層，附那一年流年的細項（使用者 2027-01-02）
+    const ln = ov.layers.find((L) => L.name === '流年');
+    if (!ln || ln.year == null) return none;
+    if (String(ln.year) === String(y0)) return { dx: false, year: y0, kind: '流年', text: ov.text };
+    return { dx: false, year: String(ln.year), kind: '流年', text: ov.text, need: { year: Number(ln.year), dx: null, date: ov.date } };
+  }
   const dxL = ov.layers.find((L) => L.name === '大限');
   if (!dxL) return none;
   const dxOK = Boolean(curDx && dxL.life === curDx.branch);
@@ -2165,14 +2170,14 @@ function zwCopyScope(chart) {
   if (!yl) return { dx: dxOK, year: null, kind, text: ov.text };  // 只疊大限
   if (yl.year == null) return { dx: dxOK, year: null, kind, text: ov.text };
   if (dxOK && String(yl.year) === String(y0)) return { dx: true, year: y0, kind, text: ov.text };
-  return { dx: true, year: String(yl.year), kind, text: ov.text, need: { year: Number(yl.year), dx: dxL.life } };
+  return { dx: true, year: String(yl.year), kind, text: ov.text, need: { year: Number(yl.year), dx: dxL.life, date: ov.date || null } };
 }
 /** 別年的運限細項（POST /api/ziwei/year）：同一次排盤、同一年、同一個大限只算一次 */
 const zwYearCache = new Map();
 function zwYearFetch(need) {
-  const key = `${state.castSeq}|${need.year}|${need.dx}`;
+  const key = `${state.castSeq}|${need.year}|${need.dx}|${need.date || ''}`;
   if (!zwYearCache.has(key)) {
-    zwYearCache.set(key, request('/api/ziwei/year', { method: 'POST', body: { birth: serverBirth(state.castBirth), year: need.year, daxian_branch: need.dx, ...schoolPayload() } })
+    zwYearCache.set(key, request('/api/ziwei/year', { method: 'POST', body: { birth: serverBirth(state.castBirth), year: need.year, daxian_branch: need.dx, date: need.date || null, ...schoolPayload() } })
       .catch((e) => { zwYearCache.delete(key); return { error: explainError(e) }; }));
   }
   return zwYearCache.get(key);

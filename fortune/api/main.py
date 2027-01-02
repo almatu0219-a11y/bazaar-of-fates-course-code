@@ -217,6 +217,7 @@ class ZiweiYearRequest(SchoolMixin):
     birth: BirthInput
     year: int = Field(..., ge=1900, le=2100)                     # 農曆年：這一年的流年、小限、疊宮、煞忌等細項（使用者 2027-01-02）
     daxian_branch: str | None = None                             # 盤上按的大限命宮地支：挑這一年裡還在這個大限的日子
+    date: str | None = None                                      # 疊流月、流日選的那一天（YYYY-MM-DD）：先用這天當「當時」
 
 
 class ReadingRequest(SchoolMixin):
@@ -424,8 +425,13 @@ def api_ziwei_year(req: ZiweiYearRequest):
         return _err(400, "bad_request", "問事盤沒有流年")
     if not req.birth.birth_time:
         return _err(422, "needs_birth_time", "紫微需要出生時辰")
+    from datetime import date as _date
     try:
-        return year_facts(req.birth, req.year, _school(req), req.daxian_branch)
+        on = _date.fromisoformat(req.date) if req.date else None
+    except ValueError:
+        return _err(400, "bad_date", "日期格式要是 YYYY-MM-DD")
+    try:
+        return year_facts(req.birth, req.year, _school(req), req.daxian_branch, on)
     except NeedsBirthTime:
         return _err(422, "needs_birth_time", "紫微需要出生時辰")
     except ValueError as e:

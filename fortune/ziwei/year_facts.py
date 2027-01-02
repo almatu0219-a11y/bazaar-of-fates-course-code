@@ -33,16 +33,16 @@ def _current_daxian(chart) -> dict | None:
     return next((d for d in luck.get("daxian") or [] if d.get("current")), None)
 
 
-def year_facts(birth: BirthInput, year: int, school=None, daxian_branch: str | None = None) -> dict[str, Any]:
-    """回 {year, as_of, daxian:{branch, palace, gz}, facts:[...]}；daxian_branch 給了就挑那一年裡還在這個大限的日子。"""
+def year_facts(birth: BirthInput, year: int, school=None, daxian_branch: str | None = None, on: date | None = None) -> dict[str, Any]:
+    """回 {year, as_of, daxian:{branch, palace, gz}, facts:[...]}；daxian_branch 給了就挑那一年裡還在這個大限的日子。
+    on＝疊流月、流日選的那一天（使用者 2027-01-02：流日也要那一年的細項）：先用這一天當「當時」，大限就是那天的大限。"""
     if not YEAR_MIN <= year <= YEAR_MAX:
         raise ValueError(f"年份要在 {YEAR_MIN}–{YEAR_MAX} 之間")
     born = birth.birth_date
     if year < born.year:
         raise ValueError("年份早於出生（成立）年")
     picked = None
-    for mo, dd in _CANDIDATES:
-        d = date(year, mo, dd)
+    for d in ([on] if on else []) + [date(year, mo, dd) for mo, dd in _CANDIDATES]:
         if d < born:
             continue
         chart = cast("ziwei", birth, today=d, school=school, with_alternatives=False)

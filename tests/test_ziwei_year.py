@@ -52,3 +52,12 @@ def test_api():
     assert r.status_code == 400
     r = client.post("/api/ziwei/year", json={**body, "birth": {"birth_date": "1989-12-24", "gender": "female"}})
     assert r.status_code == 422
+
+
+def test_on_date_used_first():
+    from datetime import date
+    r = year_facts(MAIN, 2028, on=date(2028, 5, 1))
+    assert r["as_of"] == "2028-05-01" and any(f["id"] == "ziwei.overlay.2028.sihua" for f in r["facts"])
+    body = {"birth": {"birth_date": "1989-12-24", "birth_time": "08:10", "gender": "female"}, "year": 2028, "date": "2028-05-01"}
+    assert client.post("/api/ziwei/year", json=body).json()["as_of"] == "2028-05-01"
+    assert client.post("/api/ziwei/year", json={**body, "date": "2028/05/01"}).status_code == 400

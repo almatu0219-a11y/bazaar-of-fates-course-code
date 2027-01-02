@@ -819,7 +819,7 @@ function ziweiOverlay(wrap, chart) {
         ln && { key: 'ln', tag: '年', name: '流年', life: ln.branch, sihua: ln.sihua, flow: ln.flow_stars, year: ln.year }].filter(Boolean);
       text = '本命＋' + [dx && `${dx.gz || ''}大限（${daxianAges(dx)}）`, xx && `${sel.xxYear || ''} 小限（虛歲 ${xx.age}，${xx.palace}・${xx.branch}）`, ln && `${ln.year} ${ln.gz || ''}流年`].filter(Boolean).join('＋');
     }
-    zwOverlayNow = layers.length ? { text, layers: layers.map((L) => ({ name: L.name, life: L.life, sihua: L.sihua || [], flow: L.flow || {}, year: L.year ?? null })) } : null;
+    zwOverlayNow = layers.length ? { text, date: (sel && sel.date) || null, layers: layers.map((L) => ({ name: L.name, life: L.life, sihua: L.sihua || [], flow: L.flow || {}, year: L.year ?? null })) } : null;
     document.dispatchEvent(new CustomEvent('zw-overlay'));   // 複製給 AI：選了別年就先在背景算那一年的細項（app.js）
     if (!layers.length) {
       line.hidden = true;
@@ -1156,7 +1156,7 @@ function ziweiDateControl(overlay, luckDate) {
       const pick = { 大限: z.daxian, 流年: z.liunian, 流月: z.liuyue, 流日: z.liuri };
       const layers = names.map((n) => pick[n]).filter(Boolean);
       const when = `${day.replaceAll('-', '/')}・${r.lunar || ''}`;
-      overlay.set({ mode: m, layers, text: `${layers.map((L) => L.name).join('＋')}（${when}${m === 'liuri' ? `・${z.liuri.note.match(/（(.+日)）/)?.[1] || ''}` : ''}）` });
+      overlay.set({ mode: m, date: day, layers, text: `${layers.map((L) => L.name).join('＋')}（${when}${m === 'liuri' ? `・${z.liuri.note.match(/（(.+日)）/)?.[1] || ''}` : ''}）` });
       mode = m;
       msg.textContent = (z.notes || []).join('；');
       Object.entries(btns).forEach(([k, b]) => b.classList.toggle('active', k === m));
