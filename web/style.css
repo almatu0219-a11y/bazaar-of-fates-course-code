@@ -1528,3 +1528,13 @@ button.ptn { background: none; font-size: inherit; line-height: inherit; cursor:
 .zw-ov-row small { display: block; margin-top: 2px; }
 .zw-ov-why { color: var(--ink-mute); font-size: 0.72rem; }
 .zw-ov-focus { display: flex; gap: 10px; align-items: flex-start; padding: 8px 10px; border-radius: 8px; border: 1px solid rgba(212,175,55,0.45); background: rgba(212,175,55,0.08); font-size: 0.9rem; }
+
+/* 萬年曆格子色塊（使用者 2027-01-02）：選了人，整格上色；綠吉、灰平、紅留意 */
+.cal-cell.gc-good { background: rgba(80,170,110,0.22); border-color: rgba(80,170,110,0.55); }
+.cal-cell.gc-mid { background: rgba(140,140,150,0.16); border-color: rgba(150,150,160,0.35); }
+.cal-cell.gc-bad { background: rgba(215,90,80,0.2); border-color: rgba(215,90,80,0.55); }
+.cal-cell.gc-good.today, .cal-cell.gc-mid.today, .cal-cell.gc-bad.today { border-color: var(--gold); border-width: 2px; }
+.cal-cell.sel.gc-good, .cal-cell.sel.gc-mid, .cal-cell.sel.gc-bad { box-shadow: 0 0 0 2px var(--gold); }
+.cal-gtag { margin-left: auto; flex: none; font-size: 0.62rem; font-weight: 700; padding: 0 3px; border-radius: 3px; line-height: 1.4; color: #fff; }
+.cal-gtag.good { background: #3f9b5c; } .cal-gtag.mid { background: #6e6e78; } .cal-gtag.bad { background: #c0483d; }
+@media (max-width: 520px) { .cal-gtag { font-size: 0.55rem; padding: 0 2px; } }

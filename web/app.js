@@ -2169,6 +2169,8 @@ const calTab = { y: null, m: null, person: '', sel: null, seq: 0 };
 const calCache = new Map();
 const calGet = (key, fn) => { if (!calCache.has(key)) calCache.set(key, fn().catch((e) => { calCache.delete(key); throw e; })); return calCache.get(key); };
 const CAL_GRADE = { 較順: 'good', 平: 'mid', 要留意: 'bad' };
+// 格子色塊（使用者 2027-01-02）：選了人，整格上色＋小字：綠＝吉（較順）、灰＝平、紅＝留意（要留意）
+const CAL_GRADE_WORD = { 較順: '吉', 平: '平', 要留意: '留意' };
 
 function openCalendarTab() {
   if (calTab.y == null) { const t = new Date(); calTab.y = t.getFullYear(); calTab.m = t.getMonth() + 1; calTab.sel = localDay(); }
@@ -2200,7 +2202,7 @@ async function renderCalendar() {
   const p = calTab.person ? profileById(calTab.person) : null;
   let birth = null;
   if (p) { try { birth = await birthFromProfile(p); } catch { birth = null; } }
-  $('#cal-legend').textContent = `格子：國曆日、農曆（初一寫月份）、日干支、節氣或節日；黃＝黃道、黑＝黑道（通用黃曆，人人一樣）。${p ? `圓點是這天對「${p.name}」順不順：綠＝較順、灰＝平、紅＝要留意（八字流日，和今日卡片同一套）。` : ''}`;
+  $('#cal-legend').textContent = `格子：國曆日、農曆（初一寫月份）、日干支、節氣或節日；黃＝黃道、黑＝黑道（通用黃曆，人人一樣）。${p ? `格子顏色是這天對「${p.name}」順不順：綠＝吉、灰＝平、紅＝留意（八字流日，和今日卡片同一套）。` : ''}`;
   const key = `m|${calTab.y}-${calTab.m}|${calTab.person}|${JSON.stringify(schoolPayload())}`;
   let data;
   try {
@@ -2213,14 +2215,14 @@ async function renderCalendar() {
   for (const d of data.days) {
     const hd = d.huangdao === '黃道';
     cells.push(el('button', {
-      type: 'button', class: `cal-cell${d.date === today ? ' today' : ''}${d.date === calTab.sel ? ' sel' : ''}${d.weekday === '六' || d.weekday === '日' ? ' weekend' : ''}`,
+      type: 'button', class: `cal-cell${d.grade ? ` gc-${CAL_GRADE[d.grade] || 'mid'}` : ''}${d.date === today ? ' today' : ''}${d.date === calTab.sel ? ' sel' : ''}${d.weekday === '六' || d.weekday === '日' ? ' weekend' : ''}`,
       title: `${d.date}（${d.weekday}）${d.day_gz}日・${d.tianshen}${hd ? '黃道' : '黑道'}${d.grade ? `・對${p ? p.name : ''}：${d.grade}` : ''}`,
       'data-date': d.date,
       onclick: (e) => { calTab.sel = d.date; $$('#cal-grid .cal-cell.sel').forEach((x) => x.classList.remove('sel')); e.currentTarget.classList.add('sel'); renderCalDetail(d.date); },
     },
       el('span', { class: 'cal-top' }, el('b', { class: 'cal-day', text: String(d.day) }),
         el('span', { class: `cal-hd ${hd ? 'huang' : 'hei'}`, text: hd ? '黃' : '黑' }),
-        d.grade && el('span', { class: `cal-dot ${CAL_GRADE[d.grade] || ''}`, 'aria-label': d.grade })),
+        d.grade && el('span', { class: `cal-gtag ${CAL_GRADE[d.grade] || 'mid'}`, text: CAL_GRADE_WORD[d.grade] || d.grade, 'aria-label': d.grade })),
       el('span', { class: `cal-lunar${d.lunar_day === 1 ? ' month' : ''}`, text: d.lunar_label }),
       el('span', { class: 'cal-gz', text: d.day_gz }),
       (d.term || d.festival) && el('span', { class: `cal-term${d.term ? ' jq' : ''}`, text: d.term || d.festival })));
