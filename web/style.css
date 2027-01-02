@@ -1548,3 +1548,61 @@ button.ptn { background: none; font-size: inherit; line-height: inherit; cursor:
 .zr-cal-cell .cal-gtag.mid { background: #5a78a8; }
 .zr-cal-cell small { text-align: left; margin-top: 2px; }
 .zr-day-me .cal-gtag { margin-left: 0; display: inline-block; vertical-align: middle; }
+
+/* ===== 色塊全站調亮（使用者 2027-01-02：黑底上色塊不明顯，改實心亮色、白字） ===== */
+:root { --blk-good: #2e9e57; --blk-blue: #3b74c4; --blk-gray: #5d6270; --blk-bad: #d8443a; --blk-huang: #e0ab22; --blk-hei: #4a4f5c; }
+/* 今日卡片時辰圈、黃曆時辰圈 */
+.ring-cell.hc-good, .ring-cell.hc-mid, .ring-cell.hc-bad, .ring-cell.hc-hei { color: #fff; border-color: rgba(255,255,255,0.18); }
+.ring-cell.hc-good { background: var(--blk-good); } .ring-cell.hc-mid { background: var(--blk-blue); } .ring-cell.hc-bad { background: var(--blk-bad); }
+.ring-cell.hc-hei { background: var(--blk-hei); }
+.ring-cell.hc-huang { background: var(--blk-huang); color: #1a1408; border-color: rgba(255,255,255,0.25); }
+.ring-cell.hc-good .ring-word, .ring-cell.hc-mid .ring-word, .ring-cell.hc-bad .ring-word, .ring-cell.hc-hei .ring-word { color: rgba(255,255,255,0.9); }
+.ring-cell.hc-huang .ring-word { color: #2a1f05; }
+.ring-cell .ring-grade { background: #fff !important; }
+.ring-cell.hc-good .ring-grade { color: var(--blk-good) !important; } .ring-cell.hc-mid .ring-grade { color: var(--blk-blue) !important; }
+.ring-cell.hc-bad .ring-grade { color: var(--blk-bad) !important; } .ring-cell.hc-hei .ring-grade { color: var(--blk-hei) !important; }
+.ring-cell.hc-huang .ring-grade { background: #1a1408 !important; color: var(--blk-huang) !important; }
+.ring-legend .hc-good { background: var(--blk-good); } .ring-legend .hc-mid { background: var(--blk-blue); } .ring-legend .hc-bad { background: var(--blk-bad); }
+.ring-legend .hc-huang { background: var(--blk-huang); } .ring-legend .hc-hei { background: var(--blk-hei); }
+.ring-cell.now { border: 3px solid #ffd54a; }
+.ring-cell.sel { box-shadow: 0 0 0 3px #fff inset; }
+/* 萬年曆格子（選了人） */
+.cal-cell.gc-good, .cal-cell.gc-mid, .cal-cell.gc-bad { color: #fff; border-color: rgba(255,255,255,0.15); }
+.cal-cell.gc-good { background: var(--blk-good); } .cal-cell.gc-mid { background: var(--blk-gray); } .cal-cell.gc-bad { background: var(--blk-bad); }
+.cal-cell[class*="gc-"] .cal-day { color: #fff; }
+.cal-cell[class*="gc-"] .cal-lunar, .cal-cell[class*="gc-"] .cal-gz, .cal-cell[class*="gc-"] .cal-term { color: rgba(255,255,255,0.92); }
+.cal-cell[class*="gc-"] .cal-lunar.month, .cal-cell[class*="gc-"] .cal-term.jq { color: #fff; font-weight: 700; }
+.cal-cell[class*="gc-"] .cal-hd.huang { background: var(--blk-huang); color: #1a1408; font-weight: 700; }
+.cal-cell[class*="gc-"] .cal-hd.hei { background: rgba(0,0,0,0.45); color: #e8e8ee; }
+.cal-cell.gc-good.today, .cal-cell.gc-mid.today, .cal-cell.gc-bad.today { border: 3px solid #ffd54a; }
+.cal-cell.sel.gc-good, .cal-cell.sel.gc-mid, .cal-cell.sel.gc-bad { box-shadow: 0 0 0 3px #fff; }
+.cal-gtag { background: #fff !important; }
+.cal-gtag.good { color: var(--blk-good); } .cal-gtag.mid { color: var(--blk-gray); } .cal-gtag.bad { color: var(--blk-bad); }
+/* 挑日子月曆、數字色塊 */
+.zr-cal-cell.c-good, .zr-cal-cell.c-mid, .zr-cal-cell.c-bad, .zr-count.c-good, .zr-count.c-mid, .zr-count.c-bad { color: #fff; border-color: rgba(255,255,255,0.15); }
+.zr-cal-cell.c-good, .zr-count.c-good { background: var(--blk-good); }
+.zr-cal-cell.c-mid, .zr-count.c-mid { background: var(--blk-blue); }
+.zr-cal-cell.c-bad, .zr-count.c-bad { background: var(--blk-bad); }
+.zr-count.c-good b, .zr-count.c-mid b, .zr-count.c-bad b { color: #fff; }
+.zr-cal-cell small { opacity: 1; color: rgba(255,255,255,0.92); }
+.zr-cal-cell .cal-gtag.mid { color: var(--blk-blue); }
+.zr-cal-cell.sel { box-shadow: 0 0 0 3px #fff inset; }
+.zr-dot.c-good { background: var(--blk-good); } .zr-dot.c-mid { background: var(--blk-blue); } .zr-dot.c-bad { background: var(--blk-bad); }
+.zr-seal.s-good { background: var(--blk-good); } .zr-seal.s-mid { background: var(--blk-blue); } .zr-seal.s-bad { background: var(--blk-bad); }
+.zr-day.tier-good { border-left-color: var(--blk-good); } .zr-day.tier-mid { border-left-color: var(--blk-blue); } .zr-day.tier-bad { border-left-color: var(--blk-bad); }
+/* 今日卡片大圓章、宜忌 */
+.today-verdict.v-good .today-seal { background: var(--blk-good); } .today-verdict.v-mid .today-seal { background: var(--blk-blue); } .today-verdict.v-bad .today-seal { background: var(--blk-bad); }
+.today-tile.yi { background: var(--blk-good); border-color: rgba(255,255,255,0.15); color: #fff; }
+.today-tile.ji { background: var(--blk-bad); border-color: rgba(255,255,255,0.15); color: #fff; }
+.today-tile.yi .today-tile-label, .today-tile.ji .today-tile-label { color: #fff; }
+.today-tile .hint, .today-tile small { color: rgba(255,255,255,0.88); }
+/* 黃曆詳情：黃道黑道章、董公七格 */
+.cd-seal.huang { background: var(--blk-huang); } .cd-seal.hei { background: var(--blk-hei); }
+.cd-dg-cell.dg-g1, .cd-dg-cell.dg-g2 { background: var(--blk-good); color: #fff; border-color: rgba(255,255,255,0.15); }
+.cd-dg-cell.dg-g3 { background: #5aa86f; color: #fff; border-color: rgba(255,255,255,0.15); }
+.cd-dg-cell.dg-g4 { background: var(--blk-gray); color: #fff; border-color: rgba(255,255,255,0.12); }
+.cd-dg-cell.dg-g5 { background: var(--blk-bad); color: #fff; border-color: rgba(255,255,255,0.15); }
+.cd-dg-cell small { color: rgba(255,255,255,0.9); }
+/* 紫微概況色塊列 */
+.zw-ov-row.good { background: rgba(46,158,87,0.22); border-left: 4px solid var(--blk-good); }
+.zw-ov-row.bad { background: rgba(216,68,58,0.22); border-left: 4px solid var(--blk-bad); }
