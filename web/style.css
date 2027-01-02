@@ -1520,3 +1520,11 @@ button.ptn { background: none; font-size: inherit; line-height: inherit; cursor:
 .hg-huang { color: var(--gold); font-weight: 700; } .hg-hei { color: var(--ink-mute); font-weight: 700; }
 .cal-mine { margin-top: 14px; border-top: 1px dashed var(--line); padding-top: 8px; }
 .cal-mine > h4.dtitle { letter-spacing: 0.02em; } .cal-mine > h4.dtitle small { display: block; font-weight: normal; margin-top: 2px; }
+
+/* 紫微概況：今年的事改成「落在哪一宮」色塊列（使用者 2027-01-02） */
+.zw-ov-row { margin: 6px 0; }
+.zw-ov-row.bad { border-left-color: #e06a6a; background: rgba(215,90,80,0.06); }
+.zw-ov-row.good { background: rgba(80,170,110,0.06); }
+.zw-ov-row small { display: block; margin-top: 2px; }
+.zw-ov-why { color: var(--ink-mute); font-size: 0.72rem; }
+.zw-ov-focus { display: flex; gap: 10px; align-items: flex-start; padding: 8px 10px; border-radius: 8px; border: 1px solid rgba(212,175,55,0.45); background: rgba(212,175,55,0.08); font-size: 0.9rem; }

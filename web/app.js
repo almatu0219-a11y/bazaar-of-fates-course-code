@@ -2616,12 +2616,20 @@ async function renderZwOverview() {
     const d = await overviewCache.get(key);
     clear(body);
     const sec = (title, lines) => lines.length && el('div', { class: 'zw-ov-sec' }, el('h4', { text: title }), lines.map((t) => el('p', { text: t })));
+    // 今年的事：以「落在你的哪一宮」為主句（使用者 2027-01-02 審定），星曜特性與依據縮成小字；綠＝順、紅＝留意
+    const rowOf = (x, cls) => el('div', { class: `today-row zw-ov-row ${cls}` },
+      el('span', { class: 'today-row-icon', text: TODAY_ICON[x.palace] || '•' }),
+      el('div', {}, el('b', { text: x.area }), el('div', { text: x.text }),
+        x.trait && el('small', { class: 'hint zw-ov-trait', text: `這顆星的味道：${x.trait}` }),
+        x.basis && el('small', { class: 'zw-ov-why', text: x.basis })));
     body.append(
       sec('個性', d.personality || []),
-      sec(`${d.year} 年的重心`, [d.focus.text]),
-      sec(`${d.year} 年比較順的事`, (d.smooth || []).map((x) => x.text)),
-      sec(`${d.year} 年要留意`, (d.watch || []).map((x) => x.text)),
-      el('p', { class: 'zw-ov-basis', text: `依據：${d.basis}` }));
+      el('div', { class: 'zw-ov-sec' }, el('h4', { text: `${d.year} 年的重心` }),
+        el('div', { class: 'zw-ov-focus' }, el('span', { class: 'today-row-icon', text: TODAY_ICON[d.focus.palace] || '🧭' }),
+          el('div', {}, el('b', { text: d.focus.area }), el('div', { text: d.focus.text })))),
+      (d.smooth || []).length > 0 && el('div', { class: 'zw-ov-sec' }, el('h4', { text: `${d.year} 年比較順的事` }), d.smooth.map((x) => rowOf(x, 'good'))),
+      (d.watch || []).length > 0 && el('div', { class: 'zw-ov-sec' }, el('h4', { text: `${d.year} 年要留意` }), d.watch.map((x) => rowOf(x, 'bad'))),
+      el('details', { class: 'today-basis' }, el('summary', { text: '看依據' }), el('p', { class: 'zw-ov-basis', text: d.basis })));
   } catch (e) { clear(body).append(el('p', { class: 'empty', text: explainError(e) })); }
 }
 

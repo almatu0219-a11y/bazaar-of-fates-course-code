@@ -47,3 +47,21 @@ def test_overview_api():
     assert r.status_code == 200 and r.json()["focus"]["palace"]
     r = client.post("/api/ziwei/overview", json={"birth": {"birth_date": "1983-02-15", "gender": "male"}, "year": 2027})
     assert r.status_code == 422
+
+
+def test_palace_tables_cover_all_palaces_and_clean():
+    for t in (OV.LU_IN, OV.JI_IN, OV.FOCUS_IN):
+        assert set(t) == set(Z.PALACE_NAMES)
+        assert not [w for w in BANNED if w in "".join(t.values())]
+        assert len(set(t.values())) == 12                               # 每宮一句不同的話
+
+
+def test_year_text_differs_by_palace_not_star():
+    # 同一年（流年四化同一組星），兩張盤化祿落宮不同，主句就不同；星曜特性另放 trait 小字
+    a = OV.overview(BirthInput(birth_date="1983-02-15", birth_time="14:00", gender="male", longitude=121.5), 2027)
+    b = OV.overview(BirthInput(birth_date="1989-12-24", birth_time="08:10", gender="female", longitude=121.5), 2027)
+    la, lb = a["smooth"][0], b["smooth"][0]
+    assert la["star"] == lb["star"] == "太陰" and la["trait"] == lb["trait"]
+    assert la["text"] == OV.LU_IN[la["palace"]] and lb["text"] == OV.LU_IN[lb["palace"]]
+    assert a["focus"]["text"] == OV.FOCUS_IN[a["focus"]["palace"]]
+    assert a["watch"][0]["text"] == OV.JI_IN[a["watch"][0]["palace"]] and "本命" in a["watch"][0]["basis"]

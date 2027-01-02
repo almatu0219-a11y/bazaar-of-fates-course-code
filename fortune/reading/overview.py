@@ -43,6 +43,50 @@ LIFE_JI = "對自己要求多，容易跟自己過不去"
 YANG_WATCH = "容易衝動、硬碰硬，先想清楚再動"
 TUO_WATCH = "容易拖、反覆糾結，進度慢"
 
+# 流年化祿／化忌／流年命宮落在本命哪一宮（使用者 2027-01-02 審定草稿：流年四化人人同一組星，改以「落在哪一宮」為主句，星曜特性縮成小字）
+LU_IN = {
+    "命宮": "自己狀態好、人緣佳，主動出擊容易有收穫；也容易想犒賞自己、多花錢。",
+    "兄弟宮": "兄弟姐妹、好朋友、工作搭檔帶來幫助或合作機會；彼此之間也可能有資金往來。",
+    "夫妻宮": "感情加溫：單身的人有認識對象的機會，有伴的人另一半對你的助力變大。",
+    "子女宮": "孩子、學生或作品有好消息；合作、投資類的事比較有進展。",
+    "財帛宮": "收入管道變多、進帳機會增加；手頭鬆了也容易多花。",
+    "疾厄宮": "身體較穩、體力恢復快；要留意吃太好、應酬多帶來的負擔。",
+    "遷移宮": "出門、外地、對外發展有機會，在外面比在家裡順；適合跑業務、出差、拓展。",
+    "交友宮": "同事、朋友、客戶帶來機會，人脈能轉成實際好處；也容易為朋友花錢、被拜託。",
+    "官祿宮": "工作容易被看見，適合爭取新案子或升遷；學生讀書效率好。",
+    "田宅宮": "家裡氣氛好，有添購、裝修、換屋的機會；存款或資產有機會增加。",
+    "福德宮": "心情放鬆、興趣帶來樂趣；判斷偏樂觀，花錢要有節制。",
+    "父母宮": "長輩、主管照顧你；文書、申請、考試比較順，跟公家單位打交道容易過關。",
+}
+JI_IN = {
+    "命宮": "容易想太多、鑽牛角尖，壓力感重；做事常卡在自己這一關，步調要放慢。",
+    "兄弟宮": "跟兄弟姐妹、好朋友、搭檔之間容易有摩擦或金錢糾葛；借錢、合夥要謹慎。",
+    "夫妻宮": "感情容易有誤會、計較，對另一半的期待落差大；多溝通，不要悶著。",
+    "子女宮": "為孩子、學生操心；合作、投資容易卡關或虧損，不適合加碼。",
+    "財帛宮": "錢進來得慢、周轉緊，容易有預期外的支出；避免衝動花錢和高風險的事。",
+    "疾厄宮": "疲勞容易累積、小毛病變多；作息要顧好，不舒服就早點看醫生。",
+    "遷移宮": "出門、外地、對外事務容易不順，交通和行程多留意；在外面話少說為妙。",
+    "交友宮": "同事、朋友、客戶之間容易有是非，或被別人拖累；幫人作保、借錢要三思。",
+    "官祿宮": "工作壓力大、事情多又容易卡關；不適合衝動換工作，先把手上的事顧好。",
+    "田宅宮": "家裡事情多、家人之間容易有摩擦；房子、修繕、存款容易有額外支出。",
+    "福德宮": "心情容易煩躁、睡不好、想太多；要給自己留休息時間。",
+    "父母宮": "跟長輩、主管溝通容易卡；文書、合約、申請要細看，容易出錯或延誤。",
+}
+FOCUS_IN = {
+    "命宮": "今年重心回到自己身上：想改變、想證明自己。",
+    "兄弟宮": "今年常跟兄弟姐妹、好朋友、搭檔互動，很多事要靠身邊的人。",
+    "夫妻宮": "今年心思放在感情和另一半，關係的變化是重點。",
+    "子女宮": "今年重心在孩子、學生、作品或合作計畫。",
+    "財帛宮": "今年很在意錢，收入、花費、理財都會多花心思。",
+    "疾厄宮": "今年身體和體力是重點，容易覺得累，要顧好作息。",
+    "遷移宮": "今年常往外跑：出差、旅行、對外發展的機會多。",
+    "交友宮": "今年人際往來多，同事、朋友、客戶的事會佔掉不少心思。",
+    "官祿宮": "今年重心在工作或學業，事業上的變動和表現是主軸。",
+    "田宅宮": "今年心思放在家裡：房子、家人、存款。",
+    "福德宮": "今年比較在意心情和生活品質，想多留點時間給自己。",
+    "父母宮": "今年跟長輩、主管、文書手續打交道的事多。",
+}
+
 
 def _join_personality(stars: list[str]) -> str:
     parts = [PERSONALITY[s] for s in stars if s in PERSONALITY]
@@ -91,7 +135,8 @@ def overview(birth: BirthInput, year: int, school=None) -> dict[str, Any]:
     stem, br = Z.STEMS[(year - 4) % 10], (year - 4) % 12
     gz = stem + Z.BRANCHES[br]
     fp = at[br]
-    focus = {"palace": fp.name, "area": area[fp.name], "text": f"心思多半放在{area[fp.name]}。"}
+    focus = {"palace": fp.name, "area": area[fp.name],
+             "text": f"心思多半放在{area[fp.name]}。" if company else FOCUS_IN[fp.name]}
     basis.append(f"{year}流年{gz}，流年命宮在本命{fp.name}")
     smooth, watch = [], []
     variant = school.ziwei.sihua_variant
@@ -100,18 +145,21 @@ def overview(birth: BirthInput, year: int, school=None) -> dict[str, Any]:
             continue
         p = at[star_b[s]]
         t = None if company else ST.TRAITS.get(s)          # 星曜特性是個人的說法；公司盤只說哪一塊
+        why = f"{year}流年{s}{h}入本命{p.name}"
         if h == "化祿":
-            smooth.append({"palace": p.name, "area": area[p.name],
-                           "text": f"{area[p.name]}這塊比較順" + (f"：{t[1]}" if t and t[1] else "") + "。"})
+            trait = t[1] if t and t[1] else None
+            text = f"{area[p.name]}這塊比較順。" if company else LU_IN[p.name]
+            smooth.append({"palace": p.name, "area": area[p.name], "text": text, "trait": trait, "star": s, "hua": h, "basis": why})
         else:
-            bad = t[2] if t and t[2] else ""
-            watch.append({"palace": p.name, "area": area[p.name],
-                          "text": f"{area[p.name]}這塊容易卡" + (f"：{bad}" if bad else "") + "。"})
+            trait = t[2] if t and t[2] else None
+            text = f"{area[p.name]}這塊容易卡。" if company else JI_IN[p.name]
+            watch.append({"palace": p.name, "area": area[p.name], "text": text, "trait": trait, "star": s, "hua": h, "basis": why})
         basis.append(f"流年{s}{h}入{p.name}")
     lu = Z._LUCUN[stem]
     for name, b, word in (("擎羊", (lu + 1) % 12, YANG_WATCH), ("陀羅", (lu - 1) % 12, TUO_WATCH)):
         p = at[b]
-        watch.append({"palace": p.name, "area": area[p.name], "text": f"{area[p.name]}這塊{word}。"})
+        watch.append({"palace": p.name, "area": area[p.name], "text": f"{area[p.name]}這塊{word}。", "trait": None, "star": name, "hua": None,
+                      "basis": f"{year}流年{name}在本命{p.name}"})
         basis.append(f"流年{name}在{p.name}")
     return {"year": year, "year_gz": gz, "company": company, "personality": personality, "focus": focus,
             "smooth": smooth, "watch": watch, "basis": "；".join(basis)}
