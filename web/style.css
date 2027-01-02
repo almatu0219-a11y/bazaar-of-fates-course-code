@@ -1448,3 +1448,49 @@ button.ptn { background: none; font-size: inherit; line-height: inherit; cursor:
 .ring-detail p { margin: 6px 0; }
 .today-basis { margin: 10px 0; }
 .today-basis summary { cursor: pointer; color: var(--gold); font-size: 0.85rem; }
+
+/* 挑日子色塊版（使用者 2027-01-02） */
+.zr-counts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 8px 0 12px; }
+.zr-count { font: inherit; border-radius: 10px; padding: 10px 6px; display: flex; flex-direction: column; align-items: center; gap: 2px; cursor: pointer; color: var(--ink); border: 1px solid transparent; }
+.zr-count b { font-size: 1.6rem; line-height: 1.1; }
+.zr-count small { font-size: 0.8rem; }
+.c-good { background: rgba(80,170,110,0.18); border-color: rgba(80,170,110,0.5); }
+.c-mid { background: rgba(90,120,168,0.2); border-color: rgba(110,140,200,0.5); }
+.c-bad { background: rgba(215,90,80,0.16); border-color: rgba(215,90,80,0.5); }
+.zr-count.c-good b { color: #7fd18b; } .zr-count.c-mid b { color: #8fb0e0; } .zr-count.c-bad b { color: #ff8a80; }
+.zr-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; vertical-align: middle; }
+.zr-dot.c-good { background: #3f9b5c; } .zr-dot.c-mid { background: #5a78a8; } .zr-dot.c-bad { background: #c0483d; }
+.zr-cal { display: flex; flex-direction: column; gap: 10px; }
+.zr-cal-title { font-size: 0.9rem; color: var(--gold); }
+.zr-cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; margin-top: 4px; }
+.zr-cal-head { text-align: center; font-size: 0.72rem; color: var(--ink-soft); }
+.zr-cal-cell { font: inherit; color: var(--ink); border-radius: 6px; border: 1px solid transparent; padding: 4px 0; display: flex; flex-direction: column; align-items: center; cursor: pointer; min-height: 44px; }
+.zr-cal-cell b { font-size: 0.9rem; }
+.zr-cal-cell small { font-size: 0.6rem; opacity: 0.85; white-space: nowrap; }
+.zr-cal-cell.sel { box-shadow: 0 0 0 2px var(--gold) inset; }
+.zr-cal-detail:not(:empty) { margin-top: 8px; }
+.zr-sec { scroll-margin-top: 12px; }
+.zr-day.tier-good { border-left: 4px solid #3f9b5c; }
+.zr-day.tier-mid { border-left: 4px solid #5a78a8; }
+.zr-day.tier-bad { border-left: 4px solid #c0483d; }
+.zr-day-top { display: flex; gap: 12px; align-items: center; }
+.zr-seal { flex: none; width: 56px; height: 56px; border-radius: 50%; display: flex; flex-direction: column; align-items: center; justify-content: center; color: #fff; }
+.zr-seal b { font-size: 1rem; font-family: var(--serif); line-height: 1.1; }
+.zr-seal small { font-size: 0.6rem; opacity: 0.9; }
+.zr-seal.s-good { background: #3f9b5c; } .zr-seal.s-mid { background: #5a78a8; } .zr-seal.s-bad { background: #c0483d; }
+.zr-day-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.zr-day-date { font-size: 1.05rem; }
+.zr-day-me { font-size: 0.86rem; }
+.zr-day-me .cal-dot { margin-left: 0; display: inline-block; }
+.zr-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.zr-chip { font-size: 0.78rem; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line); }
+.zr-chip.huang { color: var(--gold); border-color: rgba(212,175,55,0.5); background: rgba(212,175,55,0.12); }
+.zr-chip.hei { color: var(--ink-mute); background: rgba(120,120,120,0.18); }
+.zr-chip.hour { color: #7fd18b; border-color: rgba(80,170,110,0.5); background: rgba(80,170,110,0.12); }
+.zr-basis summary { cursor: pointer; color: var(--gold); font-size: 0.82rem; }
+.zr-basis p { margin: 4px 0; font-size: 0.84rem; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.zr-open { align-self: flex-start; }
+.zr-day-mini.bar-good { border-left: 3px solid #3f9b5c; padding-left: 8px; }
+.zr-day-mini.bar-mid { border-left: 3px solid #5a78a8; padding-left: 8px; }
+.zr-day-mini.bar-bad { border-left: 3px solid #c0483d; padding-left: 8px; }
+.zr-more > summary .zr-dot { margin-left: 2px; }

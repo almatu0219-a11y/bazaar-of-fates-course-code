@@ -2383,55 +2383,113 @@ async function runZeri() {
 
 function zeriWho(c, mp, ops) { return c.who === 'main' ? mp.name : (ops[c.who] ? ops[c.who].name : '其他人'); }
 
-function zeriDayCard(x, r, mp, ops, full) {
-  const md = x.date.slice(5).replace('-', '/');
-  const clashes = [...x.clash_main, ...x.clash_others].map((c) => `${zeriWho(c, mp, ops)}（${c.text}）`);
+// 色塊版（使用者 2027-01-02：挑日子也改成色塊）：三個數字色塊、色塊月曆（點一天看細節）、推薦卡片、要留意與不建議一行一條
+const ZR_TIER = { recommend: { cls: 'good', label: '推薦' }, caution: { cls: 'mid', label: '要留意' }, avoid: { cls: 'bad', label: '不建議' } };
+function zeriSealText(x, r) {
+  if (r.act === '簽約') return x.huangdao === '黃道' ? '黃道' : '黑道';
+  return x.donggong === '未提' ? '沒提' : x.donggong;
+}
+/** 色塊月曆格子的小字：推薦寫董公等第；要留意寫「留意」；不建議寫原因（不宜／沖） */
+function zeriCellWord(x, r) {
+  if (x.tier === 'recommend') return zeriSealText(x, r);
+  if (x.tier === 'caution') return '留意';
+  return x.donggong === '不宜' ? '不宜' : '沖';
+}
+/** "17:00–18:59" → "17–19 點" */
+const zeriHourRange = (rng) => { const m = /^(\d+):\d+[–-](\d+):(\d+)/.exec(rng); return m ? `${+m[1]}–${(+m[2] + (m[3] === '59' ? 1 : 0)) % 24 || 24} 點` : rng; };
+function zeriWhy(x, mp, ops) {
   const whoOthers = x.clash_others.map((c) => `${zeriWho(c, mp, ops)}（${c.text}）`).join('、');
-  const why = x.reasons.map((t) => (t === '沖到其他人' ? `沖到${whoOthers}` : t)).join('；');
-  const gradeTag = x.donggong && el('span', { class: `zr-grade ${ZR_GRADE_CLASS[x.donggong] || ''}`, text: x.donggong === '未提' ? '原文沒提到' : x.donggong });
-  const head = el('div', { class: 'zr-day-head' }, el('b', { text: `${md}（${x.weekday}）` }),
-    el('span', { class: 'hint', text: `農曆${x.lunar}・${x.day_gz}日` }));
+  return x.reasons.map((t) => (t === '沖到其他人' ? `沖到${whoOthers}` : t)).join('；');
+}
+
+function zeriDayCard(x, r, mp, ops, full) {
+  const T = ZR_TIER[x.tier];
+  const md = `${Number(x.date.slice(5, 7))}/${Number(x.date.slice(8, 10))}`;
+  const why = zeriWhy(x, mp, ops);
   if (!full) {
-    return el('li', { class: 'zr-day-mini' }, head, el('span', { class: 'zr-why', text: why || '—' }),
+    return el('li', { class: `zr-day-mini bar-${T.cls}` },
+      el('div', { class: 'zr-day-head' }, el('b', { text: `${md}（${x.weekday}）` }), el('span', { class: 'hint', text: `${x.day_gz}日` }),
+        r.act !== '簽約' && x.donggong !== '不宜' && el('span', { class: `zr-grade ${ZR_GRADE_CLASS[x.donggong] || ''}`, text: `董公${x.donggong === '未提' ? '沒提' : x.donggong}` })),
+      el('span', { class: 'zr-why', text: why || '—' }),
       el('button', { type: 'button', class: 'btn tiny', text: '黃曆', title: '看這天完整黃曆', onclick: () => zeriOpenDay(x.date) }));
   }
-  return el('div', { class: 'card zr-day' }, head,
-    el('div', { class: 'zr-line' },
-      r.act !== '簽約' && el('span', {}, '董公：', gradeTag, `（${x.officer}日）`),
-      el('span', { class: `cal-hd ${x.huangdao === '黃道' ? 'huang' : 'hei'}`, text: x.huangdao === '黃道' ? '黃' : '黑' }), ` ${x.tianshen}${x.huangdao}`),
-    el('div', { class: 'zr-line' }, `對${mp.name}：`,
-      x.personal ? el('span', {}, el('span', { class: `cal-dot ${CAL_GRADE[x.personal] || ''}` }), ` ${x.personal}`) : '—',
-      el('span', { class: 'zr-sep', text: '｜' }), clashes.length ? `沖到：${clashes.join('、')}` : '沒沖到任何人'),
-    x.best_hours.length ? el('div', { class: 'zr-line' }, '好時段：', x.best_hours.map((h) => `${h.name} ${h.range}`).join('、'))
-      : (x.tier === 'recommend' && el('div', { class: 'zr-line hint', text: '好時段：這天沒有特別順又沒沖到的時辰。' })),
-    x.tier !== 'recommend' && why && el('div', { class: 'zr-line zr-why', text: `原因：${why}` }),
-    x.note && el('p', { class: 'hint', text: x.note }),
-    x.flag && el('p', { class: 'hint', text: `原文這條有疑問：${x.flag.text}（暫定：${x.flag.provisional}）` }),
-    el('div', { class: 'zr-foot' }, x.basis && el('span', { class: 'basis-tag', text: x.basis }),
-      el('button', { type: 'button', class: 'btn small', text: '看這天完整黃曆', onclick: () => zeriOpenDay(x.date) })));
+  const clashes = [...x.clash_main, ...x.clash_others].map((c) => zeriWho(c, mp, ops));
+  return el('div', { class: `card zr-day tier-${T.cls}` },
+    el('div', { class: 'zr-day-top' },
+      el('span', { class: `zr-seal s-${T.cls}` }, el('b', { text: zeriSealText(x, r) }), el('small', { text: T.label })),
+      el('div', { class: 'zr-day-main' },
+        el('b', { class: 'zr-day-date', text: `${md}（${x.weekday}）` }),
+        el('span', { class: 'hint', text: `農曆${x.lunar}・${x.day_gz}日` }),
+        el('span', { class: 'zr-day-me' }, x.personal && el('span', { class: `cal-dot ${CAL_GRADE[x.personal] || ''}` }),
+          ` ${mp.name}${x.personal ? `：${x.personal}` : ''}　${clashes.length ? `沖到 ${clashes.join('、')}` : '沒沖到人'}`))),
+    el('div', { class: 'zr-chips' },
+      el('span', { class: `zr-chip ${x.huangdao === '黃道' ? 'huang' : 'hei'}`, text: `${x.tianshen}${x.huangdao}` }),
+      x.best_hours.map((h) => el('span', { class: 'zr-chip hour', text: `${h.name} ${zeriHourRange(h.range)}` })),
+      x.tier === 'recommend' && !x.best_hours.length && el('span', { class: 'zr-chip', text: '沒有特別好的時辰' })),
+    x.tier !== 'recommend' && why && el('div', { class: 'zr-why', text: why }),
+    el('details', { class: 'zr-basis' }, el('summary', { text: '看依據' }),
+      r.act !== '簽約' && el('p', {}, `董公：${x.donggong === '未提' ? '原文沒提到' : x.donggong}（${x.officer}日）`, x.basis && el('span', { class: 'basis-tag', text: x.basis })),
+      x.clash_main.concat(x.clash_others).map((c) => el('p', { class: 'hint', text: `${zeriWho(c, mp, ops)}：${c.text}` })),
+      x.note && el('p', { class: 'hint', text: x.note }),
+      x.flag && el('p', { class: 'hint', text: `原文這條有疑問：${x.flag.text}（暫定：${x.flag.provisional}）` })),
+    el('button', { type: 'button', class: 'btn small zr-open', text: '看這天完整黃曆', onclick: () => zeriOpenDay(x.date) }));
+}
+
+/** 色塊月曆：範圍內每天一格，綠推薦、藍要留意、紅不建議；點一格在下面顯示那天的卡片 */
+function zeriCalendar(all, r, mp, ops) {
+  const detail = el('div', { class: 'zr-cal-detail' });
+  const cells = [];
+  const months = new Map();
+  for (const x of all) { const k = x.date.slice(0, 7); if (!months.has(k)) months.set(k, []); months.get(k).push(x); }
+  const wrap = el('div', { class: 'zr-cal' });
+  for (const [ym, days] of months) {
+    const grid = el('div', { class: 'zr-cal-grid' }, [...'一二三四五六日'].map((w) => el('span', { class: 'zr-cal-head', text: w })));
+    const first = new Date(days[0].date + 'T00:00');
+    const offset = (first.getDay() + 6) % 7;
+    for (let i = 0; i < offset; i++) grid.append(el('span', {}));
+    for (const x of days) {
+      const T = ZR_TIER[x.tier];
+      const b = el('button', { type: 'button', class: `zr-cal-cell c-${T.cls}`, title: `${x.date} ${T.label}` },
+        el('b', { text: String(Number(x.date.slice(8, 10))) }), el('small', { text: zeriCellWord(x, r) }));
+      b.addEventListener('click', () => {
+        cells.forEach((c) => c.classList.toggle('sel', c === b));
+        clear(detail).append(zeriDayCard(x, r, mp, ops, true));
+      });
+      cells.push(b);
+      grid.append(b);
+    }
+    wrap.append(el('div', { class: 'zr-cal-month' }, el('b', { class: 'zr-cal-title', text: `${Number(ym.slice(0, 4))} 年 ${Number(ym.slice(5, 7))} 月` }), grid));
+  }
+  return el('div', {}, wrap, el('p', { class: 'hint', text: '點一格看那天的細節。綠格小字是董公等第（簽約是黃道）；藍格「留意」；紅格「不宜」是董公不宜、「沖」是沖到主要當事人。' }), detail);
 }
 
 function renderZeriResult(r, mp, ops) {
   const c = r.counts;
   const range = `${r.start.slice(5).replace('-', '/')}～${r.end.slice(5).replace('-', '/')}`;
-  const lead = r.act === '簽約'
-    ? `${range} 共 ${r.total} 天：適合${r.act_label}的推薦 ${c.recommend} 天、可用但要留意 ${c.caution} 天、不建議 ${c.avoid} 天。`
-    : `${range} 共 ${r.total} 天：董公加上沖和${mp.name}的順不順，推薦 ${c.recommend} 天、可用但要留意 ${c.caution} 天、不建議 ${c.avoid} 天。`;
-  const caution = r.caution;
-  const CAUTION_SHOW = 8;
-  append(clear($('#zr-result')),
-    el('p', { class: 'zr-lead', text: lead }),
-    el('h3', { class: 'zr-h', text: `推薦（${c.recommend} 天）` }),
+  const all = [...r.recommend, ...r.caution, ...r.avoid].sort((a, b) => a.date.localeCompare(b.date));
+  const secRec = el('div', { class: 'zr-sec' });
+  const secCau = el('div', { class: 'zr-sec' });
+  const secAvo = el('details', { class: 'zr-more zr-sec' });
+  const countTile = (cls, label, n, target) => el('button', { type: 'button', class: `zr-count c-${cls}`, onclick: () => {
+    if (target.tagName === 'DETAILS') target.open = true;
+    target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  } }, el('b', { text: String(n) }), el('small', { text: label }));
+  append(secRec, el('h3', { class: 'zr-h' }, el('span', { class: 'zr-dot c-good' }), `推薦（${c.recommend} 天）`),
     c.recommend ? r.recommend.map((x) => zeriDayCard(x, r, mp, ops, true))
-      : el('p', { class: 'empty', text: '這段時間沒有完全合適的日子。可以看下面「可用，但要留意」，或把範圍拉長。' }),
-    el('h3', { class: 'zr-h', text: `可用，但要留意（${c.caution} 天）` }),
-    caution.slice(0, CAUTION_SHOW).map((x) => zeriDayCard(x, r, mp, ops, true)),
-    caution.length > CAUTION_SHOW && el('details', { class: 'zr-more' }, el('summary', { text: `其餘 ${caution.length - CAUTION_SHOW} 天` }),
-      el('ul', { class: 'zr-mini-list' }, caution.slice(CAUTION_SHOW).map((x) => zeriDayCard(x, r, mp, ops, false)))),
-    el('details', { class: 'zr-more' }, el('summary', { text: `不建議的日子（${c.avoid} 天）` }),
-      el('ul', { class: 'zr-mini-list' }, [...r.avoid].sort((a, b) => a.date.localeCompare(b.date)).map((x) => zeriDayCard(x, r, mp, ops, false)))),
-    el('ul', { class: 'hint zr-notes' }, r.notes.map((n) => el('li', { text: n })),
-      el('li', { text: '同一層依序比：董公等第 → 順不順 → 黃道先 → 日期。只供參考，重大事情請再和專業老師確認。' })));
+      : el('p', { class: 'empty', text: '這段時間沒有完全合適的日子。可以看「要留意」的日子，或把範圍拉長。' }));
+  append(secCau, el('h3', { class: 'zr-h' }, el('span', { class: 'zr-dot c-mid' }), `可用，但要留意（${c.caution} 天）`),
+    el('ul', { class: 'zr-mini-list' }, r.caution.map((x) => zeriDayCard(x, r, mp, ops, false))));
+  append(secAvo, el('summary', {}, el('span', { class: 'zr-dot c-bad' }), `不建議（${c.avoid} 天）`),
+    el('ul', { class: 'zr-mini-list' }, [...r.avoid].sort((a, b) => a.date.localeCompare(b.date)).map((x) => zeriDayCard(x, r, mp, ops, false))));
+  append(clear($('#zr-result')),
+    el('p', { class: 'zr-lead', text: `${r.act_label}・${range}・${mp.name}` }),
+    el('div', { class: 'zr-counts' }, countTile('good', '推薦', c.recommend, secRec), countTile('mid', '要留意', c.caution, secCau), countTile('bad', '不建議', c.avoid, secAvo)),
+    zeriCalendar(all, r, mp, ops),
+    secRec, secCau, secAvo,
+    el('details', { class: 'zr-more' }, el('summary', { text: '怎麼排的' }),
+      el('ul', { class: 'hint zr-notes' }, r.notes.map((n) => el('li', { text: n })),
+        el('li', { text: '不建議＝董公不宜，或沖到主要當事人。推薦＝董公是好日子、沒沖到人、主要當事人這天不是「要留意」。其他是要留意。' }),
+        el('li', { text: '同一層依序比：董公等第 → 順不順 → 黃道先 → 日期。只供參考，重大事情請再和專業老師確認。' }))));
 }
 
 /** 從挑日子跳到月曆的某一天 */
