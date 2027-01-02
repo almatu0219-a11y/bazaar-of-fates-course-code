@@ -2116,14 +2116,51 @@ function aiCopyText(chart, sys) {
     company ? '這是公司盤：宮位用公司的意思解讀。' : (birth.gender ? `性別：${birth.gender === 'male' ? '男' : '女'}。` : ''),
     ...(AI_COPY_RULES[sys] || []).map((r) => `流派規則：${r}`),
   ].filter(Boolean);
+  const scope = sys === 'ziwei' ? zwCopyScope(chart) : null;
+  if (scope) head.push(`這次只看：${scope.text}（運限每次只疊三層；其他年份、其他層的資料沒有附上）`);
   const groups = new Map();
   for (const f of chart.facts || []) {
+    if (scope && !zwFactInScope(f, scope)) continue;
     if (!groups.has(f.group)) groups.set(f.group, []);
     groups.get(f.group).push(`- ${f.label}：${f.value}${f.note ? `（${f.note}）` : ''}`);
   }
   const body = [...groups].map(([g, lines]) => `【${g}】\n${lines.join('\n')}`).join('\n\n');
   const ov = sys === 'ziwei' ? overlayCopyText(chart) : '';
   return `${head.join('\n')}\n\n=== 命盤資料 ===\n${body}${ov ? `\n\n${ov}` : ''}\n\n=== 我的問題 ===\n（在這裡寫下你想問的事）`;
+}
+// 複製給 AI 只帶按到的三層（使用者 2027-01-02）：本命資料全附；運限資料照畫面上疊的層篩，
+// 沒疊＝本命＋目前大限＋今年流年；別的大限、別年、流月流日組只留下方「目前畫面上疊的層」的摘要
+/** 這筆事實屬於哪一層：natal 本命、dx 目前大限、year 某年（流年或小限）、month 流月清單 */
+function zwFactLayer(f) {
+  const id = String(f.id || '');
+  if (/\.liuyue\./.test(id)) return { t: 'month' };
+  const y = /(?:^|\.)(\d{4})(小限|流年)?(?:\.|$)/.exec(id) || (!id && /^(\d{4})/.exec(String(f.label || '')));
+  if (y) return { t: 'year', year: y[1], xx: y[2] === '小限' || /^\d{4}\s*小限/.test(String(f.label || '')) };
+  if (/\.daxian\.|\.大限\./.test(id)) return { t: 'dx' };
+  return { t: 'natal' };
+}
+function zwCopyScope(chart) {
+  const ov = typeof zwOverlayNow !== 'undefined' ? zwOverlayNow : null;
+  const facts = chart.facts || [];
+  const m = facts.map((f) => /^ziwei\.overlay\.(\d{4})\./.exec(String(f.id || ''))).find(Boolean);
+  let y0 = m ? m[1] : null;
+  if (!y0) { const f = facts.find((x) => /^ziwei\.liunian\.\d{4}$/.test(String(x.id || '')) && /今年/.test(`${x.value}${x.note || ''}`)); y0 = f ? f.id.slice(-4) : null; }
+  const curDx = (((chart.payload || {}).luck || {}).daxian || []).find((d) => d.current);
+  if (!ov) return { dx: true, year: y0, kind: '流年', text: `本命＋目前大限${curDx ? `（${curDx.palace || ''}${curDx.gz ? `・${curDx.gz}` : ''}）` : ''}${y0 ? `＋${y0} 流年` : ''}` };
+  const names = ov.layers.map((L) => L.name);
+  if (names.includes('流月') || names.includes('流日')) return { dx: false, year: null, text: ov.text };
+  const dxL = ov.layers.find((L) => L.name === '大限');
+  const dxOK = Boolean(dxL && curDx && dxL.life === curDx.branch);
+  const yl = ov.layers.find((L) => L.name === '流年' || L.name === '小限');
+  const yOK = dxOK && yl && String(yl.year) === String(y0);
+  return { dx: dxOK, year: yOK ? y0 : null, kind: yl && yl.name === '小限' ? '小限' : '流年', text: ov.text };
+}
+function zwFactInScope(f, scope) {
+  const L = zwFactLayer(f);
+  if (L.t === 'natal') return true;
+  if (L.t === 'dx') return scope.dx;
+  if (L.t === 'year') return Boolean(scope.year) && L.year === String(scope.year) && (scope.kind === '小限' ? L.xx : !L.xx);
+  return false;
 }
 /** 命盤上目前疊的層（使用者 2027-01-02：複製給 AI 要帶疊宮）：每層命宮、四化落宮、流曜，都對回本命宮位 */
 function overlayCopyText(chart) {

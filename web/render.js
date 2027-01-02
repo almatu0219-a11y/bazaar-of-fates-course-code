@@ -815,11 +815,11 @@ function ziweiOverlay(wrap, chart) {
       const dx = sel.dx, ln = sel.ln, xx = sel.xx;
       // 大限的祿存擎羊陀羅：大限組（只疊大限，或大限＋小限）才放，同給 AI 的大限組；流年組照舊只放流年流曜
       layers = [dx && { key: 'dx', tag: '大', name: '大限', life: dx.branch, sihua: dx.sihua, flow: ln ? null : dx.flow },
-        xx && { key: 'xx', tag: '小', name: '小限', life: xx.branch, sihua: xx.sihua, flow: xx.flow },
-        ln && { key: 'ln', tag: '年', name: '流年', life: ln.branch, sihua: ln.sihua, flow: ln.flow_stars }].filter(Boolean);
+        xx && { key: 'xx', tag: '小', name: '小限', life: xx.branch, sihua: xx.sihua, flow: xx.flow, year: sel.xxYear },
+        ln && { key: 'ln', tag: '年', name: '流年', life: ln.branch, sihua: ln.sihua, flow: ln.flow_stars, year: ln.year }].filter(Boolean);
       text = '本命＋' + [dx && `${dx.gz || ''}大限（${daxianAges(dx)}）`, xx && `${sel.xxYear || ''} 小限（虛歲 ${xx.age}，${xx.palace}・${xx.branch}）`, ln && `${ln.year} ${ln.gz || ''}流年`].filter(Boolean).join('＋');
     }
-    zwOverlayNow = layers.length ? { text, layers: layers.map((L) => ({ name: L.name, life: L.life, sihua: L.sihua || [], flow: L.flow || {} })) } : null;
+    zwOverlayNow = layers.length ? { text, layers: layers.map((L) => ({ name: L.name, life: L.life, sihua: L.sihua || [], flow: L.flow || {}, year: L.year ?? null })) } : null;
     if (!layers.length) {
       line.hidden = true;
       listeners.forEach((fn) => fn(null));
