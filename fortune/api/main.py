@@ -213,6 +213,12 @@ class LuckDateRequest(SchoolMixin):
     date: str                                                    # 國曆 YYYY-MM-DD：排盤疊這一天的流月、流日（使用者 2026-12-18）
 
 
+class ZiweiYearRequest(SchoolMixin):
+    birth: BirthInput
+    year: int = Field(..., ge=1900, le=2100)                     # 農曆年：這一年的流年、小限、疊宮、煞忌等細項（使用者 2027-01-02）
+    daxian_branch: str | None = None                             # 盤上按的大限命宮地支：挑這一年裡還在這個大限的日子
+
+
 class ReadingRequest(SchoolMixin):
     system: str = "bazi"
     birth: BirthInput
@@ -408,6 +414,22 @@ def api_luck_date(req: LuckDateRequest):
     except NeedsBirthTime:
         out["ziwei_error"] = "紫微需要出生時辰"
     return out
+
+
+@app.post("/api/ziwei/year")
+def api_ziwei_year(req: ZiweiYearRequest):
+    """某一年的紫微運限細項（複製給 AI 選別年時用，使用者 2027-01-02）：照那一年排一次，只回大限與那一年的事實。只排盤、不叫 AI。"""
+    from fortune.ziwei.year_facts import year_facts
+    if req.birth.is_question:
+        return _err(400, "bad_request", "問事盤沒有流年")
+    if not req.birth.birth_time:
+        return _err(422, "needs_birth_time", "紫微需要出生時辰")
+    try:
+        return year_facts(req.birth, req.year, _school(req), req.daxian_branch)
+    except NeedsBirthTime:
+        return _err(422, "needs_birth_time", "紫微需要出生時辰")
+    except ValueError as e:
+        return _err(400, "bad_year", str(e))
 
 
 class LunarConvertRequest(BaseModel):

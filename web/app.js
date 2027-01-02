@@ -2105,7 +2105,7 @@ const AI_COPY_RULES = {
   ],
   bazi: ['年柱以立春換年、月柱以節氣換月。'],
 };
-function aiCopyText(chart, sys) {
+function aiCopyText(chart, sys, yearFacts = null) {
   const birth = state.castBirth || {};
   const company = birth.kind === 'company';
   const sysZh = sys === 'bazi' ? '八字' : '紫微斗數';
@@ -2118,8 +2118,14 @@ function aiCopyText(chart, sys) {
   ].filter(Boolean);
   const scope = sys === 'ziwei' ? zwCopyScope(chart) : null;
   if (scope) head.push(`這次只看：${scope.text}（運限每次只疊三層；其他年份、其他層的資料沒有附上）`);
+  let facts = chart.facts || [];
+  if (scope && scope.need) {               // 別年：本命事實用這張盤的，運限細項用 /api/ziwei/year 照那一年算的
+    const ok = yearFacts && Array.isArray(yearFacts.facts);
+    facts = facts.filter((f) => zwFactLayer(f).t === 'natal').concat(ok ? yearFacts.facts : []);
+    if (!ok) head.push(`（${scope.need.year} 年的細項沒算出來${yearFacts && yearFacts.error ? `：${yearFacts.error}` : ''}，只附每層摘要）`);
+  }
   const groups = new Map();
-  for (const f of chart.facts || []) {
+  for (const f of facts) {
     if (scope && !zwFactInScope(f, scope)) continue;
     if (!groups.has(f.group)) groups.set(f.group, []);
     groups.get(f.group).push(`- ${f.label}：${f.value}${f.note ? `（${f.note}）` : ''}`);
@@ -2139,6 +2145,7 @@ function zwFactLayer(f) {
   if (/\.daxian\.|\.大限\./.test(id)) return { t: 'dx' };
   return { t: 'natal' };
 }
+/** 這次複製要帶哪些運限事實：dx＝大限事實、year＋kind＝哪一年的流年或小限事實；need＝要另外算的別年 {year, dx} */
 function zwCopyScope(chart) {
   const ov = typeof zwOverlayNow !== 'undefined' ? zwOverlayNow : null;
   const facts = chart.facts || [];
@@ -2148,13 +2155,34 @@ function zwCopyScope(chart) {
   const curDx = (((chart.payload || {}).luck || {}).daxian || []).find((d) => d.current);
   if (!ov) return { dx: true, year: y0, kind: '流年', text: `本命＋目前大限${curDx ? `（${curDx.palace || ''}${curDx.gz ? `・${curDx.gz}` : ''}）` : ''}${y0 ? `＋${y0} 流年` : ''}` };
   const names = ov.layers.map((L) => L.name);
-  if (names.includes('流月') || names.includes('流日')) return { dx: false, year: null, text: ov.text };
+  const none = { dx: false, year: null, text: ov.text };
+  if (names.includes('流日')) return none;                     // 流年＋流月＋流日：沒有大限，只留摘要
   const dxL = ov.layers.find((L) => L.name === '大限');
-  const dxOK = Boolean(dxL && curDx && dxL.life === curDx.branch);
+  if (!dxL) return none;
+  const dxOK = Boolean(curDx && dxL.life === curDx.branch);
   const yl = ov.layers.find((L) => L.name === '流年' || L.name === '小限');
-  const yOK = dxOK && yl && String(yl.year) === String(y0);
-  return { dx: dxOK, year: yOK ? y0 : null, kind: yl && yl.name === '小限' ? '小限' : '流年', text: ov.text };
+  const kind = yl && yl.name === '小限' ? '小限' : '流年';
+  if (!yl) return { dx: dxOK, year: null, kind, text: ov.text };  // 只疊大限
+  if (yl.year == null) return { dx: dxOK, year: null, kind, text: ov.text };
+  if (dxOK && String(yl.year) === String(y0)) return { dx: true, year: y0, kind, text: ov.text };
+  return { dx: true, year: String(yl.year), kind, text: ov.text, need: { year: Number(yl.year), dx: dxL.life } };
 }
+/** 別年的運限細項（POST /api/ziwei/year）：同一次排盤、同一年、同一個大限只算一次 */
+const zwYearCache = new Map();
+function zwYearFetch(need) {
+  const key = `${state.castSeq}|${need.year}|${need.dx}`;
+  if (!zwYearCache.has(key)) {
+    zwYearCache.set(key, request('/api/ziwei/year', { method: 'POST', body: { birth: serverBirth(state.castBirth), year: need.year, daxian_branch: need.dx, ...schoolPayload() } })
+      .catch((e) => { zwYearCache.delete(key); return { error: explainError(e) }; }));
+  }
+  return zwYearCache.get(key);
+}
+document.addEventListener('zw-overlay', () => {    // 盤上一選別年，就先在背景算好，按複製時不用等
+  const ch = state.charts.ziwei;
+  if (MOCK || !ch || !state.castBirth) return;
+  const sc = zwCopyScope(ch);
+  if (sc.need) zwYearFetch(sc.need);
+});
 function zwFactInScope(f, scope) {
   const L = zwFactLayer(f);
   if (L.t === 'natal') return true;
@@ -2186,7 +2214,9 @@ async function copyForAI() {
   const sys = state.chartSystem;
   const chart = state.charts[sys];
   if (!chart) { notice('請先排盤。', 'error'); return; }
-  const text = aiCopyText(chart, sys);
+  let yearFacts = null;
+  if (sys === 'ziwei' && !MOCK) { const sc = zwCopyScope(chart); if (sc.need) yearFacts = await zwYearFetch(sc.need); }
+  const text = aiCopyText(chart, sys, yearFacts);
   const box = $('#copy-ai-box');
   try {
     await navigator.clipboard.writeText(text);

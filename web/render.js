@@ -809,7 +809,7 @@ function ziweiOverlay(wrap, chart) {
     clearAll();
     let layers = [], text = '';
     if (sel && Array.isArray(sel.layers)) {
-      layers = sel.layers.filter(Boolean).map((L) => ({ key: (LAYER_STYLE[L.name] || ['ln'])[0], tag: (LAYER_STYLE[L.name] || ['', ''])[1], name: L.name, life: L.life_branch, sihua: L.sihua, flow: L.flow }));
+      layers = sel.layers.filter(Boolean).map((L) => ({ key: (LAYER_STYLE[L.name] || ['ln'])[0], tag: (LAYER_STYLE[L.name] || ['', ''])[1], name: L.name, life: L.life_branch, sihua: L.sihua, flow: L.flow, year: L.year ?? null }));
       text = sel.text || layers.map((L) => L.name).join('＋');
     } else if (sel && (sel.dx || sel.ln || sel.xx)) {
       const dx = sel.dx, ln = sel.ln, xx = sel.xx;
@@ -820,6 +820,7 @@ function ziweiOverlay(wrap, chart) {
       text = '本命＋' + [dx && `${dx.gz || ''}大限（${daxianAges(dx)}）`, xx && `${sel.xxYear || ''} 小限（虛歲 ${xx.age}，${xx.palace}・${xx.branch}）`, ln && `${ln.year} ${ln.gz || ''}流年`].filter(Boolean).join('＋');
     }
     zwOverlayNow = layers.length ? { text, layers: layers.map((L) => ({ name: L.name, life: L.life, sihua: L.sihua || [], flow: L.flow || {}, year: L.year ?? null })) } : null;
+    document.dispatchEvent(new CustomEvent('zw-overlay'));   // 複製給 AI：選了別年就先在背景算那一年的細項（app.js）
     if (!layers.length) {
       line.hidden = true;
       listeners.forEach((fn) => fn(null));
