@@ -50,7 +50,7 @@ def test_overview_api():
 
 
 def test_palace_tables_cover_all_palaces_and_clean():
-    for t in (OV.LU_IN, OV.JI_IN, OV.FOCUS_IN):
+    for t in (OV.LU_IN, OV.JI_IN, OV.FOCUS_IN, OV.LU_IN_CO, OV.JI_IN_CO, OV.FOCUS_IN_CO):
         assert set(t) == set(Z.PALACE_NAMES)
         assert not [w for w in BANNED if w in "".join(t.values())]
         assert len(set(t.values())) == 12                               # 每宮一句不同的話
@@ -65,3 +65,12 @@ def test_year_text_differs_by_palace_not_star():
     assert la["text"] == OV.LU_IN[la["palace"]] and lb["text"] == OV.LU_IN[lb["palace"]]
     assert a["focus"]["text"] == OV.FOCUS_IN[a["focus"]["palace"]]
     assert a["watch"][0]["text"] == OV.JI_IN[a["watch"][0]["palace"]] and "本命" in a["watch"][0]["basis"]
+
+
+def test_company_uses_company_tables():
+    d = OV.overview(BirthInput(birth_date="2015-03-10", birth_time="09:00", gender="male", kind="company", longitude=121.5), 2027)
+    assert d["focus"]["text"] == OV.FOCUS_IN_CO[d["focus"]["palace"]]
+    for x in d["smooth"]:
+        assert x["text"] == OV.LU_IN_CO[x["palace"]] and x["trait"] is None
+    ji = [x for x in d["watch"] if x["hua"] == "化忌"]
+    assert all(x["text"] == OV.JI_IN_CO[x["palace"]] for x in ji)
