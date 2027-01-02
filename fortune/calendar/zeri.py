@@ -61,7 +61,7 @@ def pick(act: str, main: BirthInput, others: list[BirthInput], start: date, mont
     from lunar_python import Solar
 
     from fortune.bazi.almanac_zh_tw import tw
-    from fortune.calendar.month import WEEK, _lunar_day
+    from fortune.calendar.month import _LUNAR_MONTH, WEEK, _lunar_day
     from fortune.reading.today import _bazi_part, hours
     from fortune.school import resolve as _resolve
 
@@ -118,7 +118,7 @@ def pick(act: str, main: BirthInput, others: list[BirthInput], start: date, mont
             tier = "caution"
         days.append({
             "date": d.isoformat(), "weekday": WEEK[d.weekday()],
-            "lunar": f"{tw(l.getMonthInChinese())}月{_lunar_day(l.getDay())}", "day_gz": gz,
+            "lunar": f"{'閏' if l.getMonth() < 0 else ''}{_LUNAR_MONTH[abs(l.getMonth()) - 1]}{_lunar_day(l.getDay())}", "day_gz": gz,
             "officer": dg["officer"], "huangdao": huangdao, "tianshen": tw(l.getDayTianShen()),
             "donggong": level, "basis": dg["basis"] if act != "簽約" else None,
             "flag": dg["flag"] if act != "簽約" else None, "note": dg["note"] if act != "簽約" else None,

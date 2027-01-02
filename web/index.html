@@ -518,6 +518,12 @@
     <!-- 7. 知識卡（使用者 2027-01-01）：翻閱、搜尋全部知識卡；只能看，不能在網頁上改 -->
     <!-- 萬年曆（使用者 2027-01-01 同意的畫面規劃）：黃曆是通用的；選了人才加個人的順不順。程式算、不花錢 -->
     <section class="tab-panel" id="tab-calendar" role="tabpanel">
+      <!-- 月曆／挑日子切換（擇日，使用者 2027-01-02 同意的畫面規劃） -->
+      <div class="seg cal-mode-seg" id="cal-mode-seg">
+        <button type="button" class="seg-btn active" data-mode="month">月曆</button>
+        <button type="button" class="seg-btn" data-mode="zeri">挑日子</button>
+      </div>
+      <div id="cal-month-view">
       <div class="cal-tools">
         <div class="cal-nav">
           <button type="button" class="btn small" id="cal-prev" aria-label="上一個月">◀</button>
@@ -536,6 +542,34 @@
         <summary>節氣年表（交節時刻、八字換年換月）</summary>
         <div id="cal-terms-body"></div>
       </details>
+      </div>
+      <div id="cal-zeri-view" hidden>
+        <div class="card zr-form">
+          <div class="zr-field"><b>要做什麼？</b>
+            <div class="zr-acts" id="zr-acts">
+              <button type="button" class="chip" data-act="嫁娶">嫁娶</button>
+              <button type="button" class="chip" data-act="入宅">入宅搬家</button>
+              <button type="button" class="chip" data-act="動土">動土</button>
+              <button type="button" class="chip" data-act="起造">起造修造</button>
+              <button type="button" class="chip" data-act="開張">開張</button>
+              <button type="button" class="chip" data-act="出行">出行</button>
+              <button type="button" class="chip" data-act="安葬">安葬</button>
+              <button type="button" class="chip" data-act="簽約">簽約</button>
+            </div>
+            <small class="hint" id="zr-act-hint"></small>
+          </div>
+          <label class="zr-field"><b>主要當事人</b><select id="zr-main"></select>
+            <small class="hint">要選「人」。開張、簽約以負責人為主；嫁娶以新娘為主。</small></label>
+          <div class="zr-field"><b>也要避開沖到的人（可不選，最多 4 位）</b>
+            <div class="zr-others" id="zr-others"></div></div>
+          <div class="zr-field zr-range"><b>範圍</b>
+            <span>從 <input type="date" id="zr-start" min="1901-01-01" max="2099-12-31" aria-label="起日"> 起
+              <select id="zr-months" aria-label="幾個月"><option value="1">1 個月</option><option value="2">2 個月</option><option value="3">3 個月</option></select></span></div>
+          <div><button type="button" class="btn primary" id="zr-go">開始挑</button>
+            <small class="hint">程式算、不叫 AI、不扣次數；姓名不會送出。</small></div>
+        </div>
+        <div id="zr-result"></div>
+      </div>
     </section>
 
     <section class="tab-panel" id="tab-cards" role="tabpanel">

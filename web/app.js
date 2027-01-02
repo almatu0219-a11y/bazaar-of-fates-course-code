@@ -2128,6 +2128,12 @@ async function renderCalDetail(day) {
       row('值神', `${a.tianshen}（${a.huangdao}）`), row('沖煞', `${a.chong}　${a.sha}`), row('建除', a.zhixing),
       row('星宿', a.xiu && `${a.xiu}（${a.xiu_luck}）`), row('宜', a.yi), row('忌', a.ji), row('吉神', a.jishen), row('凶煞', a.xiongsha),
       row('方位', a.positions && Object.entries(a.positions).map(([k, v]) => `${k}${v}`).join('　')), row('胎神', a.taishen), row('彭祖', a.pengzu)),
+    d.donggong && el('h4', { class: 'dtitle' }, '董公擇日', el('small', { class: 'hint', text: `（${d.donggong.basis.replace('董公・', '')}日；通用，人人一樣）` })),
+    d.donggong && el('div', { class: 'dg-items' }, d.donggong.items.map((it) => el('span', { class: 'dg-item' }, `${it.label} `,
+      el('span', { class: `zr-grade ${ZR_GRADE_CLASS[it.grade] || ''}`, text: it.grade === '未提' ? '沒提到' : it.grade })))),
+    d.donggong && d.donggong.note && el('p', { class: 'hint', text: d.donggong.note }),
+    d.donggong && d.donggong.flag && el('p', { class: 'hint', text: `原文這條有疑問：${d.donggong.flag.text}（暫定：${d.donggong.flag.provisional}）` }),
+    d.donggong && el('p', { class: 'hint' }, '要配合某人挑日子，請切到上方「挑日子」。'),
     el('p', { class: 'hint', text: d.note }));
   const hrs = el('details', { class: 'cal-hours' }, el('summary', { text: '十二時辰宜忌（通用黃曆，人人一樣）' }));
   let hrsLoaded = false;
@@ -2190,6 +2196,151 @@ function setupCalendarTab() {
   });
   $('#cal-person').addEventListener('change', () => { calTab.person = $('#cal-person').value; renderCalendar(); });
   $('#cal-terms').addEventListener('toggle', () => { if ($('#cal-terms').open) renderCalTerms(); });
+  $('#cal-mode-seg').addEventListener('click', (e) => { const b = e.target.closest('[data-mode]'); if (b) setCalMode(b.dataset.mode); });
+  setupZeri();
+}
+
+function setCalMode(mode) {
+  $$('#cal-mode-seg .seg-btn').forEach((b) => b.classList.toggle('active', b.dataset.mode === mode));
+  $('#cal-month-view').hidden = mode !== 'month';
+  $('#cal-zeri-view').hidden = mode !== 'zeri';
+  if (mode === 'zeri') renderZeriForm();
+}
+
+// ------------------------------------------------------------------ 挑日子（擇日，使用者 2027-01-02 同意的畫面規劃）
+// 董公 7 事項＋簽約；主要當事人要是人，其他最多 4 位可含公司；分推薦／要留意／不建議三層，不湊總分。程式算、不叫 AI、姓名不送出。
+const ZR_MAX_OTHERS = 4;
+const ZR_GRADE_CLASS = { 大吉: 'g1', 上吉: 'g1', 吉: 'g2', 次吉: 'g3', 平: 'g4', 未提: 'g4', 不宜: 'g5' };
+const ZR_ACT_HINT = {
+  動土: '老師還會看房子的座向，這裡沒有算座向。', 起造: '老師還會看房子的座向，這裡沒有算座向。', 安葬: '老師還會看墓的座向，這裡沒有算座向。',
+  簽約: '董公原文沒有簽約，只看黃道黑道、沖和主要當事人順不順。', 嫁娶: '主要當事人選新娘，新郎和雙方家長勾在下面。',
+  開張: '主要當事人選負責人；公司可以勾在下面避沖。',
+};
+const zeriTab = { act: '', main: '', others: [], start: null, months: 1, seq: 0 };
+
+function renderZeriForm() {
+  const list = loadProfiles();
+  const people = list.filter((p) => p.kind !== 'company');
+  const main = $('#zr-main');
+  clear(main).append(el('option', { value: '', text: people.length ? '請選人' : '名單裡還沒有人，請先在出生資料儲存' }), ...people.map((p) => el('option', { value: p.id, text: p.name })));
+  main.value = people.some((p) => p.id === zeriTab.main) ? zeriTab.main : '';
+  zeriTab.main = main.value;
+  zeriTab.others = zeriTab.others.filter((id) => id !== zeriTab.main && list.some((p) => p.id === id));
+  const box = clear($('#zr-others'));
+  const others = list.filter((p) => p.id !== zeriTab.main);
+  if (!others.length) box.append(el('span', { class: 'hint', text: '名單裡沒有其他人。' }));
+  for (const p of others) {
+    const cb = el('input', { type: 'checkbox', value: p.id, checked: zeriTab.others.includes(p.id) ? '' : null });
+    cb.addEventListener('change', () => {
+      if (cb.checked && zeriTab.others.length >= ZR_MAX_OTHERS) { cb.checked = false; notice(`最多勾 ${ZR_MAX_OTHERS} 位。`, 'error'); return; }
+      zeriTab.others = cb.checked ? [...zeriTab.others, p.id] : zeriTab.others.filter((x) => x !== p.id);
+    });
+    box.append(el('label', { class: 'zr-other' }, cb, ` ${p.name}${p.kind === 'company' ? '（公司）' : ''}`));
+  }
+  if (!zeriTab.start) zeriTab.start = localDay();
+  $('#zr-start').value = zeriTab.start;
+  $('#zr-months').value = String(zeriTab.months);
+  $$('#zr-acts .chip').forEach((b) => b.classList.toggle('active', b.dataset.act === zeriTab.act));
+  $('#zr-act-hint').textContent = ZR_ACT_HINT[zeriTab.act] || '';
+}
+
+function setupZeri() {
+  $('#zr-acts').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-act]');
+    if (!b) return;
+    zeriTab.act = b.dataset.act;
+    $$('#zr-acts .chip').forEach((x) => x.classList.toggle('active', x === b));
+    $('#zr-act-hint').textContent = ZR_ACT_HINT[zeriTab.act] || '';
+  });
+  $('#zr-main').addEventListener('change', () => { zeriTab.main = $('#zr-main').value; renderZeriForm(); });
+  $('#zr-start').addEventListener('change', () => { zeriTab.start = $('#zr-start').value; });
+  $('#zr-months').addEventListener('change', () => { zeriTab.months = Number($('#zr-months').value) || 1; });
+  $('#zr-go').addEventListener('click', runZeri);
+}
+
+async function runZeri() {
+  const out = $('#zr-result');
+  const say = (t, cls = 'empty') => clear(out).append(el('p', { class: cls, text: t }));
+  if (MOCK) return say('離線示範版沒有挑日子。');
+  if (!zeriTab.act) return say('請先選要做什麼。');
+  const mp = zeriTab.main ? profileById(zeriTab.main) : null;
+  if (!mp) return say('請選主要當事人。');
+  if (!zeriTab.start) return say('請選起日。');
+  const btn = $('#zr-go');
+  const seq = ++zeriTab.seq;
+  const ops = zeriTab.others.map(profileById).filter(Boolean);
+  setBusy(btn, true, '挑選中…');
+  say('挑選中…', 'hint');
+  try {
+    const main = await birthFromProfile(mp);
+    const others = await Promise.all(ops.map(birthFromProfile));
+    const r = await request('/api/zeri/pick', { method: 'POST', body: {
+      act: zeriTab.act, main: serverBirth(main), others: others.map(serverBirth), start: zeriTab.start, months: zeriTab.months, ...schoolPayload() } });
+    if (seq !== zeriTab.seq) return;
+    renderZeriResult(r, mp, ops);
+  } catch (e) { if (seq === zeriTab.seq) say(explainError(e)); }
+  finally { setBusy(btn, false); }
+}
+
+function zeriWho(c, mp, ops) { return c.who === 'main' ? mp.name : (ops[c.who] ? ops[c.who].name : '其他人'); }
+
+function zeriDayCard(x, r, mp, ops, full) {
+  const md = x.date.slice(5).replace('-', '/');
+  const clashes = [...x.clash_main, ...x.clash_others].map((c) => `${zeriWho(c, mp, ops)}（${c.text}）`);
+  const whoOthers = x.clash_others.map((c) => `${zeriWho(c, mp, ops)}（${c.text}）`).join('、');
+  const why = x.reasons.map((t) => (t === '沖到其他人' ? `沖到${whoOthers}` : t)).join('；');
+  const gradeTag = x.donggong && el('span', { class: `zr-grade ${ZR_GRADE_CLASS[x.donggong] || ''}`, text: x.donggong === '未提' ? '原文沒提到' : x.donggong });
+  const head = el('div', { class: 'zr-day-head' }, el('b', { text: `${md}（${x.weekday}）` }),
+    el('span', { class: 'hint', text: `農曆${x.lunar}・${x.day_gz}日` }));
+  if (!full) {
+    return el('li', { class: 'zr-day-mini' }, head, el('span', { class: 'zr-why', text: why || '—' }),
+      el('button', { type: 'button', class: 'btn tiny', text: '黃曆', title: '看這天完整黃曆', onclick: () => zeriOpenDay(x.date) }));
+  }
+  return el('div', { class: 'card zr-day' }, head,
+    el('div', { class: 'zr-line' },
+      r.act !== '簽約' && el('span', {}, '董公：', gradeTag, `（${x.officer}日）`),
+      el('span', { class: `cal-hd ${x.huangdao === '黃道' ? 'huang' : 'hei'}`, text: x.huangdao === '黃道' ? '黃' : '黑' }), ` ${x.tianshen}${x.huangdao}`),
+    el('div', { class: 'zr-line' }, `對${mp.name}：`,
+      x.personal ? el('span', {}, el('span', { class: `cal-dot ${CAL_GRADE[x.personal] || ''}` }), ` ${x.personal}`) : '—',
+      el('span', { class: 'zr-sep', text: '｜' }), clashes.length ? `沖到：${clashes.join('、')}` : '沒沖到任何人'),
+    x.best_hours.length ? el('div', { class: 'zr-line' }, '好時段：', x.best_hours.map((h) => `${h.name} ${h.range}`).join('、'))
+      : (x.tier === 'recommend' && el('div', { class: 'zr-line hint', text: '好時段：這天沒有特別順又沒沖到的時辰。' })),
+    x.tier !== 'recommend' && why && el('div', { class: 'zr-line zr-why', text: `原因：${why}` }),
+    x.note && el('p', { class: 'hint', text: x.note }),
+    x.flag && el('p', { class: 'hint', text: `原文這條有疑問：${x.flag.text}（暫定：${x.flag.provisional}）` }),
+    el('div', { class: 'zr-foot' }, x.basis && el('span', { class: 'basis-tag', text: x.basis }),
+      el('button', { type: 'button', class: 'btn small', text: '看這天完整黃曆', onclick: () => zeriOpenDay(x.date) })));
+}
+
+function renderZeriResult(r, mp, ops) {
+  const c = r.counts;
+  const range = `${r.start.slice(5).replace('-', '/')}～${r.end.slice(5).replace('-', '/')}`;
+  const lead = r.act === '簽約'
+    ? `${range} 共 ${r.total} 天：適合${r.act_label}的推薦 ${c.recommend} 天、可用但要留意 ${c.caution} 天、不建議 ${c.avoid} 天。`
+    : `${range} 共 ${r.total} 天：董公加上沖和${mp.name}的順不順，推薦 ${c.recommend} 天、可用但要留意 ${c.caution} 天、不建議 ${c.avoid} 天。`;
+  const caution = r.caution;
+  const CAUTION_SHOW = 8;
+  append(clear($('#zr-result')),
+    el('p', { class: 'zr-lead', text: lead }),
+    el('h3', { class: 'zr-h', text: `推薦（${c.recommend} 天）` }),
+    c.recommend ? r.recommend.map((x) => zeriDayCard(x, r, mp, ops, true))
+      : el('p', { class: 'empty', text: '這段時間沒有完全合適的日子。可以看下面「可用，但要留意」，或把範圍拉長。' }),
+    el('h3', { class: 'zr-h', text: `可用，但要留意（${c.caution} 天）` }),
+    caution.slice(0, CAUTION_SHOW).map((x) => zeriDayCard(x, r, mp, ops, true)),
+    caution.length > CAUTION_SHOW && el('details', { class: 'zr-more' }, el('summary', { text: `其餘 ${caution.length - CAUTION_SHOW} 天` }),
+      el('ul', { class: 'zr-mini-list' }, caution.slice(CAUTION_SHOW).map((x) => zeriDayCard(x, r, mp, ops, false)))),
+    el('details', { class: 'zr-more' }, el('summary', { text: `不建議的日子（${c.avoid} 天）` }),
+      el('ul', { class: 'zr-mini-list' }, [...r.avoid].sort((a, b) => a.date.localeCompare(b.date)).map((x) => zeriDayCard(x, r, mp, ops, false)))),
+    el('ul', { class: 'hint zr-notes' }, r.notes.map((n) => el('li', { text: n })),
+      el('li', { text: '同一層依序比：董公等第 → 順不順 → 黃道先 → 日期。只供參考，重大事情請再和專業老師確認。' })));
+}
+
+/** 從挑日子跳到月曆的某一天 */
+function zeriOpenDay(day) {
+  calTab.y = Number(day.slice(0, 4)); calTab.m = Number(day.slice(5, 7)); calTab.sel = day;
+  setCalMode('month');
+  renderCalPersonSelect();
+  renderCalendar().then(() => $('#cal-detail').scrollIntoView({ behavior: 'smooth', block: 'start' }));
 }
 
 // 紫微「先看這張盤說什麼」（使用者 2027-01-01 審定）：個性、這一年的重心、比較順、要留意；下面接 4 個捷徑按鈕跳到預設問題
