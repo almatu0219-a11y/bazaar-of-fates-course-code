@@ -1538,3 +1538,13 @@ button.ptn { background: none; font-size: inherit; line-height: inherit; cursor:
 .cal-gtag { margin-left: auto; flex: none; font-size: 0.62rem; font-weight: 700; padding: 0 3px; border-radius: 3px; line-height: 1.4; color: #fff; }
 .cal-gtag.good { background: #3f9b5c; } .cal-gtag.mid { background: #6e6e78; } .cal-gtag.bad { background: #c0483d; }
 @media (max-width: 520px) { .cal-gtag { font-size: 0.55rem; padding: 0 2px; } }
+
+/* 挑日子月曆整格色塊（使用者 2027-01-02：和萬年曆一樣） */
+.zr-cal-cell { align-items: stretch; padding: 3px 4px; min-height: 48px; border-width: 1px; }
+.zr-cal-cell.c-good { background: rgba(80,170,110,0.24); border-color: rgba(80,170,110,0.6); }
+.zr-cal-cell.c-mid { background: rgba(90,120,168,0.24); border-color: rgba(110,140,200,0.55); }
+.zr-cal-cell.c-bad { background: rgba(215,90,80,0.22); border-color: rgba(215,90,80,0.6); }
+.zr-cal-top { display: flex; align-items: center; gap: 2px; }
+.zr-cal-cell .cal-gtag.mid { background: #5a78a8; }
+.zr-cal-cell small { text-align: left; margin-top: 2px; }
+.zr-day-me .cal-gtag { margin-left: 0; display: inline-block; vertical-align: middle; }

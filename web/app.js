@@ -2490,7 +2490,7 @@ function zeriDayCard(x, r, mp, ops, full) {
       el('div', { class: 'zr-day-main' },
         el('b', { class: 'zr-day-date', text: `${md}（${x.weekday}）` }),
         el('span', { class: 'hint', text: `農曆${x.lunar}・${x.day_gz}日` }),
-        el('span', { class: 'zr-day-me' }, x.personal && el('span', { class: `cal-dot ${CAL_GRADE[x.personal] || ''}` }),
+        el('span', { class: 'zr-day-me' }, x.personal && el('span', { class: `cal-gtag ${CAL_GRADE[x.personal] || 'mid'}`, text: CAL_GRADE_WORD[x.personal] || x.personal }),
           ` ${mp.name}${x.personal ? `：${x.personal}` : ''}　${clashes.length ? `沖到 ${clashes.join('、')}` : '沒沖到人'}`))),
     el('div', { class: 'zr-chips' },
       el('span', { class: `zr-chip ${x.huangdao === '黃道' ? 'huang' : 'hei'}`, text: `${x.tianshen}${x.huangdao}` }),
@@ -2520,7 +2520,9 @@ function zeriCalendar(all, r, mp, ops) {
     for (const x of days) {
       const T = ZR_TIER[x.tier];
       const b = el('button', { type: 'button', class: `zr-cal-cell c-${T.cls}`, title: `${x.date} ${T.label}` },
-        el('b', { text: String(Number(x.date.slice(8, 10))) }), el('small', { text: zeriCellWord(x, r) }));
+        el('span', { class: 'zr-cal-top' }, el('b', { text: String(Number(x.date.slice(8, 10))) }),
+          el('span', { class: `cal-gtag ${T.cls}`, text: zeriCellWord(x, r) })),
+        el('small', { text: String(x.lunar || '').slice(-2) }));
       b.addEventListener('click', () => {
         cells.forEach((c) => c.classList.toggle('sel', c === b));
         clear(detail).append(zeriDayCard(x, r, mp, ops, true));
@@ -2530,7 +2532,7 @@ function zeriCalendar(all, r, mp, ops) {
     }
     wrap.append(el('div', { class: 'zr-cal-month' }, el('b', { class: 'zr-cal-title', text: `${Number(ym.slice(0, 4))} 年 ${Number(ym.slice(5, 7))} 月` }), grid));
   }
-  return el('div', {}, wrap, el('p', { class: 'hint', text: '點一格看那天的細節。綠格小字是董公等第（簽約是黃道）；藍格「留意」；紅格「不宜」是董公不宜、「沖」是沖到主要當事人。' }), detail);
+  return el('div', {}, wrap, el('p', { class: 'hint', text: '點一格看那天的細節。綠格＝推薦，小標是董公等第（簽約是黃道）；藍格＝要留意；紅格＝不建議，「不宜」是董公不宜、「沖」是沖到主要當事人。格子下面是農曆日。' }), detail);
 }
 
 function renderZeriResult(r, mp, ops) {
