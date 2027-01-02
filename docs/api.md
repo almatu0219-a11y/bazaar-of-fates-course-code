@@ -288,6 +288,15 @@
 - `/api/today`：只排盤、不叫 AI、不扣次數。回傳 `bazi`（流日干支、`grade` 較順／平／要留意與 `why`、用神與 `color` 穿搭顏色）、`ziwei`（`focus` 流日命宮落在本命哪宮與生活領域；`good` 流日化祿權科、`bad` 流日化忌，宮名用流日那一層、附星曜特性 `trait`）、`ziwei_error`（沒時辰）與 `lines`（畫面與 AI 共用的白話重點）。不做「幾點做什麼」（流時暫緩）。
 - `/api/today/ai`：選用，一次 AI 呼叫，只把 `lines` 改寫成一段 150–250 字白話，不可加新判斷；扣一次次數，自帶金鑰照常記花費。
 
+### 擇日 `POST /api/zeri/pick`（2027-01-02 使用者同意的畫面規劃）
+
+程式算、不叫 AI、不扣次數、不進日誌計分（`fortune/calendar/zeri.py`，等第表 `fortune/calendar/donggong.py`）。
+- body：`{act, main, others?, start, months}`。`act`＝嫁娶／入宅／動土／起造／開張／出行／安葬（董公原文有的 7 種）或簽約（原文沒有，只看黃道與沖）；`main` 主要當事人要是人（公司回 400，請選負責人）；`others` 也要避開沖到的人，最多 4 位、可以是公司，回應裡以順序 `who`（0 起）對應，不送姓名；`months` 1–3。
+- 回 `{act, act_label, start, end, total, counts, recommend[], caution[], avoid[], main_zodiac, notes[]}`；每天 `{date, weekday, lunar, day_gz, officer, huangdao, tianshen, donggong, basis, flag, note, personal, clash_main[], clash_others[], tier, reasons[], best_hours[]}`。
+- 分層（不湊總分）：avoid＝董公不宜或沖到主要當事人；recommend＝董公大吉／上吉／吉／次吉（簽約：黃道日）、沒沖到任何人、主要當事人不是「要留意」；其他是 caution。同層依董公等第 → 個人順不順 → 黃道先 → 日期。沖＝日支六沖某人的年支（生肖；公司是成立年支）或日柱地支。推薦日附 `best_hours`：主要當事人八字較順的時辰（最多 3 個，避開沖到他的時辰）。
+- 董公等第表：網路三份公開轉載比對後的 144 條 → 12 月 × 60 日 × 7 事項；以節換月、交節當天整天算新月（和黃曆建除一致）；等第 大吉＞上吉＞吉＞次吉＞平＝未提＞不宜。判讀規則與 18 條待確認格子照使用者同意的暫定，列在檔內 `POLICY`、`FLAGS`。只收等第與事項，不收原文後果描述。
+- `calendar/day` 另回 `donggong`：`{basis, officer, note, flag, items:[{act, label, grade}]}`（通用，人人一樣）。
+
 ### 流時：`POST /api/today/hours`、`POST /api/calendar/hours`（2027-01-02 使用者同意）
 
 - `today/hours`：body 同 `/api/today`。回 13 段（早子、丑…亥、晚子）`{name, range, gz, grade, score, why, good, bad}` 與 `best`（最多 3 個較順）。時段是台灣時鐘時間；晚子換日照流派（八字 `bazi.late_zi`、紫微 `ziwei.late_zi`；時干兩派都依隔日日干）。順不順＝時辰干支套流月流日同一套加減分（`month_grade.grade`，me＝流時）；`good`／`bad`＝紫微流時化祿、化忌（流時命宮＝流日命宮起子時順行，時干四化，宮名用流時那一層，附星曜特性）。只疊流月、流日、流時三層；不進日誌與計分。沒時辰只有八字。

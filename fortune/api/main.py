@@ -582,6 +582,31 @@ def api_today_hours(req: TodayRequest):
     return T.hours(req.birth, day, _school(req))
 
 
+class ZeriRequest(SchoolMixin):
+    act: str = Field(max_length=10)                              # 嫁娶／入宅／動土／起造／開張／出行／安葬／簽約
+    main: BirthInput                                             # 主要當事人（要是人）
+    others: list[BirthInput] = Field(default_factory=list)       # 也要避開沖到的人（最多 4 位，可以是公司）
+    start: str                                                   # 起日 YYYY-MM-DD
+    months: int = 1                                              # 1–3
+
+
+@app.post("/api/zeri/pick")
+def api_zeri_pick(req: ZeriRequest):
+    """挑日子（擇日，使用者 2027-01-02 同意）：董公等第＋沖＋主要當事人順不順＋黃道，分推薦／要留意／不建議三層。
+    程式算，不叫 AI、不扣次數、不進日誌計分；姓名不送來（前端只送出生資料，others 依順序對名字）。"""
+    from datetime import date as _date
+
+    from fortune.calendar import zeri as ZR
+    try:
+        start = _date.fromisoformat(req.start)
+    except ValueError:
+        return _err(400, "bad_date", "日期格式要是 YYYY-MM-DD")
+    try:
+        return ZR.pick(req.act, req.main, req.others, start, req.months, _school(req))
+    except ZR.ZeriError as e:
+        return _err(400, "bad_zeri", str(e))
+
+
 @app.post("/api/today/ai")
 def api_today_ai(req: TodayRequest, request: Request):
     """今日卡片的 AI 白話（選用，一次呼叫、用自己的金鑰）：只把程式算好的重點改寫成一段話。"""

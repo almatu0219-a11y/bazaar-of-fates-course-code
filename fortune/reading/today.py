@@ -163,8 +163,9 @@ def _liuri_base(birth: BirthInput, day: date, school):
     return c, db, star_b
 
 
-def hours(birth: BirthInput, day: date, school=None) -> dict[str, Any]:
-    """一天 13 個時段：[{name, range, gz, grade, why, good, bad}]，best＝最多 3 個較順的時段（依分數）。"""
+def hours(birth: BirthInput, day: date, school=None, with_ziwei: bool = True) -> dict[str, Any]:
+    """一天 13 個時段：[{name, range, gz, grade, why, good, bad}]，best＝最多 3 個較順的時段（依分數）。
+    with_ziwei=False：只算八字（擇日用，推薦時段本來就只看八字）。"""
     from datetime import timedelta
 
     from fortune.bazi import engine as E
@@ -187,7 +188,7 @@ def hours(birth: BirthInput, day: date, school=None) -> dict[str, Any]:
                    < date.fromisoformat(x["start_date"]).replace(year=date.fromisoformat(x["start_date"]).year + 10)), None)
         return E.day_pillar_of(datetime.combine(d, datetime.min.time())).stem, (dy["gz"][0], dy["gz"][1]) if dy else None, (ln["stem"], ln["branch"])
 
-    zw_ok, zw_error, zbase = bool(birth.birth_time), None, {}
+    zw_ok, zw_error, zbase = bool(birth.birth_time) and with_ziwei, None, {}
     nxt = day + timedelta(days=1)
     out = []
     for name, hb, rng in HOUR_SLOTS:
@@ -217,7 +218,7 @@ def hours(birth: BirthInput, day: date, school=None) -> dict[str, Any]:
             except NeedsBirthTime:
                 zw_ok, zw_error = False, "紫微需要出生時辰"
         out.append(row)
-    if not birth.birth_time:
+    if not birth.birth_time and with_ziwei:
         zw_error = "紫微需要出生時辰"
     ranked = sorted((r for r in out if r["grade"] == "較順"), key=lambda r: -r["score"])[:3]
     return {"date": day.isoformat(), "hours": out, "best": [r["name"] for r in ranked], "ziwei_error": zw_error,

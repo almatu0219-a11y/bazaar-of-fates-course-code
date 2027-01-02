@@ -140,9 +140,17 @@ def day_detail(d: date) -> dict[str, Any]:
         "date": d.isoformat(), "weekday": WEEK[d.weekday()], "lunar": lunar_text(d),
         "year_gz": E.year_pillar(by).gz, "month_gz": ms + mb, "day_gz": E.day_pillar_of(datetime.combine(d, datetime.min.time())).gz,
         "zodiac": ZODIAC[(by - 4) % 12], "term": t, "festival": _festival(d, Solar.fromYmd(d.year, d.month, d.day).getLunar()) or None,
-        "almanac": almanac_day(d),
+        "almanac": almanac_day(d), "donggong": _donggong(d),
         "note": "年柱以立春換年、月柱以節氣換月（以當天中午判斷）；黃曆是通用的，人人一樣。",
     }
+
+
+def _donggong(d: date) -> dict[str, Any]:
+    """董公擇日（使用者 2027-01-02 同意）：這天 7 種事項的等第，通用、人人一樣；只有等第，不收原文後果描述。"""
+    from fortune.calendar import donggong as DG
+    r = DG.day_grades(d)
+    return {"basis": r["basis"], "officer": r["officer"], "note": r["note"], "flag": r["flag"],
+            "items": [{"act": a, "label": DG.ACT_LABEL[a], "grade": r["grades"][a]} for a in DG.ACTS]}
 
 
 def day_hours_almanac(d: date) -> list[dict[str, Any]]:
